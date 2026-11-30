@@ -84,9 +84,6 @@ variables:
   weight: # the family a sos runs along
     dims: [snapshot, generator]
     bounds: { lower: 0, upper: 1 }
-  pick: # the family an SOS1 runs along
-    dims: [snapshot, generator]
-    bounds: { lower: 0, upper: 1 }
   fuel: # a curve's second axis
     dims: [snapshot, generator]
     bounds: { lower: 0 }
@@ -106,10 +103,6 @@ sos:
     variable: weight
     along: generator
     type: 2
-  one_unit: # at most one member nonzero, which prints as a count
-    variable: pick
-    along: generator
-    type: 1
 
 piecewise:
   fuel_curve: # three expressions on one curve, gated by a binary every unit has

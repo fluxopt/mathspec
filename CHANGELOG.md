@@ -12,7 +12,7 @@ it releases that version ([RELEASING.md](https://github.com/energy-models/mathsp
 
 ## Upcoming version
 
-- feat(typeset): a curve and an SOS1 print what they state
+- feat(typeset): y = f(x) prints only where x must rise
 
 ## 0.5.0a1 (2026-11-20)
 

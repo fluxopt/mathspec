@@ -42,7 +42,6 @@ every character a notation escapes, set as text: link\_to, 100% & \#1 costs \$5 
 / $italic("on")$: `on` over $cal(G) times cal(T)$
 / $italic("op_cost")$: `op_cost` over $cal(G) times cal(T)$
 / $p$: `p` over $cal(G) times cal(T)$
-/ $italic("pick")$: `pick` over $cal(G) times cal(T)$
 / $italic("reserve")$: `reserve` (scalar)
 / $italic("slack")$: `slack` over $cal(T)$
 / $italic("spare")$: `spare` over $cal(G)$
@@ -82,7 +81,6 @@ $ upright("fuel") & italic("fuel")_(g,t) & >= 0 & forall g in cal(G), t in cal(T
   upright("on") & italic("on")_(g,t) & in {0, 1} & forall g in cal(G), t in cal(T) \
   upright("op_cost") & italic("op_cost")_(g,t) & >= 0 & forall g in cal(G), t in cal(T) \
   upright("p") & upright("p")^(upright("min"))_(g) <= p_(g,t) & <= upright("p")^(upright("max"))_(g) & forall g in cal(G), t in cal(T) colon upright("p")^(upright("max"))_(g) > 0 and not upright("is_flexible")_(g) or upright("p")^(upright("min"))_(g) > 0 \
-  upright("pick") & 0 <= italic("pick")_(g,t) & <= 1 & forall g in cal(G), t in cal(T) \
   upright("reserve") & italic("reserve") & >= 0 \
   upright("slack") & italic("slack")_(t) & <= 100 & forall t in cal(T) \
   upright("spare") & italic("spare")_(g) & in ZZ & forall g in cal(G) \
@@ -158,7 +156,6 @@ $ upright("ahead") & p_(g,t) & <= p_(g,t plus.o 1) & forall g in cal(G), t in ca
   upright("zonal_membership") & sum_(g in cal(G) colon upright("gen_zone")(g, t) upright(" is defined")) italic("units")_(g) & <= upright("budget") & forall t in cal(T) \
   upright("zoned") & theta_(u) & <= upright("budget") & forall u in cal(U) colon upright("zone_cap")_(upright("zone_of")(u)) upright(" is defined") \
   upright("adjacent") & (italic("weight")_(g,t))_(g in cal(G)) & in upright("SOS")2 & forall t in cal(T) \
-  upright("one_unit") & abs({g in cal(G) colon italic("pick")_(g,t) != 0}) & <= 1 & forall t in cal(T) \
   upright("bus_curve") & (p_(g,t))_(g in cal(G) colon upright("gen_bus")(g) = u) & in upright("pwl")_(b in cal(B))((upright("bp_x")_(b,g))_(g in cal(G) colon upright("gen_bus")(g) = u)) & forall u in cal(U), t in cal(T) colon upright("load")_(u,t) upright(" is defined") \
   upright("chp_curve") & (p_(g,t), italic("fuel")_(g,t), italic("heat")_(g,t)) & in upright("pwl")_(b in cal(B))(upright("bp_x")_(b,g), upright("bp_y")_(b,g), upright("bp_heat")_(b,g)) + {0} times RR_(>= 0) times RR_(<= 0) & forall g in cal(G), t in cal(T) \
   upright("cost_curve") & (p_(g,t), italic("op_cost")_(g,t)) & in cases(italic("warm")_(g,t) & upright("if ") upright("is_flexible")_(g), 1 & upright("otherwise")) dot upright("pwl")_(b in cal(B) colon upright("bp_run")_(b,g))(upright("bp_x")_(b,g), upright("bp_y")_(b,g)) + {0} times RR_(>= 0) & forall g in cal(G), t in cal(T) \

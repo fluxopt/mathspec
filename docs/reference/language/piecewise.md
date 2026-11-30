@@ -59,14 +59,10 @@ objective:
 ```
 
 ```math
-\lvert \{ i \in \mathcal{I} \,:\, \mathit{build}_{s,i} \neq 0 \} \rvert \le 1 \qquad \forall\, s \in \mathcal{S}
+\left( \mathit{build}_{s,i} \right)_{i \in \mathcal{I}} \in \mathrm{SOS}1 \qquad \forall\, s \in \mathcal{S}
 ```
 
-The entry states one set per site, and each set runs along `size`. The
-typesetter prints a `type: 1` set as a count: for each site, at most one
-member of `build` is non-zero. It prints a `type: 2` set as a member of the
-SOS2 sets, $`\left( \mathit{build}_{s,i} \right)_{i \in \mathcal{I}} \in \mathrm{SOS}2`$,
-because a count does not show that the two non-zero members are neighbours.
+The entry states one set per site, and each set runs along `size`.
 
 | Key        | What it does                                                                                                                         |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------ |
