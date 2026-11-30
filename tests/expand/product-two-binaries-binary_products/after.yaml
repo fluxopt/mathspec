@@ -1,0 +1,25 @@
+dimensions:
+  g: { dtype: str }
+  t: { dtype: str }
+
+variables:
+  "on": { dims: [g], domain: binary }
+  start: { dims: [g, t], domain: binary }
+  on_times_start:
+    dims: [g, t]
+    bounds: { lower: 0, upper: 1 }
+    description: "'on' times 'start', 1 where both are 1"
+
+constraints:
+  once:
+    dims: [g, t]
+    expression: on_times_start + on <= 1
+  on_times_start_first:
+    dims: [g, t]
+    expression: on_times_start <= on
+  on_times_start_second:
+    dims: [g, t]
+    expression: on_times_start <= start
+  on_times_start_both:
+    dims: [g, t]
+    expression: on_times_start >= on + start - 1

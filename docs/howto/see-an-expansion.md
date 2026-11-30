@@ -3,14 +3,15 @@ SPDX-FileCopyrightText: mathspec contributors
 SPDX-License-Identifier: CC-BY-4.0
 -->
 
-# See what a piecewise curve or an SOS expands to
+# See what a piecewise curve, an SOS or a binary product expands to
 
 This guide shows how to write a piecewise curve (a
-[`piecewise:`](../reference/language/piecewise.md) entry) or a special ordered
-set (an [SOS](../reference/glossary.md#special-ordered-set-sos)) out as plain
-entries. You can then hand the expanded file to software that builds the model
+[`piecewise:`](../reference/language/piecewise.md) entry), a special ordered
+set (an [SOS](../reference/glossary.md#special-ordered-set-sos)) or a binary
+variable times a bounded one out as plain entries. You can then hand the
+expanded file to software that builds the model
 ([an engine](../reference/glossary.md#tool)) but cannot read an
-[`sos:`](../reference/language/piecewise.md#sos) entry.
+[`sos:`](../reference/language/piecewise.md#sos) entry or a quadratic row.
 
 You need mathspec [installed](installation.md) and the specification of an
 optimisation model ([a spec](../reference/glossary.md#spec)) that loads.
@@ -452,6 +453,176 @@ requires at most one member of `p` to be non-zero:
 `expand()` replaces `pick` with the binary variable `pick_seg` and two
 constraints.
 
+## Write a binary product out
+
+Save the spec in the "Before" tab below as `product.yaml`, and write it out
+with `ms.to_spec('product.yaml').expand('binary_products')`. `expand()` with
+no argument leaves a product as written, so name the kind. In this spec,
+`balance` multiplies the output `p` by the binary `on`:
+
+<!-- prettier-ignore-start -->
+<!-- expansion:product:begin -->
+
+=== "Before"
+
+    === "YAML"
+
+        ```yaml
+        dimensions:
+          g: { dtype: str }
+          t: { dtype: str }
+
+        parameters:
+          cap: { dims: [g] }
+          load: { dims: [t] }
+
+        variables:
+          p:
+            dims: [g, t]
+            bounds: { lower: 0, upper: cap }
+          "on":
+            dims: [g]
+            domain: binary
+
+        constraints:
+          balance:
+            dims: [t]
+            expression: sum(p * on, over=g) == load
+        ```
+
+    === "Math"
+
+        _Variable domains_
+
+        **`on`**
+
+        ```math
+        \mathit{on}_{g} \in \{0, 1\} \qquad \forall\, g \in \mathcal{G}
+        ```
+
+        **`p`**
+
+        ```math
+        0 \le p_{g,t} \le \mathrm{cap}_{g} \qquad \forall\, g \in \mathcal{G},\ t \in \mathcal{T}
+        ```
+
+        _Subject to_
+
+        **`balance`**
+
+        ```math
+        \sum_{g \in \mathcal{G}} p_{g,t} \cdot \mathit{on}_{g} = \mathrm{load}_{t} \qquad \forall\, t \in \mathcal{T}
+        ```
+
+=== "`expand('binary_products')`"
+
+    === "YAML"
+
+        ```yaml
+        dimensions:
+          g: { dtype: str }
+          t: { dtype: str }
+
+        parameters:
+          cap: { dims: [g] }
+          load: { dims: [t] }
+
+        variables:
+          p:
+            dims: [g, t]
+            bounds: { lower: 0, upper: cap }
+          "on":
+            dims: [g]
+            domain: binary
+          p_times_on:
+            dims: [g, t]
+            bounds: { lower: 0 }
+            description: "'p' times the binary 'on'"
+
+        constraints:
+          balance:
+            dims: [t]
+            expression: sum(p_times_on, over=g) == load
+          p_times_on_off_upper:
+            dims: [g, t]
+            expression: p_times_on <= cap * on
+          p_times_on_on_upper:
+            dims: [g, t]
+            expression: p_times_on <= p
+          p_times_on_on_lower:
+            dims: [g, t]
+            expression: p_times_on >= p - cap * (1 - on)
+
+        assumptions:
+          p_times_on_bounded:
+            holds: cap
+            description: >-
+              The rows of 'p_times_on' multiply the binary 'on' by 'cap', so each needs a finite value at every
+              coordinate of the product. Attach a finite bound, or leave the coordinate out with a where: on 'p'.
+        ```
+
+    === "Math"
+
+        _Variable domains_
+
+        **`on`**
+
+        ```math
+        \mathit{on}_{g} \in \{0, 1\} \qquad \forall\, g \in \mathcal{G}
+        ```
+
+        **`p`**
+
+        ```math
+        0 \le p_{g,t} \le \mathrm{cap}_{g} \qquad \forall\, g \in \mathcal{G},\ t \in \mathcal{T}
+        ```
+
+        **`p_times_on`**
+
+        ```math
+        p^{\mathrm{times,on}}_{g,t} \ge 0 \qquad \forall\, g \in \mathcal{G},\ t \in \mathcal{T}
+        ```
+
+        _Subject to_
+
+        **`balance`**
+
+        ```math
+        \sum_{g \in \mathcal{G}} p^{\mathrm{times,on}}_{g,t} = \mathrm{load}_{t} \qquad \forall\, t \in \mathcal{T}
+        ```
+
+        **`p_times_on_off_upper`**
+
+        ```math
+        p^{\mathrm{times,on}}_{g,t} \le \mathrm{cap}_{g} \cdot \mathit{on}_{g} \qquad \forall\, g \in \mathcal{G},\ t \in \mathcal{T}
+        ```
+
+        **`p_times_on_on_lower`**
+
+        ```math
+        p^{\mathrm{times,on}}_{g,t} \ge p_{g,t} - \mathrm{cap}_{g} \cdot \left( 1 - \mathit{on}_{g} \right) \qquad \forall\, g \in \mathcal{G},\ t \in \mathcal{T}
+        ```
+
+        **`p_times_on_on_upper`**
+
+        ```math
+        p^{\mathrm{times,on}}_{g,t} \le p_{g,t} \qquad \forall\, g \in \mathcal{G},\ t \in \mathcal{T}
+        ```
+
+        _Assumptions_
+
+        **`p_times_on_bounded`**
+
+        ```math
+        \mathrm{cap}_{g} \text{ is defined} \qquad \forall\, g \in \mathcal{G}
+        ```
+
+<!-- expansion:product:end -->
+<!-- prettier-ignore-end -->
+
+`expand('binary_products')` replaces `p * on` with the variable `p_times_on`,
+and adds three rows and the assumption that `cap` is finite.
+
 ## Check the expanded spec
 
 Load the expanded spec again, to check that mathspec accepts it as a spec of
@@ -471,5 +642,7 @@ entries.
       argument the call accepts and what it returns
     - [the rows of an SOS written out](../reference/language/piecewise.md#what-a-set-is-written-out-as),
       for the rows of each constraint that `expand()` writes for an SOS
+    - [the rows of a binary product written out](../reference/language/piecewise.md#what-a-product-is-written-out-as),
+      for the rows that `expand('binary_products')` writes
     - [writing a formulation out](../reference/language/piecewise.md),
       for the entries that each formulation adds

@@ -110,7 +110,10 @@ written out as the variables, constraints and assumptions it states.
 `spec.expand()` returns the expansion, and `--expand` prints it. Every name
 that a formulation adds starts with the name of the formulation ([writing a
 formulation out](language/piecewise.md)). So one variable of the curve
-`fuel_cap` is `fuel_cap_lam`.
+`fuel_cap` is `fuel_cap_lam`. `spec.expand('binary_products')` also writes out
+[each product of a binary variable](language/piecewise.md#binary-products),
+which is not an entry, so its names join the names of its two factors with
+`_times_`.
 
 ## Formulation
 

@@ -46,7 +46,7 @@ nav:
       - Print a spec as math: howto/print.md
       - Compare two specs: howto/compare.md
       - Compose a spec from several files: howto/compose.md
-      - See what a piecewise curve or an SOS expands to: howto/see-an-expansion.md
+      - See what a piecewise curve, an SOS or a binary product expands to: howto/see-an-expansion.md
   - Reference:
       - reference/index.md
       - Language:

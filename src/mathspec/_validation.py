@@ -84,7 +84,7 @@ def emitted_name_errors(spec: Spec, program: Program) -> list[str]:
         for row in EmittedCurve.of(name, curve).reused
     ]
     for context, by_kind in emitters:
-        errors.extend(_collisions(spec, context, by_kind))
+        errors.extend(collision_errors(spec, context, by_kind))
     errors.extend(_shared(emitters))
     return errors
 
@@ -379,7 +379,7 @@ def _piecewise_link_shape(spec: Spec, name: str, pw: PiecewiseSpec, key: str, li
         )
 
 
-def _collisions(spec: Spec, context: str, by_kind: Iterable[tuple[str, Iterable[str]]]) -> Iterator[str]:
+def collision_errors(spec: Spec, context: str, by_kind: Iterable[tuple[str, Iterable[str]]]) -> Iterator[str]:
     """The refusal for each name *context*'s expansion writes that the file already declares, by kind.
 
     An emitted variable joins the flat namespace, so any entry there

@@ -79,6 +79,10 @@ At each generator `g`, the cost multiplies `p` by itself, and the constraint
 multiplies `p` by `q`. `x * x` is a square, and
 [`**`](#division-and-powers) takes no variable.
 
+A solver that takes no quadratic row can still take a binary variable times a
+bounded one. [`spec.expand('binary_products')`](piecewise.md#binary-products)
+writes each such product out as a variable and linear rows.
+
 Three rules limit a product. At most one factor of a product may be a sum of
 more than one term. A product of two sums is refused, because it multiplies
 every term of one sum by every term of the other:
