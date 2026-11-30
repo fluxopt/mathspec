@@ -59,10 +59,14 @@ objective:
 ```
 
 ```math
-\left( \mathit{build}_{s,i} \right)_{i \in \mathcal{I}} \in \mathrm{SOS}1 \qquad \forall\, s \in \mathcal{S}
+\lvert \{ i \in \mathcal{I} \,:\, \mathit{build}_{s,i} \neq 0 \} \rvert \le 1 \qquad \forall\, s \in \mathcal{S}
 ```
 
-The entry states one set per site, and each set runs along `size`.
+The entry states one set per site, and each set runs along `size`. The
+typesetter prints a `type: 1` set as a count: for each site, at most one
+member of `build` is non-zero. It prints a `type: 2` set as a member of the
+SOS2 sets, $`\left( \mathit{build}_{s,i} \right)_{i \in \mathcal{I}} \in \mathrm{SOS}2`$,
+because a count does not show that the two non-zero members are neighbours.
 
 | Key        | What it does                                                                                                                         |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------ |
@@ -341,11 +345,25 @@ objective:
 ```
 
 ```math
+\left( \mathit{power}_{g},\ \mathit{fuel}_{g} \right) \in \mathrm{pwl}_{b \in \mathcal{B}}(\mathrm{power}^{\mathrm{bp}}_{b,g},\ \mathrm{fuel}^{\mathrm{bp}}_{b,g}) + \{0\} \times \mathbb{R}_{\le 0} \qquad \forall\, g \in \mathcal{G}
+```
+
+The typesetter prints the point on the curve plus a half-line. The `{0}` keeps
+`power` on the curve, and `fuel` may lie any amount below it.
+
+Under `method: convex` or `lp`, mathspec assumes that the breakpoints of
+`power` strictly increase ([`fuel_cap_increasing`](assumptions.md#what-a-curve-assumes)).
+Then each `power` is on one segment, so the curve is a function of `power`.
+With `method: lp` added to the entry above, the typesetter prints that function:
+
+```math
 \mathit{fuel}_{g} \le \mathrm{pwl}_{b \in \mathcal{B}}(\mathrm{power}^{\mathrm{bp}}_{b,g},\ \mathrm{fuel}^{\mathrm{bp}}_{b,g})(\mathit{power}_{g}) \qquad \forall\, g \in \mathcal{G}
 ```
 
-The typesetter now prints the curve as a function of `power`, with `fuel`
-bounded above by it.
+Under the other methods, two breakpoints can have the same `power`, so the
+typesetter keeps the point on the curve. With both links pinned, it prints the
+point on the curve under every method, because a pinned `convex` entry states
+the hull, which is not a function.
 
 Any number of links may have a sign, but at least one link must be pinned.
 The pinned link sets the point on the curve at which the other links are

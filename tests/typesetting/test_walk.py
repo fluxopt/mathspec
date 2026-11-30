@@ -1006,6 +1006,27 @@ _CURVE = {
         ),
         pytest.param(
             {
+                'piecewise.curve.links': {'p': ['p', 'bp_x'], 'op_cost': ['op_cost', 'bp_y', '<=']},
+                'piecewise.curve.method': 'convex',
+            },
+            r'\mathit{op\_cost}_{t} \le \mathrm{conv}_{b \in \mathcal{B}}'
+            r'(\mathrm{bp\_x}_{b},\ \mathrm{bp\_y}_{b})(p_{t})',
+            id='a-bounded-link-of-a-convex-curve-states-one-side-of-the-hull',
+        ),
+        *(
+            pytest.param(
+                {
+                    'piecewise.curve.links': {'p': ['p', 'bp_x'], 'op_cost': ['op_cost', 'bp_y', '>=']},
+                    'piecewise.curve.method': method,
+                },
+                r'\left( p_{t},\ \mathit{op\_cost}_{t} \right) \in \mathrm{pwl}_{b \in \mathcal{B}}'
+                r'(\mathrm{bp\_x}_{b},\ \mathrm{bp\_y}_{b}) + \{0\} \times \mathbb{R}_{\ge 0}',
+                id=f'a-bounded-link-of-a-{method}-curve-adds-its-half-line',
+            )
+            for method in ('adjacency', 'sos2', 'incremental')
+        ),
+        pytest.param(
+            {
                 'piecewise.curve.links': {
                     'p': ['p', 'bp_x'],
                     'op_cost': ['op_cost', 'bp_y', '>='],
@@ -1030,7 +1051,12 @@ _CURVE = {
     ],
 )
 def test_a_curve_prints_as_the_curve_it_states(patch: dict[str, Any], expected: str):
-    """The entry, not the rows it stands for: `typeset(spec.expand())` prints those."""
+    """The entry, not the rows it stands for: `typeset(spec.expand())` prints those.
+
+    A bounded link printed as a function of x under every method, and only
+    ``convex`` and ``lp`` assume the x breakpoints strictly increase, so on the
+    others ``y >= f(x)`` claimed a function the data is not held to.
+    """
     assert expected in typeset_line(varied(_CURVE, **patch), 'curve', 'latex')
 
 
@@ -1105,8 +1131,8 @@ def test_an_integer_gate_prints_the_curve_it_moves_off_its_first_breakpoint(name
         ),
         pytest.param(
             {'piecewise.curve.links': {'p': ['p', 'bp_x'], 'op_cost': ['op_cost', 'bp_y', '>=']}},
-            r'\mathit{op\_cost}_{t} \ge \left( \mathit{modules}_{t} \cdot ' + _START,
-            id='a-bounded-link-reads-the-whole-moved-curve-as-a-function',
+            r'\right) \right) + \{0\} \times \mathbb{R}_{\ge 0}',
+            id='a-bounded-link-adds-its-half-line-to-the-moved-curve',
         ),
         pytest.param(
             {
@@ -1191,6 +1217,33 @@ def test_a_set_is_labelled_by_the_entry_that_declares_it(name: FormatName, fmt: 
 
     assert 'pick' in text, 'the set carries the key it was declared under'
     assert 'p sos' not in text
+
+
+@pytest.mark.parametrize(
+    ('sos_type', 'expected'),
+    [
+        pytest.param(
+            1,
+            r'\lvert \{ g \in \mathcal{G} \,:\, p_{g,t} \neq 0 \} \rvert \le 1',
+            id='type-1-counts-its-nonzero-members',
+        ),
+        pytest.param(
+            2, r'\left( p_{g,t} \right)_{g \in \mathcal{G}} \in \mathrm{SOS}2', id='type-2-is-a-member-of-the-sets'
+        ),
+    ],
+)
+def test_a_set_prints_what_its_type_restricts(sos_type: int, expected: str):
+    """An SOS1 printed as a membership of a set the reader must look up, where all it says is a count."""
+    picked = varied(
+        DISPATCH_MODEL,
+        **{
+            'variables.p.bounds': {'lower': 0, 'upper': 10},
+            'dimensions.generator.ordered': True,
+            'sos': {'pick': {'variable': 'p', 'along': 'generator', 'type': sos_type}},
+        },
+    )
+
+    assert typeset_line(picked, 'pick', 'latex').startswith(expected)
 
 
 @pytest.mark.parametrize('fmt', sorted(FORMATS))

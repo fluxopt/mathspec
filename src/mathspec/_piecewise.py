@@ -142,6 +142,15 @@ def _curvature_required(curve: Piecewise) -> Curvature | None:
     return 'convex' if sign == '>=' else 'concave'
 
 
+def assumes_increasing(curve: Piecewise) -> bool:
+    """Whether *curve* assumes its x breakpoints strictly increase, as ``<entry>_increasing``.
+
+    Then x tells which segment a point is on, so a bounded y is held to a
+    function of x.
+    """
+    return _curvature_required(curve) is not None
+
+
 def assumptions_of(name: str, curve: Piecewise, where: str | None) -> dict[str, AssumptionSpec]:
     """What entry *name* assumes of its numbers, by the name the document prints and a refusal quotes.
 
@@ -188,8 +197,7 @@ def assumptions_of(name: str, curve: Piecewise, where: str | None) -> dict[str, 
                 f"row in '{link.values}' at every row of the link. A missing row does not shorten "
                 f'the curve. {rewrite}',
             )
-    curvature = _curvature_required(curve)
-    if curvature is not None:
+    if (curvature := _curvature_required(curve)) is not None:
         x, y = (link.values for link in curve.curve)
         assumed[f'{name}_increasing'] = AssumptionSpec(
             holds=f'{_back(x, d, 1)} < {x}',

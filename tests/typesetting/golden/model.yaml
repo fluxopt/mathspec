@@ -84,6 +84,9 @@ variables:
   weight: # the family a sos runs along
     dims: [snapshot, generator]
     bounds: { lower: 0, upper: 1 }
+  pick: # the family an SOS1 runs along
+    dims: [snapshot, generator]
+    bounds: { lower: 0, upper: 1 }
   fuel: # a curve's second axis
     dims: [snapshot, generator]
     bounds: { lower: 0 }
@@ -103,6 +106,10 @@ sos:
     variable: weight
     along: generator
     type: 2
+  one_unit: # at most one member nonzero, which prints as a count
+    variable: pick
+    along: generator
+    type: 1
 
 piecewise:
   fuel_curve: # three expressions on one curve, gated by a binary every unit has
@@ -113,7 +120,7 @@ piecewise:
       fuel: [fuel, bp_y]
       heat: [heat, bp_heat]
     activity: on
-  cost_curve: # a bounded link, which prints as the side of the curve it is on, and a gate only some units have
+  cost_curve: # a bounded link under a method that assumes nothing of x, which prints as the cone it adds to the curve, and a gate only some units have
     along: bp
     dims: [snapshot, generator]
     method: sos2

@@ -189,6 +189,10 @@ _Assumptions_ heading as the assumptions you write, and
 | `curve_breakpoints`     | `lp`                                                                      | each curve has at least two breakpoints                                                                          |
 | `curve_contiguous`      | a [`where:` over `along`](piecewise.md#curves-of-unequal-length)          | the marked breakpoints form one consecutive run of at least one                                                  |
 
+Where an entry adds `curve_increasing` and has a link with a sign, the
+typesetter prints the curve as a function of the pinned link
+([Signs](piecewise.md#signs)).
+
 For an [`lp`](piecewise.md#method) entry named `cost_curve`, with its second link signed `>=`, the
 typesetter prints the first three added assumptions as:
 
