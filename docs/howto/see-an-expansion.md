@@ -387,7 +387,7 @@ requires at most one member of `p` to be non-zero:
         **`pick`**
 
         ```math
-        \left( p_{g} \right)_{g \in \mathcal{G}} \in \mathrm{SOS}1
+        \lvert \{ g \in \mathcal{G} \,:\, p_{g} \neq 0 \} \rvert \le 1
         ```
 
 === "`expand()`"

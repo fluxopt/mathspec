@@ -839,16 +839,25 @@ class Walk:
         return Line(label=name, left=left, right=right, condition=condition)
 
     def _sos(self, key: str) -> Line:
-        """The variable's family along the set's dim, as one member of the SOS set, quantified over the other dims."""
+        """One set per coordinate of the variable's other dims, quantified over them.
+
+        A type 1 set prints as the count of its non-zero members, at most one,
+        because that is all it says. A type 2 set prints as the variable's
+        family along the set's dim, as one member of the SOS2 sets: its
+        non-zero members must also be neighbours, which a count does not say.
+        """
         entry = self.program.sos[key]
         dims = self.program.variables[entry.variable].dims
         ctx = self._context(frame=dims)
-        family = self.format.parenthesise(ctx.indexed(self.symbols.name[entry.variable], list(dims)))
+        member = ctx.indexed(self.symbols.name[entry.variable], list(dims))
+        if entry.sos_type == 1:
+            nonzero = self.format.set_of(self._membership(entry.along), f'{member} {self._op("ne")} 0')
+            left, right = self.format.cardinality(nonzero), f'{self._op("le")} 1'
+        else:
+            left = self.format.subscript(self.format.parenthesise(member), [self._membership(entry.along)])
+            right = f'{self._op("in")} {self._op("sos_set")}{entry.sos_type}'
         return Line(
-            label=key,
-            left=self.format.subscript(family, [self._membership(entry.along)]),
-            right=f'{self._op("in")} {self._op("sos_set")}{entry.sos_type}',
-            condition=self._quantifier([d for d in dims if d != entry.along], ''),
+            label=key, left=left, right=right, condition=self._quantifier([d for d in dims if d != entry.along], '')
         )
 
     # -- assumptions -------------------------------------------------------

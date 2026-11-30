@@ -1193,6 +1193,33 @@ def test_a_set_is_labelled_by_the_entry_that_declares_it(name: FormatName, fmt: 
     assert 'p sos' not in text
 
 
+@pytest.mark.parametrize(
+    ('sos_type', 'expected'),
+    [
+        pytest.param(
+            1,
+            r'\lvert \{ g \in \mathcal{G} \,:\, p_{g,t} \neq 0 \} \rvert \le 1',
+            id='type-1-counts-its-nonzero-members',
+        ),
+        pytest.param(
+            2, r'\left( p_{g,t} \right)_{g \in \mathcal{G}} \in \mathrm{SOS}2', id='type-2-is-a-member-of-the-sets'
+        ),
+    ],
+)
+def test_a_set_prints_what_its_type_restricts(sos_type: int, expected: str):
+    """An SOS1 printed as a membership of a set the reader must look up, where all it says is a count."""
+    picked = varied(
+        DISPATCH_MODEL,
+        **{
+            'variables.p.bounds': {'lower': 0, 'upper': 10},
+            'dimensions.generator.ordered': True,
+            'sos': {'pick': {'variable': 'p', 'along': 'generator', 'type': sos_type}},
+        },
+    )
+
+    assert typeset_line(picked, 'pick', 'latex').startswith(expected)
+
+
 @pytest.mark.parametrize('fmt', sorted(FORMATS))
 @pytest.mark.parametrize('path', SPECS, ids=lambda path: str(path.relative_to(EXAMPLES)))
 def test_the_order_a_file_lists_its_entries_in_prints_nowhere(path, fmt):

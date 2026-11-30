@@ -72,6 +72,7 @@ FAMILIES: dict[str, dict[str, str]] = {
         'reserve': 'Scalar variable',
         'headroom': 'Scalar variable with a condition',
         'weight': 'Variable in a special ordered set',
+        'pick': 'Variable in a special ordered set of type 1',
         'fuel': 'Second axis of a curve',
         'heat': 'Third axis of a curve',
         'op_cost': 'Variable bounded by a curve',
@@ -138,6 +139,7 @@ FAMILIES: dict[str, dict[str, str]] = {
     'Piecewise curves': {},
     'Special ordered sets': {
         'adjacent': 'Special ordered set of type 2',
+        'one_unit': 'Special ordered set of type 1',
     },
     'Assumptions': {
         'bounds_do_not_cross': 'Two parameters compared',

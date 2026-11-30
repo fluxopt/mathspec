@@ -116,6 +116,7 @@ parameters:
 | $`\mathit{on}`$ | `on` over $`\mathcal{G} \times \mathcal{T}`$ |
 | $`\mathit{op\_cost}`$ | `op_cost` over $`\mathcal{G} \times \mathcal{T}`$ |
 | $`p`$ | `p` over $`\mathcal{G} \times \mathcal{T}`$ |
+| $`\mathit{pick}`$ | `pick` over $`\mathcal{G} \times \mathcal{T}`$ |
 | $`\mathit{reserve}`$ | `reserve` (scalar) |
 | $`\mathit{slack}`$ | `slack` over $`\mathcal{T}`$ |
 | $`\mathit{spare}`$ | `spare` over $`\mathcal{G}`$ |
@@ -295,6 +296,21 @@ variables:
 
 ```math
 0 \le \mathit{weight}_{g,t} \le 1 \qquad \forall\, g \in \mathcal{G},\ t \in \mathcal{T}
+```
+
+#### Variable in a special ordered set of type 1
+
+the family an SOS1 runs along
+
+```yaml
+variables:
+  pick:
+    dims: [snapshot, generator]
+    bounds: { lower: 0, upper: 1 }
+```
+
+```math
+0 \le \mathit{pick}_{g,t} \le 1 \qquad \forall\, g \in \mathcal{G},\ t \in \mathcal{T}
 ```
 
 #### Second axis of a curve
@@ -1376,6 +1392,36 @@ Written out by `spec.expand()`:
 
 ```math
 \sum_{g \in \mathcal{G}} \mathit{adjacent\_seg}_{g,t} \le 1 \qquad \forall\, t \in \mathcal{T}
+```
+
+#### Special ordered set of type 1
+
+at most one member nonzero, which prints as a count
+
+```yaml
+sos:
+  one_unit:
+    variable: pick
+    along: generator
+    type: 1
+```
+
+```math
+\lvert \{ g \in \mathcal{G} \,:\, \mathit{pick}_{g,t} \neq 0 \} \rvert \le 1 \qquad \forall\, t \in \mathcal{T}
+```
+
+Written out by `spec.expand()`:
+
+```math
+\mathit{one\_unit\_seg}_{g,t} \in \{0, 1\} \qquad \forall\, g \in \mathcal{G},\ t \in \mathcal{T}
+```
+
+```math
+\mathit{pick}_{g,t} \le \mathit{one\_unit\_seg}_{g,t} \qquad \forall\, g \in \mathcal{G},\ t \in \mathcal{T}
+```
+
+```math
+\sum_{g \in \mathcal{G}} \mathit{one\_unit\_seg}_{g,t} \le 1 \qquad \forall\, t \in \mathcal{T}
 ```
 
 ### Assumptions
