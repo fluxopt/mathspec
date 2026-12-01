@@ -30,8 +30,8 @@ def advice(spec: str | Path | Mapping[str, object] | Spec | Program) -> tuple[Ad
     Args:
         spec: Anything [`to_spec`][] accepts, or a [`Program`][], read as
             it arrived. A ``piecewise:`` or ``sos:`` entry is read as the rows
-            it states, so the answer is the one its expansion gets, with
-            nothing expanded.
+            it states, so the answer is the one its reformulation gets, with
+            nothing reformulated.
 
     Returns:
         The never-an-axis advice sorted by dimension name, then one note per

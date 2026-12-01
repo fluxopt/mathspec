@@ -132,10 +132,10 @@ mathspec.errors.SchemaError: symbol table: written in latex, but this render is 
 
 mathspec suggests the rewrite: a second table with `notation: typst`.
 
-## Set a symbol for a name that only an expansion adds
+## Set a symbol for a name that only a reformulation adds
 
 When mathspec writes a curve out as plain entries
-([an expansion](../reference/glossary.md#expansion)), it adds names that the
+([a reformulation](../reference/glossary.md#reformulation)), it adds names that the
 file does not declare. A symbol table may also set a symbol for such a name.
 Here `curve.yaml` states a cost curve over the dimension `bp`:
 
@@ -160,10 +160,10 @@ objective:
   expression: cost
 ```
 
-When mathspec expands `cost_curve`
+When mathspec reformulates `cost_curve`
 ([`piecewise`](../reference/language/piecewise.md)), it adds one weight per
 breakpoint of the curve, as the variable `cost_curve_lam`.
-Set its symbol in a table, and print the expansion:
+Set its symbol in a table, and print the reformulation:
 
 ```yaml title="curve.symbols.yaml"
 notation: latex
@@ -176,16 +176,16 @@ names:
 === "Command line"
 
     ```bash
-    python -m mathspec markdown curve.yaml --expand --symbols curve.symbols.yaml
+    python -m mathspec markdown curve.yaml --reformulate --symbols curve.symbols.yaml
     ```
 
 === "Python"
 
     ```python
-    print(ms.to_markdown(ms.to_spec('curve.yaml').expand(), symbols='curve.symbols.yaml'))
+    print(ms.to_markdown(ms.to_spec('curve.yaml').reformulate(), symbols='curve.symbols.yaml'))
     ```
 
-The command and the Python call print the weights as $\lambda_{k}$. Without the expansion, mathspec
+The command and the Python call print the weights as $\lambda_{k}$. Without the reformulation, mathspec
 accepts the same table and prints the curve as one line.
 
 ## Write a document that compiles

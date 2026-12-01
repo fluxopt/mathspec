@@ -18,10 +18,10 @@ curve. The cost then lies on the curve without a binary. The assumptions
 `cost_curve_increasing` and `cost_curve_curvature` state that dispatch
 increases and that the curve bends one way only.
 
-When the spec is expanded, the entry becomes the weights `cost_curve_lam`, a
+When the spec is reformulated, the entry becomes the weights `cost_curve_lam`, a
 row that makes them sum to one, and one row per link.
-[See what a piecewise curve expands to](../howto/see-an-expansion.md) shows
-how to print an expansion.
+[See what a piecewise curve is reformulated into](../howto/see-a-reformulation.md) shows
+how to print a reformulation.
 
 <!-- gallery:begin -->
 ```yaml

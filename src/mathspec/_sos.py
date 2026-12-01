@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""Expand ``sos:`` entries into the binaries and rows that state the same restriction.
+"""Reformulate ``sos:`` entries into the binaries and rows that state the same restriction.
 
 A set becomes ordinary entries under names prefixed with the entry's own,
 the way a ``piecewise:`` entry becomes weights and rows; what it emits is
@@ -44,7 +44,7 @@ def coefficients(domain: str, lower: float | str | None, upper: float | str | No
 
 @dataclass(frozen=True)
 class Emitted:
-    """Every name one set's expansion writes, spelled once for the emitter and the collision check.
+    """Every name one set's reformulation writes, spelled once for the emitter and the collision check.
 
     The linking row is named after what it says, which the two orders do not
     share: order 2 admits a member in either half of one segment, and order 1
@@ -79,10 +79,10 @@ _SEGMENTS = {
 }
 
 
-def expand_sets(spec: Spec) -> Spec:
+def reformulate_sets(spec: Spec) -> Spec:
     """*spec* with every ``sos:`` entry written out as binaries and the rows that link them.
 
-    The curves an expansion wrote out ride along, because a spec whose
+    The curves a reformulation wrote out ride along, because a spec whose
     curves are already written out is the one this is usually asked of.
     """
     raw = spec.model_dump()
@@ -95,7 +95,7 @@ def emit(raw: dict[str, object], name: str) -> None:
     """Write what the set *name* states as entries of *raw*, and drop the entry.
 
     Args:
-        raw: A spec as data, mid-expansion, declaring the set and the variable
+        raw: A spec as data, mid-reformulation, declaring the set and the variable
             it runs over.
         name: Which set to lower.
     """

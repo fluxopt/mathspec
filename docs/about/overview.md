@@ -116,9 +116,9 @@ every tool. Each tool
 still [decides for itself](what-counts-as-language.md#what-each-tool-decides-for-itself)
 what it can build.
 
-## Formulations and their expansion
+## Formulations and their reformulation
 
-An entry that expands into others
+An entry that is reformulated into others
 ([a formulation](../reference/glossary.md#formulation)) stays one entry in the
 program. A `piecewise:` curve and an
 [`sos:`](../reference/language/piecewise.md#sos) set are the two
@@ -126,10 +126,10 @@ formulations. The typesetter prints the entry as you wrote it, so a reader
 sees one curve and not the variables that state it.
 
 An engine that cannot accept the entry as written builds from its
-[expansion](../reference/reading.md#formulations-written-out) instead.
+[reformulation](../reference/reading.md#formulations-written-out) instead.
 Otherwise each engine would write out a curve in its own way, and two engines
 could build different models from one file. Here the language defines the
-expansion, so it is the same for every tool.
+reformulation, so it is the same for every tool.
 
 ## Composition
 

@@ -12,17 +12,21 @@ that builds the model (an [engine](../glossary.md#tool)) reads the spec. An
 member of a variable, or only two neighbouring members, be non-zero. A
 `piecewise:` entry ties two or more quantities to one piecewise-linear curve.
 
-[`Spec.expand()`](../spec.md#mathspec.spec.Spec.expand) replaces each
-formulation entry with the variables, constraints and assumptions it states,
-and returns a new `Spec`. `expand('sos')` writes out only the `sos:` entries.
-`expand('piecewise')` writes out the `piecewise:` entries, with the sets that
-an `adjacency` curve adds. The expansion has three properties:
+[`Spec.reformulate()`](../spec.md#mathspec.spec.Spec.reformulate) rewrites
+each formulation entry into the plain variables, linear rows and assumptions it
+states, and returns a new `Spec`. The rewrite always goes from a construct
+that some solvers take as written to rows that every solver takes. It is
+exact as long as the assumptions it writes hold, and it needs no data. The
+argument names the kind that the result no longer has. `reformulate('sos')`
+rewrites only the `sos:` entries. `reformulate('piecewise')` rewrites the
+`piecewise:` entries, with the sets that an `adjacency` curve adds. The
+reformulation has three properties:
 
 - Every name it writes starts with the name of the entry. The curve `chp` has
   one number per corner point (a [breakpoint](../glossary.md#breakpoint)) in
   `chp_lam`, and its rows include `chp_convexity` and `chp_power`.
 - No formulation writes a parameter. The same data attaches to a spec and to
-  its expansion, and has the same meaning in both.
+  its reformulation, and has the same meaning in both.
 - The [assumptions of a curve](assumptions.md#what-a-curve-assumes) become
   `assumptions:` entries.
 
@@ -87,7 +91,7 @@ dimension must be declared [ordered](dimensions.md#ordered), because
 
 ### What a set is written out as
 
-`spec.expand('sos')` states the set as one binary variable per member. Under
+`spec.reformulate('sos')` states the set as one binary variable per member. Under
 `type: 1`, the binary of a member admits that member. Under `type: 2`, it
 admits that member and the next, so it picks the segment between them. A member
 that the binaries do not admit is held at zero, from above and from below. For
@@ -108,7 +112,7 @@ Each command below prints the spec above with its set written out:
 === "Command line"
 
     ```bash
-    python -m mathspec markdown spec.yaml --expand
+    python -m mathspec markdown spec.yaml --reformulate
     ```
 
 === "Python"
@@ -116,7 +120,7 @@ Each command below prints the spec above with its set written out:
     ```python
     import mathspec as ms
 
-    print(ms.to_markdown(ms.to_spec('spec.yaml').expand('sos')))
+    print(ms.to_markdown(ms.to_spec('spec.yaml').reformulate('sos')))
     ```
 
 The output of each command contains these two rows:
@@ -129,32 +133,32 @@ The output of each command contains these two rows:
 \mathit{build}_{s,i} \le \mathrm{max\_build}_{i} \cdot \mathit{pick\_one\_size\_seg}_{s,i} \qquad \forall\, s \in \mathcal{S},\ i \in \mathcal{I}
 ```
 
-The lower bound of `build` is `0`, so the expansion writes no
+The lower bound of `build` is `0`, so the reformulation writes no
 `pick_one_size_nonzero_below` row.
 
 `upper` and `lower` are the `bounds:` of the member, each a number or a parameter, and for a binary member they are `1` and `0`. mathspec refuses a member
 with no `bounds.lower`, or with no `bounds.upper` and no `domain: binary`, and with `bounds: { upper: max_build }` on `build` it prints:
 
 ```text
-Sos 'pick_one_size': variable 'build' has no lower bound, and the set expands to rows that hold an unpicked member at zero from below as well as above. Declare bounds.lower, as a number or a parameter.
+Sos 'pick_one_size': variable 'build' has no lower bound, and the set is reformulated into rows that hold an unpicked member at zero from below as well as above. Declare bounds.lower, as a number or a parameter.
 ```
 
-The `_below` row of the expansion needs a lower bound, so that an unpicked
+The `_below` row of the reformulation needs a lower bound, so that an unpicked
 `build` is zero.
 
-mathspec also refuses a name that the expansion writes when the file already declares it, such as a variable `pick_one_size_seg`:
+mathspec also refuses a name that the reformulation writes when the file already declares it, such as a variable `pick_one_size_seg`:
 
 ```text
-Sos 'pick_one_size': its expansion writes variable 'pick_one_size_seg', which this file already declares under 'variables:'. Rename one of them.
+Sos 'pick_one_size': its reformulation writes variable 'pick_one_size_seg', which this file already declares under 'variables:'. Rename one of them.
 ```
 
-`pick_one_size_seg` is the name of the binary variable that the expansion
+`pick_one_size_seg` is the name of the binary variable that the reformulation
 writes.
 
 !!! info "See also"
 
     - [the command line](../cli.md#latex-markdown-and-typst), for the
-      `--expand` flag.
+      `--reformulate` flag.
 
 ## `piecewise`
 
@@ -196,7 +200,7 @@ The [typesetter](../typeset.md) prints the entry as one membership: for each
 generator, power, fuel and heat lie together on the curve through the three
 breakpoint tables.
 
-Under the default `method`, the expansion writes a weight in [0, 1] per
+Under the default `method`, the reformulation writes a weight in [0, 1] per
 breakpoint and a row that makes the weights sum to one. It also writes one row
 per link, which ties the expression of the link to the weighted breakpoints.
 The weights get an [`sos:`](#sos) entry, written out as one binary per
@@ -206,7 +210,7 @@ writes other rows ([`method`](#method)).
 
 Each item under `links:` is a **link**: a name and a list of two or three
 parts. The name of a link sets the name of its row, `<entry>_<link>`, so the
-expansion writes the link `power` of `chp` as the row `chp_power`.
+reformulation writes the link `power` of `chp` as the row `chp_power`.
 
 | Part of a link | What it is                                                                                                                                              |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -224,7 +228,7 @@ instead, with the keys `expression`, `values`, `by` and, where it has one,
 | `dims`     | yes      |             | Sets the dimensions of the curves. The entry states one curve per coordinate ([`dims`](#dims)).                                                                                                   |
 | `links`    | yes      |             | Lists the links by name: two or more, or one link that walks a relation.                                                                                                                          |
 | `where`    | no       | `null`      | Sets which curves exist, and how far each one runs ([`where`](#where)).                                                                                                                           |
-| `method`   | no       | `adjacency` | Sets the rows that the expansion writes for each curve ([`method`](#method)).                                                                                                                     |
+| `method`   | no       | `adjacency` | Sets the rows that the reformulation writes for each curve ([`method`](#method)).                                                                                                                 |
 | `activity` | no       | `null`      | Sets the variable that switches the curve on and off: a binary, or an integer under `incremental`. Written as its name or as `at(<variable>, by=<relation>[<column>])` ([`activity`](#activity)). |
 
 The breakpoints follow the order of the `along` dimension, so that dimension
@@ -238,16 +242,16 @@ piecewise 'chp': along: bp reads the order of 'bp', which is not declared ordere
 mathspec suggests the rewrite: `ordered: true` on `bp`.
 
 A link must not take the name of a row, variable or assumption that the
-expansion adds for the entry, such as `convexity`, `lam` or `complete`. For a
+reformulation adds for the entry, such as `convexity`, `lam` or `complete`. For a
 link named `lam`, mathspec prints:
 
 ```text
-piecewise 'chp': link 'lam' has the row 'chp_lam', which the expansion of the entry already writes. Rename the link.
+piecewise 'chp': link 'lam' has the row 'chp_lam', which the reformulation of the entry already writes. Rename the link.
 ```
 
 mathspec suggests the rewrite: another name for the link.
 
-When the expansions of two entries write a row of the same name, mathspec
+When the reformulations of two entries write a row of the same name, mathspec
 refuses the file and names both entries.
 
 !!! info "See also"
@@ -434,7 +438,7 @@ For each converter and snapshot, the rates of all flows of the converter lie
 on one curve. A converter with two flows and a converter with five share the
 entry, and a sixth flow is a row in `converter_of`.
 
-The expansion writes the row `operating_point_rate` over `[flow, snapshot]`.
+The reformulation writes the row `operating_point_rate` over `[flow, snapshot]`.
 Each flow uses the weights of its converter:
 
 ```math
@@ -443,7 +447,7 @@ Each flow uses the weights of its converter:
 
 These rules apply to a walked link:
 
-- One walked link is enough for an entry. The expansion writes a row for each
+- One walked link is enough for an entry. The reformulation writes a row for each
   flow of a converter, and those rows share the weights.
 - The values parameter is over the row of the link, so `bp_rate` is per flow,
   not per converter.
@@ -454,7 +458,7 @@ These rules apply to a walked link:
 - mathspec holds a walk to every rule of [`at`](relations.md#lookups), and quotes
   the link in the refusal.
 - If the relation declares [`missing: absent`](relations.md#missing), the
-  expansion adds `converter_of` to the `where:` of the row, so a flow with no
+  reformulation adds `converter_of` to the `where:` of the row, so a flow with no
   converter has no row.
 - `method: convex` and `method: lp` take no walked link, and the other methods
   do.
@@ -501,7 +505,7 @@ objective:
 ```
 
 Only a generator where `has_curve` is true has a curve. For any other
-generator, the expansion writes no weights and no row that ties `p` or
+generator, the reformulation writes no weights and no row that ties `p` or
 `op_cost` to a curve. There `p` and `op_cost` are free, and `bp_x` and `bp_y`
 need no rows. Under `adjacency`, and under `sos2` once its set is written out,
 the row `cost_curve_pick` still exists there. At that generator it states that
@@ -512,10 +516,10 @@ A coordinate outside the `where:` has no curve. A coordinate with an
 mathspec refuses a `where:` over a dimension that is neither in `dims:` nor
 `along`, because a condition cannot add coordinates.
 
-On the row of a walked link, the expansion looks the `where:` up through the
+On the row of a walked link, the reformulation looks the `where:` up through the
 relation of the link. In the
 [walk example](#a-link-that-walks-a-relation), with a boolean parameter
-`has_curve` over `[converter]` and `where: has_curve`, the expansion writes the row
+`has_curve` over `[converter]` and `where: has_curve`, the reformulation writes the row
 `operating_point_rate` with
 `where: at(has_curve, by=converter_of[converter])`:
 
@@ -585,7 +589,7 @@ defined, and no further. The file declares
 table stops where the curve stops.
 
 A row over `dims:` alone, such as the row that makes the weights sum to one,
-has no `along` dimension. The expansion writes that row with
+has no `along` dimension. The reformulation writes that row with
 `where: count(bp_x, over=bp) > 0`, so a curve exists where the `where:` admits
 at least one breakpoint.
 
@@ -623,7 +627,7 @@ mathspec lists the `missing:` values that it accepts: `absent`, or a value of
 the dtype.
 
 Under `absent` and under a value, the curve is the same, because the
-expansion uses a table only where the curve runs. With data attached, a tool
+reformulation uses a table only where the curve runs. With data attached, a tool
 that checks `<entry>_complete` still refuses a missing row there. The two
 differ where an expression outside the curve uses the table:
 
@@ -636,7 +640,7 @@ has no row there, so a term that uses it is absent.
 
 ### `method`
 
-`method` sets the rows that the expansion writes for each curve.
+`method` sets the rows that the reformulation writes for each curve.
 
 | `method`                | What it adds                                                                | What it states                                                       |
 | ----------------------- | --------------------------------------------------------------------------- | -------------------------------------------------------------------- |
@@ -701,7 +705,7 @@ piecewise.cost_curve: method: lp needs exactly one link with a '<=' or '>=' sign
 
 mathspec suggests the rewrite: a sign on one of the two links.
 
-Under `incremental`, the expansion writes the rows that the modelling library
+Under `incremental`, the reformulation writes the rows that the modelling library
 [linopy](https://linopy.readthedocs.io) writes for a curve that a gate switches
 or that is not convex. Each segment has the label of its lower breakpoint. For
 an entry `e` along `bp`:
@@ -844,7 +848,7 @@ piecewise 'fuel_use': activity 'running' is over ['period'] after the lookup, wh
 #### An integer gate
 
 Under `method: incremental`, the gate may be an integer variable, such as the
-number of modules of a unit that run. The expansion writes the same rows as
+number of modules of a unit that run. The reformulation writes the same rows as
 for a binary gate. Where the gate is `0`, the curve is switched off. Where the
 gate `g` is 1 or more, the curve moves by `g - 1` times its first point, the
 point at its first breakpoint. The gate does not scale the curve:
@@ -904,7 +908,7 @@ mathspec suggests the rewrite: `method: incremental`, or a binary gate.
 
 !!! info "See also"
 
-    - [See what a piecewise curve or an SOS expands to](../../howto/see-an-expansion.md)
-      for a spec printed before and after its expansion.
+    - [See what a piecewise curve or an SOS is reformulated into](../../howto/see-a-reformulation.md)
+      for a spec printed before and after its reformulation.
     - [Formulations written out](../reading.md#formulations-written-out) for the
-      program of an expansion.
+      program of a reformulation.

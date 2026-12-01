@@ -11,7 +11,7 @@ naming a numeric parameter, a set over one dim of one variable, a curve
 through parameters carrying its breakpoints — which lowering runs before it
 reads any expression, since resolution assumes every one of them.
 [`emitted_name_errors`][] is read off the program instead: what an entry's
-expansion writes is decided by the entry as lowered. The rules that need a
+reformulation writes is decided by the entry as lowered. The rules that need a
 typed expression stay with the expressions in [`lower`][mathspec._lowering.lower]:
 a macro formal against a dimension, a curve's links, and every dim rule.
 """
@@ -79,7 +79,7 @@ def emitted_name_errors(spec: Spec, program: Program) -> list[str]:
     ]
     errors = [
         f"piecewise '{name}': link '{row.removeprefix(f'{name}_')}' has the row '{row}', which the "
-        f'expansion of the entry already writes. Rename the link.'
+        f'reformulation of the entry already writes. Rename the link.'
         for name, curve in program.piecewise.items()
         for row in EmittedCurve.of(name, curve).reused
     ]
@@ -90,14 +90,14 @@ def emitted_name_errors(spec: Spec, program: Program) -> list[str]:
 
 
 def _shared(emitters: Iterable[tuple[str, Iterable[tuple[str, Iterable[str]]]]]) -> Iterator[str]:
-    """The refusal for each name two expansions both write, since the second would overwrite the first."""
+    """The refusal for each name two reformulations both write, since the second would overwrite the first."""
     first: dict[tuple[str, str], str] = {}
     for context, by_kind in emitters:
         for kind, names in by_kind:
             for one in names:
                 if (owner := first.setdefault((kind, one), context)) != context:
                     yield (
-                        f"{context}: its expansion writes {kind} '{one}', which {owner} also writes. Rename one of "
+                        f"{context}: its reformulation writes {kind} '{one}', which {owner} also writes. Rename one of "
                         f'the entries, or the link whose row it is.'
                     )
 
@@ -285,7 +285,7 @@ def _sos_shapes(spec: Spec) -> Iterator[str]:
 
 
 def _sos_bounds(spec: Spec) -> Iterator[str]:
-    """A set states what the binaries it expands to state: each side of a member carries a coefficient.
+    """A set states what the binaries it is reformulated into state: each side of a member carries a coefficient.
 
     The rewrite holds an unpicked member at zero from both sides, so a side
     the spec leaves open leaves the member free of it. Either coefficient
@@ -300,13 +300,13 @@ def _sos_bounds(spec: Spec) -> Iterator[str]:
         below, above = coefficients(member.domain, member.bounds.lower, member.bounds.upper)
         if below is None:
             yield (
-                f"{context}: variable '{entry.variable}' has no lower bound, and the set expands to rows "
+                f"{context}: variable '{entry.variable}' has no lower bound, and the set is reformulated into rows "
                 f'that hold an unpicked member at zero from below as well as above. Declare bounds.lower, '
                 f'as a number or a parameter.'
             )
         if above is None:
             yield (
-                f"{context}: variable '{entry.variable}' has no upper bound, and the set expands to rows "
+                f"{context}: variable '{entry.variable}' has no upper bound, and the set is reformulated into rows "
                 f'that hold an unpicked member at zero from above as well as below. Declare bounds.upper, '
                 f'as a number or a parameter.'
             )
@@ -380,7 +380,7 @@ def _piecewise_link_shape(spec: Spec, name: str, pw: PiecewiseSpec, key: str, li
 
 
 def _collisions(spec: Spec, context: str, by_kind: Iterable[tuple[str, Iterable[str]]]) -> Iterator[str]:
-    """The refusal for each name *context*'s expansion writes that the file already declares, by kind.
+    """The refusal for each name *context*'s reformulation writes that the file already declares, by kind.
 
     An emitted variable joins the flat namespace, so any entry there
     takes its name; a constraint, a set and an assumption each have their own.
@@ -394,7 +394,7 @@ def _collisions(spec: Spec, context: str, by_kind: Iterable[tuple[str, Iterable[
     }
     for kind, names in by_kind:
         yield from (
-            f"{context}: its expansion writes {kind} '{one}', which this file already declares under "
+            f"{context}: its reformulation writes {kind} '{one}', which this file already declares under "
             f"'{sections.get(declared[kind][one], declared[kind][one] + 's')}:'. Rename one of them."
             for one in names
             if one in declared[kind]

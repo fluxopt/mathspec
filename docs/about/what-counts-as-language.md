@@ -38,13 +38,13 @@ Five rules follow from that test:
   ([at load](../reference/glossary.md#load)) whether an expression is linear or quadratic
   ([its degree](../reference/language/expressions.md#where-a-product-of-two-variables-is-allowed)).
   Whether `x * y` is allowed does not depend on which engine builds the model.
-- An entry that expands into ordinary entries
+- An entry that is reformulated into ordinary entries
   ([a formulation](../reference/glossary.md#formulation)) has one meaning for
   every tool. A [`piecewise:`](../reference/language/piecewise.md#piecewise)
   entry and a cap on non-zero members
   ([an SOS](../reference/glossary.md#special-ordered-set-sos)) under
   [`sos:`](../reference/language/piecewise.md#sos) each state ordinary variables and constraints.
-  [`spec.expand()`](../reference/spec.md#mathspec.spec.Spec.expand) writes them
+  [`spec.reformulate()`](../reference/spec.md#mathspec.spec.Spec.reformulate) writes them
   out the same way for every tool.
 
 ## What each tool decides for itself

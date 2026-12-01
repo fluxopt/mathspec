@@ -50,7 +50,7 @@ def unbounded_notes(program: Program) -> list[Advice]:
 
     Args:
         program: The program as it is. A curve's links and a set's variable
-            count as named by a row, as the rows they expand into would be.
+            count as named by a row, as the rows they are reformulated into would be.
 
     Returns:
         One note per variable that is unbounded on the side its objective term

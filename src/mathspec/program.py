@@ -885,7 +885,7 @@ class Link:
     """One link of a ``piecewise:`` entry: an expression tied to the breakpoints a values parameter holds.
 
     ``name`` is the link's key in the entry, and ``<entry>_<name>`` is the row
-    the expansion writes for it. ``sign`` is ``'=='`` where the link is pinned
+    the reformulation writes for it. ``sign`` is ``'=='`` where the link is pinned
     to the curve, and one side of it where the link is bounded by the curve
     instead. A link that walks a relation reads the curve's weights through
     it, as ``at(..., by=)`` reads an array: ``by`` is the ``relation[column]``
@@ -936,13 +936,13 @@ class Gate:
 
 @dataclass(frozen=True)
 class Piecewise:
-    """A ``piecewise:`` entry as the curve it states, which [`expand`][mathspec.spec.Spec.expand] writes out as rows.
+    """A ``piecewise:`` entry as the curve it states, which [`reformulate`][mathspec.spec.Spec.reformulate] writes out as rows.
 
     A program of a spec that still declares one carries it here, typed; a
-    program of the expanded spec carries the rows instead, under
+    program of the reformulated spec carries the rows instead, under
     [`Program.variables`][] and [`Program.constraints`][], and what the
     method assumes of the breakpoints under [`Program.assumptions`][]. A
-    consumer building rows takes the expanded spec.
+    consumer building rows takes the reformulated spec.
 
     Attributes:
         along: The dimension each curve runs along.
@@ -1137,7 +1137,7 @@ class Program:
     sos: Mapping[str, Sos] = Frozen({})
     piecewise: Mapping[str, Piecewise] = Frozen({})
     """Each ``piecewise:`` entry of the spec, as the curve it states. It is empty for the program of a spec whose curves
-    are expanded.
+    are reformulated.
     """
     assumptions: Mapping[str, Assumption] = Frozen({})
     """What the data must satisfy, by the name that a tool quotes when it refuses data: each ``assumptions:`` entry of the
@@ -1180,8 +1180,8 @@ class Program:
 
         An [`expressions`][] entry builds no row and is not among them. Nor is
         a curve still under [`piecewise`][]: it is not a row until
-        [`expand`][mathspec.spec.Spec.expand] writes it out, and its rows are in
-        the program of the expansion.
+        [`reformulate`][mathspec.spec.Spec.reformulate] writes it out, and its rows are in
+        the program of the reformulation.
         """
         return tuple(e for _, group in self._by_position() for e in group)
 
@@ -1191,7 +1191,7 @@ class Program:
 
         It answers for the rows this program holds. A curve still under
         [`piecewise`][] is not counted, so a ``sos2`` curve adds no set order
-        here; ask the program of ``spec.expand('piecewise')`` for its rows.
+        here; ask the program of ``spec.reformulate('piecewise')`` for its rows.
         """
         return Footprint(
             quadratic=frozenset(
@@ -1225,7 +1225,7 @@ class Program:
         It answers for the rows this program holds, as [`footprint`][] does.
         A curve still under [`piecewise`][] ties nothing here, although its
         rows sum over its breakpoint dimension; ask the program of
-        ``spec.expand('piecewise')``.
+        ``spec.reformulate('piecewise')``.
         """
         from mathspec._separability import separabilities
 

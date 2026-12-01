@@ -34,7 +34,7 @@ TARGET_ONLY = varied(
 UNREACHED = varied(TARGET_ONLY, relations={})
 
 #: A curve on ``p``, so the program of the file as written carries a piecewise entry and
-#: the program of its expansion carries the rows. The objective drives ``p``
+#: the program of its reformulation carries the rows. The objective drives ``p``
 #: down unopposed by anything but the curve.
 CURVED = varied(
     UNREACHED,
@@ -141,15 +141,15 @@ def test_a_curve_is_read_as_the_rows_it_states_however_the_model_arrives(arrive)
     piecewise entry was once let through and advised on the file's rows as if the curve stated none.
 
     A curve states its rows the way a set does: each link names the variables
-    a link row would. Nothing is expanded, and the answer is the expansion's.
+    a link row would. Nothing is expanded, and the answer is the reformulation's.
     """
-    rows = [(n.kind, n.subject) for n in advice(to_spec(CURVED).expand('piecewise'))]
+    rows = [(n.kind, n.subject) for n in advice(to_spec(CURVED).reformulate('piecewise'))]
     assert rows == [('never-an-axis', 'h')], 'the link row holds p, so only the unreached dimension draws a note'
     assert [(n.kind, n.subject) for n in advice(arrive(CURVED))] == rows, 'the entry and its rows get one answer'
 
 
 @pytest.mark.parametrize('example', ['piecewise', 'piecewise_lp', 'piecewise_ragged', 'sos'])
-def test_every_shipped_formulation_gets_the_answer_its_expansion_gets(example):
+def test_every_shipped_formulation_gets_the_answer_its_reformulation_gets(example):
     """The claim of the test above on every model the repository ships with a `piecewise:` or `sos:` entry.
 
     As shipped, each example's constraints hold its variables, so the answer
@@ -163,6 +163,6 @@ def test_every_shipped_formulation_gets_the_answer_its_expansion_gets(example):
     )
     spec = to_spec(raw)
     as_written = [(n.kind, n.subject) for n in advice(spec)]
-    assert as_written == [(n.kind, n.subject) for n in advice(spec.expand())] == [], (
+    assert as_written == [(n.kind, n.subject) for n in advice(spec.reformulate())] == [], (
         'one model, one answer, entry or rows'
     )

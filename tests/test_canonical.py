@@ -572,7 +572,8 @@ def test_the_form_declares_the_same_spec(path):
     frame.
     """
     original, rewritten = (
-        ms.to_spec(source).expand('piecewise').program for source in (path, ms.to_spec(path).to_yaml(canonical=True))
+        ms.to_spec(source).reformulate('piecewise').program
+        for source in (path, ms.to_spec(path).to_yaml(canonical=True))
     )
     groups = (
         'parameters',

@@ -160,10 +160,10 @@ def spec_of(source: str | Path | dict[str, Any], **patch: Any) -> Spec:
     return to_spec(varied(raw, **patch) if patch else raw)
 
 
-def expanded(source: str | Path | dict[str, Any] | Spec, *kinds: Any, **patch: Any) -> Spec:
+def reformulated(source: str | Path | dict[str, Any] | Spec, *kinds: Any, **patch: Any) -> Spec:
     """:func:`spec_of` with its formulations written out — what a consumer building rows reads from a model with a curve."""
     spec = source if isinstance(source, Spec) else spec_of(source, **patch)
-    return spec.expand(*kinds)
+    return spec.reformulate(*kinds)
 
 
 def raw_of(source: str | Path | dict[str, Any]) -> dict[str, Any]:

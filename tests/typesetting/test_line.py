@@ -146,7 +146,7 @@ def test_a_substituted_term_that_opens_with_a_minus_prints_as_a_subtraction():
 
 def test_a_special_ordered_set_prints_the_line_the_document_prints_for_it():
     """The document printed a set as its own row under Subject to, and asking for it by name was refused (#848)."""
-    spec = to_spec(EXAMPLES / 'sos.yaml').expand('piecewise')
+    spec = to_spec(EXAMPLES / 'sos.yaml').reformulate('piecewise')
     line = typeset_line(spec, 'cost_curve', 'latex')
     assert line == (
         r'\left( \mathit{cost\_curve\_lam}_{b,g,t} \right)_{b \in \mathcal{B}} \in \mathrm{SOS}2 '

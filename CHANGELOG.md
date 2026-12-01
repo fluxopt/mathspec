@@ -10,6 +10,19 @@ request renames that heading to the version and the day, such as
 `## 0.1.0 (2026-10-01)`, and edits the section into the release notes. Merging
 it releases that version ([RELEASING.md](https://github.com/energy-models/mathspec/blob/main/RELEASING.md)).
 
+## Upcoming version
+
+**This version renames `Spec.expand()` to `Spec.reformulate()`, and the command-line flag `--expand` to `--reformulate`.**
+
+### What to change
+
+- In Python, call `spec.reformulate(...)` where you called `spec.expand(...)`. The arguments do not change.
+- On the command line, pass `--reformulate` where you passed `--expand`.
+
+### Changes
+
+- feat(spec)!: reformulate() replaces expand()
+
 ## 0.5.0a1 (2026-11-20)
 
 **This alpha will not load every file written for 0.4.x.**

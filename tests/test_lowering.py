@@ -65,7 +65,7 @@ from mathspec.program import (
     walk_regions,
 )
 from mathspec.spec import Spec
-from tests.fixtures import DISPATCH_MODEL, EXAMPLES, SMALL_MODEL, expanded, expression_of, spec_of, varied, where_of
+from tests.fixtures import DISPATCH_MODEL, EXAMPLES, SMALL_MODEL, expression_of, reformulated, spec_of, varied, where_of
 
 DISPATCH_YAML = EXAMPLES / 'dispatch.yaml'
 
@@ -507,7 +507,7 @@ def test_assumptions_carry_the_file_s_entries_and_the_curves_behind_them():
     The file's entries and each ``piecewise:`` entry's conditions, under the
     name a refusal quotes, stand in one mapping sorted by name.
     """
-    program = expanded(EXAMPLES / 'piecewise_lp.yaml', 'piecewise').program
+    program = reformulated(EXAMPLES / 'piecewise_lp.yaml', 'piecewise').program
     derived = [name for name in program.assumptions if name.startswith('cost_curve_')]
 
     assert all(isinstance(a, Assumption) for a in program.assumptions.values()), (
@@ -1183,7 +1183,7 @@ def test_a_spec_answers_with_one_program_however_often_it_is_asked():
 def test_a_lowered_spec_still_pickles_and_lowers_to_the_same_program():
     """A model crosses a process the same whether or not it has been lowered.
 
-    Lowering caches its expansion on the Spec, and a named expression's
+    Lowering caches its reformulation on the Spec, and a named expression's
     resolved node held its keyword arguments behind a ``MappingProxyType``,
     which pickle refuses — so a Spec that had been lowered could not cross a
     process where a fresh one could. The frozen mapping pickles now, and the copy lowers

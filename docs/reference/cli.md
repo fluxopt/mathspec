@@ -185,13 +185,13 @@ parameter, so `dtype: float` appears on both sides.
 ## `latex`, `markdown` and `typst`
 
 Each typeset command prints a spec as equations in one format. The three
-commands take the same flags, and each flag except `-o` and `--expand` matches
+commands take the same flags, and each flag except `-o` and `--reformulate` matches
 a keyword of [`to_latex`, `to_typst` and `to_markdown`](typeset.md):
 
 ```text
 usage: python -m mathspec latex [-h] [-o OUT] [--symbols SYMBOLS]
                                 [--standalone] [--no-legend] [--no-numbers]
-                                [--inline-expressions] [--expand]
+                                [--inline-expressions] [--reformulate]
                                 spec
 ```
 
@@ -204,10 +204,10 @@ usage: python -m mathspec latex [-h] [-o OUT] [--symbols SYMBOLS]
 | `--no-legend`          | `legend=False`            | leaves out the tables of symbols and notation                                                                            | the legend printed                    |
 | `--no-numbers`         | `numbered=False`          | leaves the equations unnumbered                                                                                          | the equations numbered                |
 | `--inline-expressions` | `inline_expressions=True` | substitutes each named expression without cases into every equation that uses it, instead of defining it once            | each named expression defined once    |
-| `--expand`             | none                      | prints the variables, constraints and assumptions that the `piecewise:` and `sos:` entries state, instead of the entries | the entries as written                |
+| `--reformulate`        | none                      | prints the variables, constraints and assumptions that the `piecewise:` and `sos:` entries state, instead of the entries | the entries as written                |
 
-[`spec.expand()`](spec.md#mathspec.spec.Spec.expand) returns the spec that
-`--expand` prints.
+[`spec.reformulate()`](spec.md#mathspec.spec.Spec.reformulate) returns the spec that
+`--reformulate` prints.
 
 | Result                    | stdout                             | stderr                                                                    | Exit status |
 | ------------------------- | ---------------------------------- | ------------------------------------------------------------------------- | ----------- |

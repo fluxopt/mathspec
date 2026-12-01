@@ -6,7 +6,7 @@ SPDX-License-Identifier: CC-BY-4.0
 # A curve filled segment by segment
 
 Dispatch where some generators pay along a cost curve under
-`method: incremental`. When the spec is expanded, each segment has a filled
+`method: incremental`. When the spec is reformulated, each segment has a filled
 fraction, `cost_curve_delta`, and a binary, `cost_curve_order`. A segment
 fills only once the one before it is full. The modelling library
 [linopy](https://linopy.readthedocs.io) writes the same rows for a curve that
@@ -15,7 +15,7 @@ a gate switches or that is not convex.
 The curves have different lengths, so `where: on_curve` is over `bp`, and a
 generator with no curve has none. `activity: status` switches the curve of a
 committable generator. The other generators have no status, so their curves
-run ungated. The expansion writes each link row twice: `cost_curve_p` where
+run ungated. The reformulation writes each link row twice: `cost_curve_p` where
 the status exists, and `cost_curve_p_ungated` where it is absent.
 
 <!-- gallery:begin -->
