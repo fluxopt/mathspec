@@ -200,12 +200,14 @@ REFUSED = [
 ]
 
 
+@pytest.mark.parametrize('kinds', [('binary_products',), ()], ids=['asked-by-name', 'asked-by-no-kind'])
 @pytest.mark.parametrize(('patch', 'message'), REFUSED)
-def test_a_product_with_no_exact_linear_form_is_refused_naming_the_rewrite(patch, message):
+def test_a_product_with_no_exact_linear_form_is_refused_naming_the_rewrite(patch, message, kinds):
+    """A bare `expand()` converts every kind, so it refuses what `expand('binary_products')` refuses."""
     spec = spec_of(varied(GATED, **patch))
 
     with pytest.raises(SchemaError, match=re.escape(message)):
-        spec.expand('binary_products')
+        spec.expand(*kinds)
 
 
 def test_a_parameter_bound_is_assumed_finite_wherever_the_product_stands():

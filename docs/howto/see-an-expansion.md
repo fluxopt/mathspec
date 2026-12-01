@@ -457,7 +457,7 @@ constraints.
 
 Save the spec in the "Before" tab below as `product.yaml`, and write it out
 with `ms.to_spec('product.yaml').expand('binary_products')`. `expand()` with
-no argument leaves a product as written, so name the kind. In this spec,
+no argument writes it out too. In this spec,
 `balance` multiplies the output `p` by the binary `on`:
 
 <!-- prettier-ignore-start -->

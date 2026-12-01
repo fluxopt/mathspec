@@ -17,9 +17,11 @@ formulation entry with the variables, constraints and assumptions it states,
 and returns a new `Spec`. `expand('sos')` writes out only the `sos:` entries.
 `expand('piecewise')` writes out the `piecewise:` entries, with the sets that
 an `adjacency` curve adds. `expand('binary_products')` writes out
-[the products of a binary variable](#binary-products), which are not entries,
-and `expand()` with no argument leaves them as written. The expansion of an
-entry has three properties:
+[the products of a binary variable](#binary-products), which are not entries.
+`expand()` with no argument writes out all three kinds. Each kind is something
+that some solvers take as written, and the expansion converts it exactly, with
+no data, for a solver that cannot. The expansion of an entry has three
+properties:
 
 - Every name it writes starts with the name of the entry. The curve `chp` has
   one number per corner point (a [breakpoint](../glossary.md#breakpoint)) in
@@ -910,9 +912,9 @@ mathspec suggests the rewrite: `method: incremental`, or a binary gate.
 A constraint or the objective may multiply a variable by a `domain: binary`
 variable ([a product of two variables](expressions.md#where-a-product-of-two-variables-is-allowed)).
 Such a product makes the row quadratic, and mathspec loads and prints it as
-written. `spec.expand('binary_products')` writes each such product out as one
-new variable and linear rows that hold the variable equal to the product, for
-a solver that takes no quadratic row. The rows are exact: they relax and
+written. `spec.expand()` and `spec.expand('binary_products')` write each such
+product out as one new variable and linear rows that hold the variable equal
+to the product, for a solver that takes no quadratic row. The rows are exact: they relax and
 approximate nothing.
 
 In the spec below, `on` switches a generator on and `p` is its output at each
@@ -1004,8 +1006,9 @@ the expansion leaves it as written. A product with no binary in it, such as
 
 ### Refused products
 
-`expand('binary_products')` refuses a product it cannot write out exactly,
-and names the product. For `p * on` with no `upper` on `p`, it prints:
+`expand('binary_products')` and `expand()` with no argument refuse a product
+that they cannot write out exactly, and name the product. To keep the products
+as written, call `expand('piecewise', 'sos')`. For `p * on` with no `upper` on `p`, it prints:
 
 ```text
 constraint 'balance': the product p * on multiplies 'p' by the binary 'on', and 'p' declares no upper bound, so no linear row holds the product at 'p'. Declare bounds: {upper: ...} on 'p', a number or a parameter.

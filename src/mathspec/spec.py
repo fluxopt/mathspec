@@ -212,10 +212,6 @@ FORMULATIONS: tuple[Formulation, ...] = ('piecewise', 'sos', 'binary_products')
 entry, and an ``sos:`` entry expands into no curve. Neither writes a product of two variables, so the products go last.
 """
 
-SECTIONS: tuple[Formulation, ...] = ('piecewise', 'sos')
-"""The formulations [`Spec.expand`][] writes out when it is asked for none. Writing out the binary products is opt-in.
-"""
-
 
 def _also_written_as(
     core_schema: CoreSchema, handler: GetJsonSchemaHandler, shorthand: Mapping[str, object]
@@ -1300,19 +1296,20 @@ class Spec(_StrictSpec):
         return dump_yaml(self.to_dict())
 
     def expand(self, *kinds: Formulation) -> Spec:
-        """This spec with its formulations written out as plain variables and constraints.
+        """This spec with the chosen kinds converted into plain variables and linear rows.
 
-        A formulation states rows rather than being one — ``piecewise:`` states
-        a curve, ``sos:`` states which members of a family may be nonzero.
-        Expanding one writes those rows under names prefixed with the entry's
-        own, and drops the entry.
+        Each kind is something some solvers take as written. The conversion is
+        exact and needs no data, for a solver that cannot take the kind.
+        ``'piecewise'`` converts a curve into weights and rows, plus a set or
+        binaries as its ``method:`` sets. ``'sos'`` converts a set into
+        binaries and rows. Both write names prefixed with the entry's own, and
+        drop the entry.
 
-        ``'binary_products'`` is for a solver that takes no quadratic row. Each
-        product of a ``domain: binary`` variable ``b`` and a variable ``x``
-        bounded on both sides, in a constraint, the objective, or an entry they
-        read, becomes the variable ``x_times_b`` and the linear rows that hold
-        it equal to the product. The rewrite is exact. A product with no binary
-        in it is left as written.
+        ``'binary_products'`` converts each product of a ``domain: binary``
+        variable ``b`` and a variable ``x`` bounded on both sides, in a
+        constraint, the objective, or an entry they read, into the variable
+        ``x_times_b`` and the linear rows that hold it equal to the product.
+        A product with no binary in it is left as written.
 
         The result is a different spec: it declares more variables and
         constraints, so it does not compare equal to this one. It declares the
@@ -1320,9 +1317,9 @@ class Spec(_StrictSpec):
         Nothing is cached, so a second call builds the expansion again.
 
         Args:
-            kinds: Which formulations to write out — ``'piecewise'``,
-                ``'sos'``, ``'binary_products'``, or none of them for
-                ``'piecewise'`` and ``'sos'``. They go in that order whatever
+            kinds: Which kinds to convert — ``'piecewise'``, ``'sos'``,
+                ``'binary_products'``, or none of them for all three. They go
+                in that order whatever
                 order they are asked in, because a ``method: sos2`` curve
                 emits a set and no set emits a curve.
 
@@ -1334,8 +1331,9 @@ class Spec(_StrictSpec):
 
         Raises:
             ValueError: *kinds* names something that is not a formulation.
-            SchemaError: ``'binary_products'`` meets a product of a binary that
-                it cannot write out exactly, or a name it writes that the file
+            SchemaError: ``'binary_products'``, named or implied by passing no
+                kind, meets a product of a binary that it cannot write out
+                exactly, or a name it writes that the file
                 already declares. The message names the product and the
                 rewrite.
         """
@@ -1388,14 +1386,13 @@ class Spec(_StrictSpec):
 
 
 def _formulations(asked: tuple[str, ...]) -> tuple[Formulation, ...]:
-    """What *asked* names, in [`FORMULATIONS`][] order — the [`SECTIONS`][] where it names none.
+    """What *asked* names, in [`FORMULATIONS`][] order — every one of them where it names none.
 
     Raises:
         ValueError: A name that is not a formulation.
     """
     if unknown := [kind for kind in asked if kind not in FORMULATIONS]:
         spelled = ', '.join(repr(kind) for kind in FORMULATIONS)
-        sections = ' and '.join(repr(kind) for kind in SECTIONS)
-        msg = f'{unknown[0]!r} is not a formulation. Expand one of {spelled}, or pass none of them for {sections}.'
+        msg = f'{unknown[0]!r} is not a formulation. Expand one of {spelled}, or pass none of them for all of them.'
         raise ValueError(msg)
-    return tuple(kind for kind in FORMULATIONS if kind in (asked or SECTIONS))
+    return tuple(kind for kind in FORMULATIONS if kind in (asked or FORMULATIONS))

@@ -173,12 +173,12 @@ def test_the_same_sources_bind_a_model_and_its_expansion(model):
     assert every == supplied, 'writing the binary products out asks for data the model it came from did not'
 
 
-def test_no_kind_asked_leaves_the_binary_products_as_written():
-    """Writing the products out is for a solver that takes no quadratic row, so it is asked for by name."""
+def test_no_kind_asked_writes_the_binary_products_out_too():
+    """A bare `expand()` converts every kind, down to columns and linear rows."""
     spec = to_spec(PAIRS / 'product-parameter-bound-binary_products' / 'before.yaml')
 
-    assert spec.expand() is spec
-    assert spec.expand('binary_products') is not spec
+    assert spec.expand() == spec.expand('binary_products'), 'no kind asked is every kind'
+    assert spec.expand('piecewise', 'sos') is spec, 'naming the other kinds leaves the products as written'
 
 
 def test_an_expansion_is_a_different_model_and_has_nothing_left_to_write_out():

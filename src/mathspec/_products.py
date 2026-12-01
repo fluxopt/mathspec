@@ -5,7 +5,7 @@
 """Write each product of a binary and a bounded variable out as a variable and the linear rows that pin it.
 
 A product of two variables is a quadratic row, and it loads and prints as
-written. [`expand_products`][] is the opt-in rewrite for a solver that takes
+written. [`expand_products`][] is the exact rewrite for a solver that takes
 no quadratic row: ``x * b``, with ``b`` binary and ``x`` bounded on both
 sides, becomes one new variable ``z`` and four rows that hold ``z`` at 0
 where ``b`` is 0 and at ``x`` where ``b`` is 1. The rewrite is exact; it
@@ -330,8 +330,8 @@ class _Rewrite:
             msg = (
                 f"{context}: the product {product} reads '{name}', which declares missing: {missing:g}. Outside "
                 f'its where: the product is {missing:g} times the other factor, and the variable the expansion '
-                f"writes does not exist there. Delete missing: on '{name}', or leave 'binary_products' out of "
-                f'expand().'
+                f"writes does not exist there. Delete missing: on '{name}', or call expand('piecewise', 'sos') "
+                f'to leave the products as written.'
             )
             raise SchemaError(msg)
 

@@ -58,7 +58,7 @@ def parser() -> argparse.ArgumentParser:
         command.add_argument(
             '--expand',
             action='store_true',
-            help='print the variables and constraints the piecewise: and sos: entries state, not the entries',
+            help='print the plain variables and linear rows that expand() writes, not the entries and products',
         )
     return front
 
