@@ -427,7 +427,6 @@ class Emitted:
         return (
             ('variable', (self.lam, self.set.seg, self.delta, self.order)),
             ('constraint', (*self.rows, *self.links)),
-            ('sos', (self.name,)),
             ('assumption', self.assumptions),
         )
 

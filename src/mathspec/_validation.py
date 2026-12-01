@@ -383,13 +383,14 @@ def _collisions(spec: Spec, context: str, by_kind: Iterable[tuple[str, Iterable[
     """The refusal for each name *context*'s expansion writes that the file already declares, by kind.
 
     An emitted variable joins the flat namespace, so any entry there
-    takes its name; a constraint, a set and an assumption each have their own.
+    takes its name; a constraint and an assumption each have their own. The set
+    a curve writes takes the curve's own name, which no other formulation
+    entry may have.
     """
-    sections = {'named expression': 'expressions', 'sos': 'formulations: sos', 'given variable': 'given: variables'}
+    sections = {'named expression': 'expressions', 'given variable': 'given: variables'}
     declared: dict[str, dict[str, str]] = {
         'variable': {name: kind for kind, group in _flat_namespace(spec) for name in group},
         'constraint': dict.fromkeys(spec.constraints, 'constraint'),
-        'sos': dict.fromkeys(spec.formulations.sos, 'sos'),
         'assumption': dict.fromkeys(spec.assumptions, 'assumption'),
     }
     for kind, names in by_kind:
