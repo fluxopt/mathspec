@@ -65,6 +65,7 @@ __all__ = [
     'DimensionSpec',
     'ExpressionCaseSpec',
     'ExpressionSpec',
+    'FormulationsSpec',
     'GivenConditionSpec',
     'GivenConstraintSpec',
     'GivenExpressionSpec',
@@ -155,7 +156,7 @@ class _StrictSpec(BaseModel):
 
 
 Reformulation = Literal['piecewise', 'sos']
-"""A formulation that [`Spec.reformulate`][] converts into plain variables and rows."""
+"""A kind of formulation that [`Spec.reformulate`][] converts into plain variables and rows."""
 
 Curvature = Literal['convex', 'concave', 'either']
 """The shape a curve must have for a method to be exact on it, which the ``<entry>_curvature`` assumption states.
@@ -206,8 +207,8 @@ def _missing_null(kind: str, rewrite: str) -> ValueError:
 
 
 REFORMULATIONS: tuple[Reformulation, ...] = ('piecewise', 'sos')
-"""Every formulation, in the order [`Spec.reformulate`][] rewrites them. A ``piecewise:`` entry may be reformulated
-into an ``sos:`` entry, and an ``sos:`` entry is reformulated into no curve.
+"""Every formulation, in the order [`Spec.reformulate`][] rewrites them. A ``piecewise:`` entry may be reformulated into an ``sos:``
+entry, and an ``sos:`` entry is reformulated into no curve.
 """
 
 
@@ -1139,6 +1140,39 @@ class SosSpec(_StrictSpec):
             raise ValueError(msg) from None
 
 
+class FormulationsSpec(_StrictSpec):
+    """The entries that state something some solvers take as written, by kind. Closed at the two kinds.
+
+    [`Spec.reformulate`][] converts each entry into plain variables and rows,
+    exactly and with no data, under names that start with the entry's name.
+    So a name is an entry of one kind only.
+    """
+
+    _label: ClassVar[str] = "the 'formulations:' section"
+
+    sos: ByName[SosSpec] = Frozen({})
+    """The special-ordered sets ([`SosSpec`][])."""
+    piecewise: ByName[PiecewiseSpec] = Frozen({})
+    """The piecewise-linear curves ([`PiecewiseSpec`][])."""
+
+    def __bool__(self) -> bool:
+        """Whether the file declares any formulation, so that every other section is not yet complete."""
+        return bool(self.sos or self.piecewise)
+
+    @model_validator(mode='after')
+    def _one_kind_per_name(self) -> FormulationsSpec:
+        """Refuse a name under two kinds, whose reformulations would write the same names."""
+        if both := sorted(set(self.piecewise) & set(self.sos)):
+            raise ValueError(
+                '\n'.join(
+                    f'formulations: {name!r} is both a piecewise entry and a sos entry, and the reformulation of each '
+                    f'writes names that start with {name!r}. Rename one of them.'
+                    for name in both
+                )
+            )
+        return self
+
+
 SUPPORTED_VERSIONS: tuple[int, ...] = (0,)
 """The language versions this release of mathspec loads. A language version changes only when the YAML the language accepts
 changes, so it is separate from the package version. Version ``0`` is unstable and has no compatibility promise.
@@ -1158,7 +1192,7 @@ class Spec(_StrictSpec):
     file [`program`][] was lowered from. [`override`][mathspec.override] is
     the edit, and loads what it makes as a new spec.
 
-    The API is the thirteen sections plus ``version`` and
+    The API is the twelve sections plus ``version`` and
     ``description``, three ways back out — [`to_dict`][] for the spec as
     data, [`to_yaml`][] for the file a reviewer reads, [`reformulate`][] for the
     spec with its formulations written out as plain rows — and [`program`][], the
@@ -1186,8 +1220,10 @@ class Spec(_StrictSpec):
     expressions: ByName[ExpressionSpec] = Frozen({})
     objective: ObjectiveSpec | None = None
     constraints: ByName[ConstraintSpec] = Frozen({})
-    sos: ByName[SosSpec] = Frozen({})
-    piecewise: ByName[PiecewiseSpec] = Frozen({})
+    formulations: FormulationsSpec = FormulationsSpec()
+    """The entries [`reformulate`][] converts into plain variables and rows ([`FormulationsSpec`][]). It is empty when the file
+    has no ``formulations:``, and then every other section is complete.
+    """
     assumptions: ByName[AssumptionSpec] = Frozen({})
     macros: ByName[MacroSpec] = Frozen({})
 
@@ -1197,9 +1233,9 @@ class Spec(_StrictSpec):
 
         Computing it *is* the expression pass, so a spec the language refuses
         raises here; loading forces it, so every ask on a spec in hand is the
-        one object. It mirrors the spec: a ``piecewise:`` entry still in it is
-        a curve under ``program.piecewise`` and an ``sos:`` entry a set under
-        ``program.sos``, and [`reformulate`][] is what writes either out as rows,
+        one object. It mirrors the spec: a ``formulations: piecewise:`` entry
+        still in it is a curve under ``program.piecewise`` and a
+        ``formulations: sos:`` entry a set under ``program.sos``, and [`reformulate`][] is what writes either out as rows,
         so a consumer building rows reads ``spec.reformulate(...).program`` and
         refuses an entry it does not take.
         """
@@ -1297,12 +1333,13 @@ class Spec(_StrictSpec):
         """This spec with the chosen kinds rewritten into plain variables and linear rows.
 
         Each kind is something some solvers take as written: a
-        ``piecewise:`` entry states a curve, and an ``sos:`` entry states which
+        ``piecewise`` entry states a curve, and an ``sos`` entry states which
         members of a family may be non-zero. ``reformulate`` rewrites it into
         plain variables and linear rows, exactly as long as the assumptions
         it writes hold, and without data, for a solver that cannot take it.
         The new names start with the entry's own name, and the entry is
-        dropped. The result is a different spec: it declares more variables
+        dropped. After every kind is reformulated, ``formulations:`` is
+        empty. The result is a different spec: it declares more variables
         and constraints, so it does not compare equal to this one. It
         declares the same dimensions and parameters, so the same data
         attaches to both. Nothing is cached, so a second call builds the
@@ -1329,7 +1366,7 @@ class Spec(_StrictSpec):
         from mathspec._sos import reformulate_sets
 
         result = reformulate_piecewise(self) if 'piecewise' in wanted else self
-        if 'sos' in wanted and result.sos:
+        if 'sos' in wanted and result.formulations.sos:
             result = reformulate_sets(result)
         return result
 
@@ -1339,11 +1376,13 @@ class Spec(_StrictSpec):
 
         Read off the spec's own mappings rather than a list of sections, so a
         section added later cannot be forgotten here — every mapping a Spec
-        carries is keyed by an entry name. ``given:`` nests its five
-        mappings one level down, so they are read off [`GivenSpec`][] the
-        same way.
+        carries is keyed by an entry name. ``given:`` and ``formulations:``
+        nest their mappings one level down, so they are read off
+        [`GivenSpec`][] and [`FormulationsSpec`][] the same way.
         """
-        sections = [*self, *((f'given: {kind}', group) for kind, group in self.given)]
+        nested = [*((f'given: {kind}', group) for kind, group in self.given)]
+        nested += [(f'formulations: {kind}', group) for kind, group in self.formulations]
+        sections = [*self, *nested]
         errors = [
             f'{section}: {name!r} is not a name. Start it with a letter or an underscore, '
             f'then use only letters, digits or underscores.'

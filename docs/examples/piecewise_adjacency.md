@@ -63,18 +63,19 @@ variables:
     bounds:
       lower: 0
 
-piecewise:
-  cost_curve:
-    description: >-
-      cost read off the generator's curve. The curve bends both ways, so
-      nothing but the restriction keeps the weights on one segment: a binary
-      per segment picks the one they may sit on
-    along: bp
-    dims: [snapshot, generator]
-    links:
-      dispatch: [dispatch, bp_x]
-      op_cost: [op_cost, bp_y]
-    method: adjacency
+formulations:
+  piecewise:
+    cost_curve:
+      description: >-
+        cost read off the generator's curve. The curve bends both ways, so
+        nothing but the restriction keeps the weights on one segment: a binary
+        per segment picks the one they may sit on
+      along: bp
+      dims: [snapshot, generator]
+      links:
+        dispatch: [dispatch, bp_x]
+        op_cost: [op_cost, bp_y]
+      method: adjacency
 
 constraints:
   balance:

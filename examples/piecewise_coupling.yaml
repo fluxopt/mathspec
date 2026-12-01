@@ -76,20 +76,21 @@ variables:
     bounds:
       lower: 0
 
-piecewise:
-  operating_point:
-    description: >-
-      every flow of a converter with a curve is read off that curve at one
-      operating point, so the converter's flows move together
-    along: bp
-    dims: [converter, snapshot]
-    where: has_curve
-    links:
-      rate:
-        expression: rate
-        values: bp_rate
-        by: converter_of[converter]
-    method: sos2
+formulations:
+  piecewise:
+    operating_point:
+      description: >-
+        every flow of a converter with a curve is read off that curve at one
+        operating point, so the converter's flows move together
+      along: bp
+      dims: [converter, snapshot]
+      where: has_curve
+      links:
+        rate:
+          expression: rate
+          values: bp_rate
+          by: converter_of[converter]
+      method: sos2
 
 constraints:
   fixed_ratio:

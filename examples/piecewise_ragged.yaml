@@ -56,20 +56,21 @@ variables:
     bounds:
       lower: 0
 
-piecewise:
-  cost_curve:
-    description: >-
-      a curve per generator, each running only as far as `metered` marks. The
-      mask narrows every condition the method states: the breakpoints are
-      counted over it, and the increasing and curvature tests are checked
-      between admitted neighbours rather than along the whole axis.
-    along: bp
-    dims: [snapshot, generator]
-    where: metered
-    links:
-      dispatch: [dispatch, bp_x]
-      op_cost: [op_cost, bp_y, ">="]
-    method: lp
+formulations:
+  piecewise:
+    cost_curve:
+      description: >-
+        a curve per generator, each running only as far as `metered` marks. The
+        mask narrows every condition the method states: the breakpoints are
+        counted over it, and the increasing and curvature tests are checked
+        between admitted neighbours rather than along the whole axis.
+      along: bp
+      dims: [snapshot, generator]
+      where: metered
+      links:
+        dispatch: [dispatch, bp_x]
+        op_cost: [op_cost, bp_y, ">="]
+      method: lp
 
 constraints:
   balance:

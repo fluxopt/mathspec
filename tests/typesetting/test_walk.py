@@ -974,8 +974,14 @@ _CURVE = {
         'on': {'dims': ['snapshot'], 'domain': 'binary'},
         'warm': {'dims': ['snapshot'], 'domain': 'binary', 'where': 'committable'},
     },
-    'piecewise': {
-        'curve': {'along': 'bp', 'dims': ['snapshot'], 'links': {'p': ['p', 'bp_x'], 'op_cost': ['op_cost', 'bp_y']}}
+    'formulations': {
+        'piecewise': {
+            'curve': {
+                'along': 'bp',
+                'dims': ['snapshot'],
+                'links': {'p': ['p', 'bp_x'], 'op_cost': ['op_cost', 'bp_y']},
+            }
+        },
     },
     'objective': {'sense': 'minimize', 'expression': 'sum(op_cost, over=snapshot)'},
 }
@@ -991,14 +997,14 @@ _CURVE = {
             id='the-links-are-a-point-on-the-curve',
         ),
         pytest.param(
-            {'piecewise.curve.method': 'convex'},
+            {'formulations.piecewise.curve.method': 'convex'},
             r'\in \mathrm{conv}_{b \in \mathcal{B}}',
             id='the-convex-method-relaxes-it-onto-the-hull',
         ),
         pytest.param(
             {
-                'piecewise.curve.links': {'p': ['p', 'bp_x'], 'op_cost': ['op_cost', 'bp_y', '>=']},
-                'piecewise.curve.method': 'lp',
+                'formulations.piecewise.curve.links': {'p': ['p', 'bp_x'], 'op_cost': ['op_cost', 'bp_y', '>=']},
+                'formulations.piecewise.curve.method': 'lp',
             },
             r'\mathit{op\_cost}_{t} \ge \mathrm{pwl}_{b \in \mathcal{B}}'
             r'(\mathrm{bp\_x}_{b},\ \mathrm{bp\_y}_{b})(p_{t})',
@@ -1006,7 +1012,7 @@ _CURVE = {
         ),
         pytest.param(
             {
-                'piecewise.curve.links': {
+                'formulations.piecewise.curve.links': {
                     'p': ['p', 'bp_x'],
                     'op_cost': ['op_cost', 'bp_y', '>='],
                     'twice': ['p * 2', 'bp_x', '<='],
@@ -1018,12 +1024,16 @@ _CURVE = {
             id='bounded-links-beside-more-than-one-other-add-the-cone-their-signs-span',
         ),
         pytest.param(
-            {'piecewise.curve.where': 'reaches', 'parameters.bp_x.missing': 0, 'parameters.bp_y.missing': 0},
+            {
+                'formulations.piecewise.curve.where': 'reaches',
+                'parameters.bp_x.missing': 0,
+                'parameters.bp_y.missing': 0,
+            },
             r'\mathrm{pwl}_{b \in \mathcal{B} \,:\, \mathrm{reaches}_{b}}',
             id='a-ragged-where-narrows-the-breakpoints-to-the-ones-it-admits',
         ),
         pytest.param(
-            {'piecewise.curve.activity': 'on'},
+            {'formulations.piecewise.curve.activity': 'on'},
             r'\in \mathit{on}_{t} \cdot \mathrm{pwl}',
             id='a-gate-multiplies-the-curve',
         ),
@@ -1036,7 +1046,7 @@ def test_a_curve_prints_as_the_curve_it_states(patch: dict[str, Any], expected: 
 
 def test_a_gate_that_does_not_exist_everywhere_prints_the_two_arms_the_reformulation_writes_two_rows_for():
     """The one place the walk decides what the weights sum to, which the reformulation decides again."""
-    spec = to_spec(varied(_CURVE, **{'piecewise.curve.activity': 'warm'}))
+    spec = to_spec(varied(_CURVE, **{'formulations.piecewise.curve.activity': 'warm'}))
 
     rows = [name for name in spec.reformulate('piecewise').constraints if name.startswith('curve_convexity')]
     assert rows == ['curve_convexity', 'curve_convexity_ungated'], (
@@ -1053,8 +1063,8 @@ _MODULAR = varied(
     _CURVE,
     **{
         'variables.modules': {'dims': ['snapshot'], 'domain': 'integer', 'bounds': {'lower': 0}},
-        'piecewise.curve.method': 'incremental',
-        'piecewise.curve.activity': 'modules',
+        'formulations.piecewise.curve.method': 'incremental',
+        'formulations.piecewise.curve.activity': 'modules',
     },
 )
 #: Where the integer-gated curve starts in LaTeX, which Markdown sets its math in too.
@@ -1099,18 +1109,22 @@ def test_an_integer_gate_prints_the_curve_it_moves_off_its_first_breakpoint(name
     ('patch', 'expected'),
     [
         pytest.param(
-            {'piecewise.curve.where': 'reaches', 'parameters.bp_x.missing': 0, 'parameters.bp_y.missing': 0},
+            {
+                'formulations.piecewise.curve.where': 'reaches',
+                'parameters.bp_x.missing': 0,
+                'parameters.bp_y.missing': 0,
+            },
             r'\mathrm{bp\_x}_{\min \{ b \in \mathcal{B} \,:\, \mathrm{reaches}_{b} \}}',
             id='a-ragged-curve-starts-at-the-first-breakpoint-it-runs-through',
         ),
         pytest.param(
-            {'piecewise.curve.links': {'p': ['p', 'bp_x'], 'op_cost': ['op_cost', 'bp_y', '>=']}},
+            {'formulations.piecewise.curve.links': {'p': ['p', 'bp_x'], 'op_cost': ['op_cost', 'bp_y', '>=']}},
             r'\mathit{op\_cost}_{t} \ge \left( \mathit{modules}_{t} \cdot ' + _START,
             id='a-bounded-link-reads-the-whole-moved-curve-as-a-function',
         ),
         pytest.param(
             {
-                'piecewise.curve.links': {
+                'formulations.piecewise.curve.links': {
                     'p': ['p', 'bp_x'],
                     'op_cost': ['op_cost', 'bp_y', '>='],
                     'twice': ['p * 2', 'bp_x', '<='],
@@ -1141,7 +1155,7 @@ def test_a_curve_prints_over_the_frame_its_reformulation_builds_one_per_coordina
         _CURVE,
         **{
             'dimensions.generator': {'dtype': 'str'},
-            'piecewise.curve.dims': ['snapshot', 'generator'],
+            'formulations.piecewise.curve.dims': ['snapshot', 'generator'],
             'parameters.bp_x.dims': ['generator', 'bp'],
             'parameters.bp_y.dims': ['generator', 'bp'],
             'variables.p.dims': ['snapshot', 'generator'],
@@ -1186,7 +1200,7 @@ def test_a_set_is_labelled_by_the_entry_that_declares_it(name: FormatName, fmt: 
         DISPATCH_MODEL,
         **{
             'variables.p.bounds': {'lower': 0, 'upper': 10},
-            'sos': {'pick': {'variable': 'p', 'along': 'generator', 'type': 1}},
+            'formulations.sos': {'pick': {'variable': 'p', 'along': 'generator', 'type': 1}},
         },
     )
     text = typeset(picked, name)

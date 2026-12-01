@@ -22,7 +22,7 @@ _entry_, _coordinate_ and _absent_, in one fixed sense.
 - **[Expressions](expressions.md)** defines the grammar of arithmetic and of conditions, and how dimensions combine.
 - **[Named expressions, conditions and macros](named.md)** lists the keys of the three kinds of named piece of an expression.
 - **[Operators](operators.md)** lists every operator, such as `sum` and `shift`, and the math each one prints.
-- **[Piecewise curves and SOS](piecewise.md)** lists the keys of a piecewise-linear curve and of a special ordered set (SOS).
+- **[Formulations](formulations.md)** lists the keys of a special ordered set (SOS) and of a piecewise-linear curve, the two kinds under `formulations:`.
 - **[Assumptions](assumptions.md)** lists the keys that state what a spec expects of its data.
 - **[Absence and where](absence.md)** describes which rows do not exist, and how absence spreads through an expression.
 - **[Errors and advice](errors.md)** lists what mathspec refuses at load, and what it advises without refusing.
@@ -91,7 +91,7 @@ rewrite.
 
 | #   | Rule                                                                                                                                                                                                                          | Stated in full                                                            |
 | --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| 1   | A file has thirteen section keys, plus `version` and `description`. mathspec refuses an unknown key, and suggests the nearest valid key.                                                                                      | [File shape](file.md)                                                     |
+| 1   | A file has twelve section keys, plus `version` and `description`. mathspec refuses an unknown key, and suggests the nearest valid key.                                                                                        | [File shape](file.md)                                                     |
 | 2   | `to_spec` checks at load every rule that needs no data.                                                                                                                                                                       | [Errors and advice](errors.md)                                            |
 | 3   | Every name is declared once. mathspec refuses a parameter and a dimension that are both called `snapshot`.                                                                                                                    | [Names](expressions.md#name-resolution)                                   |
 | 4   | The kind of a name sets where the name may appear. A dimension follows `over=` or `along=`, and is never multiplied.                                                                                                          | [Names](expressions.md#name-resolution)                                   |

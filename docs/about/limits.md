@@ -59,16 +59,17 @@ A macro, a formulation and a section are the other three kinds:
   [`macros:`](../reference/language/named.md#macros). A new macro
   needs no change to any engine, because a macro uses only operators that
   exist.
-- A [**formulation**](../reference/language/piecewise.md) is an entry that
-  states something some solvers take as written, such as a set or a curve.
-  Only the developers of mathspec add one, and the work falls on mathspec.
-  [`spec.reformulate()`](../reference/spec.md#mathspec.spec.Spec.reformulate)
-  converts it into ordinary variables and constraints, exactly and without
-  data, and adds no parameter. So an engine that cannot accept a formulation
-  builds from its
-  [reformulation](../reference/reading.md#formulations-written-out) instead. In
-  a file, you can combine a formulation with other constructs as you can a
-  macro.
+- A [**formulation**](../reference/language/formulations.md) is an entry under
+  `formulations:` that states something some solvers take as written, such as
+  a set or a curve. Only the developers of mathspec add a kind of formulation,
+  and the work falls on mathspec. A new kind must have an exact reformulation that
+  needs no data: [`spec.reformulate()`](../reference/spec.md#mathspec.spec.Spec.reformulate)
+  converts it into ordinary variables and constraints, exactly as long as the
+  assumptions it writes hold, and adds no parameter. So an engine that cannot
+  accept a formulation builds from its
+  [reformulation](../reference/reading.md#formulations-written-out) instead, and
+  where `formulations:` is empty, every other section is complete. In a file,
+  you can combine a formulation with other constructs as you can a macro.
 - A **section** is a top-level key of a spec file, such as `variables:`. Only the developers of mathspec add one. A new section must
   meet three conditions. It states something that no other section states,
   mathspec can check its entries without data, and the typesetter prints

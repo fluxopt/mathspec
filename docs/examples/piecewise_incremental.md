@@ -96,19 +96,20 @@ variables:
     bounds:
       lower: 0
 
-piecewise:
-  cost_curve:
-    description: >-
-      a curve per generator that has one, switched by the status where the
-      generator has one
-    along: bp
-    dims: [snapshot, generator]
-    where: on_curve
-    method: incremental
-    activity: status
-    links:
-      p: [p, p_bp]
-      cost: [cost, cost_bp, ">="]
+formulations:
+  piecewise:
+    cost_curve:
+      description: >-
+        a curve per generator that has one, switched by the status where the
+        generator has one
+      along: bp
+      dims: [snapshot, generator]
+      where: on_curve
+      method: incremental
+      activity: status
+      links:
+        p: [p, p_bp]
+        cost: [cost, cost_bp, ">="]
 
 constraints:
   balance:

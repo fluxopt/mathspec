@@ -1051,13 +1051,14 @@ names:
 ```
 
 ```yaml
-piecewise:
-  economies_of_scale:
-    along: bp
-    dims: [plant, market]
-    links:
-      shipment: [shipment, bp_x]
-      scaled: [scaled, bp_y]
+formulations:
+  piecewise:
+    economies_of_scale:
+      along: bp
+      dims: [plant, market]
+      links:
+        shipment: [shipment, bp_x]
+        scaled: [scaled, bp_y]
 ```
 
 ```math
@@ -1114,14 +1115,15 @@ names:
 ```
 
 ```yaml
-piecewise:
-  cost_curve:
-    along: bp
-    dims: [snapshot, generator]
-    links:
-      dispatch: [dispatch, bp_x]
-      op_cost: [op_cost, bp_y]
-    method: sos2
+formulations:
+  piecewise:
+    cost_curve:
+      along: bp
+      dims: [snapshot, generator]
+      links:
+        dispatch: [dispatch, bp_x]
+        op_cost: [op_cost, bp_y]
+      method: sos2
 ```
 
 ```math
@@ -1159,16 +1161,17 @@ Written out by `spec.reformulate()`:
 `method: incremental` — a filled fraction per segment, each filled only once the one before it is full, ordered by a binary, in `examples/piecewise_incremental.yaml`.
 
 ```yaml
-piecewise:
-  cost_curve:
-    along: bp
-    dims: [snapshot, generator]
-    where: on_curve
-    method: incremental
-    activity: status
-    links:
-      p: [p, p_bp]
-      cost: [cost, cost_bp, ">="]
+formulations:
+  piecewise:
+    cost_curve:
+      along: bp
+      dims: [snapshot, generator]
+      where: on_curve
+      method: incremental
+      activity: status
+      links:
+        p: [p, p_bp]
+        cost: [cost, cost_bp, ">="]
 ```
 
 ```math
@@ -1241,14 +1244,15 @@ names:
 ```
 
 ```yaml
-piecewise:
-  cost_curve:
-    along: bp
-    dims: [snapshot, generator]
-    links:
-      dispatch: [dispatch, bp_x]
-      op_cost: [op_cost, bp_y]
-    method: convex
+formulations:
+  piecewise:
+    cost_curve:
+      along: bp
+      dims: [snapshot, generator]
+      links:
+        dispatch: [dispatch, bp_x]
+        op_cost: [op_cost, bp_y]
+      method: convex
 ```
 
 ```math
@@ -1300,14 +1304,15 @@ names:
 ```
 
 ```yaml
-piecewise:
-  cost_curve:
-    along: bp
-    dims: [snapshot, generator]
-    links:
-      dispatch: [dispatch, bp_x]
-      op_cost: [op_cost, bp_y, ">="]
-    method: lp
+formulations:
+  piecewise:
+    cost_curve:
+      along: bp
+      dims: [snapshot, generator]
+      links:
+        dispatch: [dispatch, bp_x]
+        op_cost: [op_cost, bp_y, ">="]
+      method: lp
 ```
 
 ```math
@@ -1353,11 +1358,12 @@ A set prints under Subject to, after the constraints and before the curves, beca
 at most two adjacent members nonzero, one set per snapshot
 
 ```yaml
-sos:
-  adjacent:
-    variable: weight
-    along: generator
-    type: 2
+formulations:
+  sos:
+    adjacent:
+      variable: weight
+      along: generator
+      type: 2
 ```
 
 ```math

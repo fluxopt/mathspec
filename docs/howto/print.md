@@ -148,20 +148,21 @@ parameters:
 variables:
   power: { dims: [], bounds: { lower: 0 } }
   cost: { dims: [], bounds: { lower: 0 } }
-piecewise:
-  cost_curve:
-    along: bp
-    dims: []
-    links:
-      power: [power, power_bp]
-      cost: [cost, cost_bp]
+formulations:
+  piecewise:
+    cost_curve:
+      along: bp
+      dims: []
+      links:
+        power: [power, power_bp]
+        cost: [cost, cost_bp]
 objective:
   sense: minimize
   expression: cost
 ```
 
 When mathspec reformulates `cost_curve`
-([`piecewise`](../reference/language/piecewise.md)), it adds one weight per
+([`piecewise`](../reference/language/formulations.md)), it adds one weight per
 breakpoint of the curve, as the variable `cost_curve_lam`.
 Set its symbol in a table, and print the reformulation:
 

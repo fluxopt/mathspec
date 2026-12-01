@@ -70,15 +70,16 @@ variables:
     bounds:
       upper: 1
 
-piecewise:
-  Generator_marginal_cost_incremental:
-    description: >-
-      `Generator-marginal_cost_piecewise` — the running cost of a generator
-      with a curve is at least the curve at its output, stated by segments
-      filled in order, where linopy chooses the incremental rows. No status
-      gates it, because no generator with a curve is committable under the
-      keyword
-    activity: null
+formulations:
+  piecewise:
+    Generator_marginal_cost_incremental:
+      description: >-
+        `Generator-marginal_cost_piecewise` — the running cost of a generator
+        with a curve is at least the curve at its output, stated by segments
+        filled in order, where linopy chooses the incremental rows. No status
+        gates it, because no generator with a curve is committable under the
+        keyword
+      activity: null
 
 constraints:
   Generator_com_p_before:

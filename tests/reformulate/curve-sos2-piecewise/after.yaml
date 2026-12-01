@@ -24,11 +24,12 @@ constraints:
     dims: []
     expression: (y) == sum(curve_lam * y_bp, over=bp)
 
-sos:
-  curve:
-    variable: curve_lam
-    along: bp
-    type: 2
+formulations:
+  sos:
+    curve:
+      variable: curve_lam
+      along: bp
+      type: 2
 
 assumptions:
   curve_complete:

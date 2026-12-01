@@ -54,21 +54,22 @@ variables:
     bounds:
       lower: 0
 
-piecewise:
-  economies_of_scale:
-    description: >-
-      the shipment priced through the discretisation GAMS publishes, on segment
-      binaries and deliberately not the convex method: the curve is concave and
-      this is a
-      minimisation, so the convex-hull relaxation would let the solver ride the
-      chord underneath the true curve and buy transport cheaper than the model
-      allows. The binaries are what make the answer right — and what make this
-      port a MILP.
-    along: bp
-    dims: [plant, market]
-    links:
-      shipment: [shipment, bp_x]
-      scaled: [scaled, bp_y]
+formulations:
+  piecewise:
+    economies_of_scale:
+      description: >-
+        the shipment priced through the discretisation GAMS publishes, on segment
+        binaries and deliberately not the convex method: the curve is concave and
+        this is a
+        minimisation, so the convex-hull relaxation would let the solver ride the
+        chord underneath the true curve and buy transport cheaper than the model
+        allows. The binaries are what make the answer right — and what make this
+        port a MILP.
+      along: bp
+      dims: [plant, market]
+      links:
+        shipment: [shipment, bp_x]
+        scaled: [scaled, bp_y]
 
 constraints:
   within_capacity:

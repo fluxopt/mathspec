@@ -47,7 +47,7 @@ framework ships. `override` lays [patches](#patch) over a base
 A breakpoint is one corner of a `piecewise:` curve, at one label of its
 ordered `over` dimension. There the expressions under `links:` take their
 values from the data. Straight lines join neighbouring breakpoints
-([piecewise](language/piecewise.md#piecewise)).
+([piecewise](language/formulations.md#piecewise)).
 
 ## Canonical form
 
@@ -105,11 +105,11 @@ entry is an instance of the class with the same name without `Spec` in
 
 ## Formulation
 
-A formulation is an entry that states something some solvers take as written,
-such as a set or a curve. `spec.reformulate()` converts it into ordinary
-variables, constraints and assumptions, exactly and with no data. `piecewise:`
-and `sos:` are the two formulations ([piecewise curves and SOS](language/piecewise.md)).
-A file cannot add a formulation, and a change to mathspec can.
+A formulation is an entry under `formulations:` that states something some
+solvers take as written, such as a set or a curve. `spec.reformulate()` converts it
+into ordinary variables, constraints and assumptions, exactly and with no
+data. `sos` and `piecewise` are the two kinds ([formulations](language/formulations.md)).
+A file cannot add a kind, and a change to mathspec can.
 
 ## Fragment
 
@@ -228,7 +228,7 @@ as written, such as a [formulation](#formulation), rewritten exactly into
 plain variables and linear rows, with no data. `spec.reformulate()` returns
 the reformulation, and `--reformulate` prints it. Every name that a
 formulation adds starts with the name of the formulation
-([piecewise curves and SOS](language/piecewise.md)). So one variable of the curve
+([formulations](language/formulations.md)). So one variable of the curve
 `fuel_cap` is `fuel_cap_lam`.
 
 ## Row
@@ -248,7 +248,7 @@ solves. Each rung states one
 
 A section is a top-level key of a file, such as `parameters:` or `given:`,
 together with the entries under it. Every top-level key except `version` and
-`description` is a section key, thirteen in all
+`description` is a section key, twelve in all
 ([file shape](language/file.md)).
 
 A heading of a typeset document, such as Definitions, is a heading of the
@@ -270,7 +270,7 @@ costs exists.
 
 A special ordered set (SOS) is an `sos:` entry over one dimension of one
 variable. With `type: 1`, at most one member is non-zero. With `type: 2`, at
-most two consecutive members are non-zero ([sos](language/piecewise.md#sos)).
+most two consecutive members are non-zero ([sos](language/formulations.md#sos)).
 
 ## Surface
 

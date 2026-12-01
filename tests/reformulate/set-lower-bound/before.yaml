@@ -6,8 +6,9 @@ variables:
     dims: [g]
     bounds: { lower: -5, upper: 10 }
 
-sos:
-  pick:
-    variable: p
-    along: g
-    type: 1
+formulations:
+  sos:
+    pick:
+      variable: p
+      along: g
+      type: 1

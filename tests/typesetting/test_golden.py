@@ -234,7 +234,7 @@ def test_the_golden_model_reaches_every_line_of_the_walk(tmp_path: Path, module:
         'to_latex(model)\n'
         'to_latex(model, inline_expressions=True)\n'
         'spec = to_spec(model)\n'
-        'for name in (*spec.expressions, *spec.constraints, *spec.assumptions, *spec.piecewise, *spec.variables):\n'
+        'for name in (*spec.expressions, *spec.constraints, *spec.assumptions, *spec.formulations.piecewise, *spec.variables):\n'
         "    typeset_line(model, name, 'latex')\n"
         'to_latex(spec.reformulate())\n'
     )

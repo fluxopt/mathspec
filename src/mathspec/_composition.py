@@ -108,7 +108,7 @@ from mathspec._validation import to_spec
 from mathspec._yaml import read_spec
 from mathspec.errors import LanguageError, SchemaError, did_you_mean, schema_error
 from mathspec.program import variables_of
-from mathspec.spec import GivenSpec, Spec
+from mathspec.spec import FormulationsSpec, GivenSpec, Spec
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -128,6 +128,8 @@ OWNED_SECTIONS = tuple(
     for name, field in Spec.model_fields.items()
     if get_origin(field.annotation) is Frozen and name not in SHARED_SECTIONS
 )
+
+FORMULATION_KINDS = tuple(FormulationsSpec.model_fields)
 
 GIVEN_KINDS = {
     'parameters': 'given parameter',
@@ -191,6 +193,9 @@ def merge(fragments: Sequence[Source], description: str | None = None) -> Spec:
     for section in OWNED_SECTIONS:
         if claimed := _claimed(read, section):
             merged[section] = claimed
+    nested = {name: _mapping(sections.get('formulations')) for name, sections in read.items()}
+    if formulations := {kind: claimed for kind in FORMULATION_KINDS if (claimed := _claimed(nested, kind))}:
+        merged['formulations'] = formulations
     summed = _summed(loaded, merged, readings['expressions'], read)
     if expressions := {**_mapping(merged.get('expressions')), **summed}:
         merged['expressions'] = {key: _without(entry, 'adds_to') for key, entry in expressions.items()}
@@ -785,6 +790,8 @@ def _lay_over(base: dict[str, object], patch: dict[str, object], name: str) -> d
     for key, value in patch.items():
         if key == 'given':
             laid[key] = _given(_mapping(laid.get(key)), _section(value, key, name), name)
+        elif key == 'formulations':
+            laid[key] = _formulations(_mapping(laid.get(key)), _section(value, key, name), name)
         elif key in SHARED_SECTIONS:
             laid[key] = _shared(_mapping(laid.get(key)), _section(value, key, name), key, name)
         elif key in OWNED_SECTIONS:
@@ -841,6 +848,23 @@ def _given(declared: dict[str, object], patch: dict[str, object], name: str) -> 
             cls = _entry_class(GivenSpec, kind)
             entries = _section(written, f'given: {kind}:', name)
             out[kind] = _owned(_mapping(out.get(kind)), entries, GIVEN_KINDS[kind], cls, name)
+        else:
+            out[kind] = written
+    return out
+
+
+def _formulations(declared: dict[str, object], patch: dict[str, object], name: str) -> dict[str, object]:
+    """The ``formulations:`` section, one kind laid over at a time, as an owned section is.
+
+    A kind the section does not have is carried as written, and the closed
+    schema refuses it at load.
+    """
+    out = dict(declared)
+    for kind, written in patch.items():
+        if kind in FORMULATION_KINDS:
+            entries = _section(written, f'formulations: {kind}:', name)
+            cls = _entry_class(FormulationsSpec, kind)
+            out[kind] = _owned(_mapping(out.get(kind)), entries, _singular(kind), cls, name)
         else:
             out[kind] = written
     return out

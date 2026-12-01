@@ -61,7 +61,7 @@ def _piecewise_names(model: Spec) -> tuple[set[str], set[str]]:
     bounded one's its `_output_link`, whether or not a gate reads the curve.
     """
     names = {}
-    for name, entry in model.piecewise.items():
+    for name, entry in model.formulations.piecewise.items():
         aux = _stands_for(name, entry.description)
         curve = model.program.piecewise[name]
         emitted = Emitted.of(name, curve)

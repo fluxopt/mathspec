@@ -217,33 +217,34 @@ conditions:
       AND NOT (Generator_p_nom_mod > 0)
       AND Generator_active
 
-piecewise:
-  Generator_marginal_cost_lp:
-    description: >-
-      `Generator-marginal_cost_piecewise` — the running cost of a generator
-      with a curve is at least the curve at its output, stated as the line of
-      each segment, where linopy chooses the segment lines
-    along: breakpoint
-    dims: [scenario, snapshot, generator]
-    where: Generator_marginal_cost_as_lp AND Generator_marginal_cost_curve AND Generator_active AND Generator_marginal_cost_curve_p
-    method: lp
-    links:
-      p: [Generator_p, Generator_marginal_cost_curve_p]
-      cost: [Generator_marginal_cost_piecewise, Generator_marginal_cost_curve_cost, ">="]
-  Generator_marginal_cost_incremental:
-    description: >-
-      `Generator-marginal_cost_piecewise` — the running cost of a generator
-      with a curve is at least the curve at its output, stated by segments
-      filled in order and switched by the status of a committable generator,
-      where linopy chooses the incremental rows
-    along: breakpoint
-    dims: [scenario, snapshot, generator]
-    where: NOT Generator_marginal_cost_as_lp AND Generator_marginal_cost_curve AND Generator_active AND Generator_marginal_cost_curve_p
-    method: incremental
-    activity: Generator_status
-    links:
-      p: [Generator_p, Generator_marginal_cost_curve_p]
-      cost: [Generator_marginal_cost_piecewise, Generator_marginal_cost_curve_cost, ">="]
+formulations:
+  piecewise:
+    Generator_marginal_cost_lp:
+      description: >-
+        `Generator-marginal_cost_piecewise` — the running cost of a generator
+        with a curve is at least the curve at its output, stated as the line of
+        each segment, where linopy chooses the segment lines
+      along: breakpoint
+      dims: [scenario, snapshot, generator]
+      where: Generator_marginal_cost_as_lp AND Generator_marginal_cost_curve AND Generator_active AND Generator_marginal_cost_curve_p
+      method: lp
+      links:
+        p: [Generator_p, Generator_marginal_cost_curve_p]
+        cost: [Generator_marginal_cost_piecewise, Generator_marginal_cost_curve_cost, ">="]
+    Generator_marginal_cost_incremental:
+      description: >-
+        `Generator-marginal_cost_piecewise` — the running cost of a generator
+        with a curve is at least the curve at its output, stated by segments
+        filled in order and switched by the status of a committable generator,
+        where linopy chooses the incremental rows
+      along: breakpoint
+      dims: [scenario, snapshot, generator]
+      where: NOT Generator_marginal_cost_as_lp AND Generator_marginal_cost_curve AND Generator_active AND Generator_marginal_cost_curve_p
+      method: incremental
+      activity: Generator_status
+      links:
+        p: [Generator_p, Generator_marginal_cost_curve_p]
+        cost: [Generator_marginal_cost_piecewise, Generator_marginal_cost_curve_cost, ">="]
 
 constraints:
   Generator_com_p_lower:

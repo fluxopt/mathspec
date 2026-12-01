@@ -373,7 +373,7 @@ dimension make the condition true, and a count is compared with a whole number.
 A count does not use the values of a parameter, only whether the condition is
 true.
 In the spec below, `p` exists only for a generator with at least two
-[breakpoints](piecewise.md) where `points` is true (marked):
+[breakpoints](formulations.md) where `points` is true (marked):
 
 ```yaml
 dimensions:

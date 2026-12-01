@@ -13,7 +13,7 @@ describes what each object contains, and what a tool reads from it.
 ## `Spec` and `Program`
 
 A `Spec` contains the [`macros:`](language/named.md#macros), the descriptions,
-and each piecewise curve (a [`piecewise:`](language/piecewise.md) entry) as one
+and each piecewise curve (a [`piecewise:`](language/formulations.md) entry) as one
 entry. In a `Program`, every macro is expanded, every name is typed, and every
 operator is a node. mathspec checks how the dimensions of
 [each expression combine](language/expressions.md#how-dimensions-combine) and
@@ -51,7 +51,7 @@ A curve stays one entry in the program until
 [`spec.reformulate()`](#formulations-written-out) writes the curve out as rows. So
 the typesetter and `advice` read the curve as the author wrote it.
 
-The curve below [is reformulated](language/piecewise.md) into a weight per breakpoint,
+The curve below [is reformulated](language/formulations.md) into a weight per breakpoint,
 a convexity row and one row per link:
 
 ```yaml title="curve.yaml"
@@ -68,14 +68,15 @@ variables:
   cost:
     dims: [generator]
     bounds: { lower: 0 }
-piecewise:
-  curve:
-    along: bp
-    dims: [generator]
-    links:
-      p: [p, bp_x]
-      cost: [cost, bp_y, ">="]
-    method: convex
+formulations:
+  piecewise:
+    curve:
+      along: bp
+      dims: [generator]
+      links:
+        p: [p, bp_x]
+        cost: [cost, bp_y, ">="]
+      method: convex
 assumptions:
   cost_is_never_negative:
     holds: "bp_y >= 0"
@@ -111,7 +112,7 @@ the spec, so each time a tool reads `spec.program`, it gets the same object.
 
 Each `piecewise:` entry is a typed curve under `program.piecewise`. Each
 special ordered set (an [SOS](glossary.md#special-ordered-set-sos)) under
-[`sos:`](language/piecewise.md#sos) is a set under `program.sos`. Every
+[`sos:`](language/formulations.md#sos) is a set under `program.sos`. Every
 parameter in the program is one that the file declares.
 
 ## Formulations written out

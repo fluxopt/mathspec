@@ -6,11 +6,11 @@ SPDX-License-Identifier: CC-BY-4.0
 # See what a piecewise curve or an SOS is reformulated into
 
 This guide shows how to write a piecewise curve (a
-[`piecewise:`](../reference/language/piecewise.md) entry) or a special ordered
+[`piecewise:`](../reference/language/formulations.md) entry) or a special ordered
 set (an [SOS](../reference/glossary.md#special-ordered-set-sos)) out as plain
 entries. You can then hand the reformulated file to software that builds the model
 ([an engine](../reference/glossary.md#tool)) but cannot read an
-[`sos:`](../reference/language/piecewise.md#sos) entry.
+[`sos:`](../reference/language/formulations.md#sos) entry.
 
 You need mathspec [installed](installation.md) and the specification of an
 optimisation model ([a spec](../reference/glossary.md#spec)) that loads.
@@ -48,14 +48,15 @@ every `sos:` entry. Then write out both with `spec.reformulate()`:
           x: { dims: [], bounds: { lower: 0 } }
           y: { dims: [], bounds: { lower: 0 } }
 
-        piecewise:
-          curve:
-            along: bp
-            dims: []
-            method: sos2
-            links:
-              x: [x, x_bp]
-              y: [y, y_bp]
+        formulations:
+          piecewise:
+            curve:
+              along: bp
+              dims: []
+              method: sos2
+              links:
+                x: [x, x_bp]
+                y: [y, y_bp]
         ```
 
     === "Math"
@@ -121,11 +122,12 @@ every `sos:` entry. Then write out both with `spec.reformulate()`:
             dims: []
             expression: (y) == sum(curve_lam * y_bp, over=bp)
 
-        sos:
-          curve:
-            variable: curve_lam
-            along: bp
-            type: 2
+        formulations:
+          sos:
+            curve:
+              variable: curve_lam
+              along: bp
+              type: 2
 
         assumptions:
           curve_complete:
@@ -365,11 +367,12 @@ requires at most one member of `p` to be non-zero:
             dims: [g]
             bounds: { lower: 0, upper: 10 }
 
-        sos:
-          pick:
-            variable: p
-            along: g
-            type: 1
+        formulations:
+          sos:
+            pick:
+              variable: p
+              along: g
+              type: 1
         ```
 
     === "Math"
@@ -469,7 +472,7 @@ entries.
 
     - [`Spec.reformulate()`](../reference/spec.md#mathspec.spec.Spec.reformulate), for every
       argument the call accepts and what it returns
-    - [the rows of an SOS written out](../reference/language/piecewise.md#what-a-set-is-written-out-as),
+    - [the rows of an SOS written out](../reference/language/formulations.md#what-a-set-is-written-out-as),
       for the rows of each constraint that `reformulate()` writes for an SOS
-    - [writing a formulation out](../reference/language/piecewise.md),
+    - [writing a formulation out](../reference/language/formulations.md),
       for the entries that each formulation adds

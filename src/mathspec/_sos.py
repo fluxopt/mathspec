@@ -6,7 +6,7 @@
 
 A set becomes ordinary entries under names prefixed with the entry's own,
 the way a ``piecewise:`` entry becomes weights and rows; what it emits is
-tabled in ``docs/reference/language/piecewise.md``. An unpicked member is held
+tabled in ``docs/reference/language/formulations.md``. An unpicked member is held
 at zero from both sides, so the rewrite states the same feasible set whatever
 sign the member takes — what it needs is a coefficient on each side, which a
 spec declaring a set without is refused at load for
@@ -86,7 +86,7 @@ def reformulate_sets(spec: Spec) -> Spec:
     curves are already written out is the one this is usually asked of.
     """
     raw = spec.model_dump()
-    for name in list(spec.sos):
+    for name in list(spec.formulations.sos):
         emit(raw, name)
     return Spec.model_validate(raw)
 
@@ -99,7 +99,7 @@ def emit(raw: dict[str, object], name: str) -> None:
             it runs over.
         name: Which set to lower.
     """
-    sets = section(raw, 'sos')
+    sets = formulations(raw, 'sos')
     entry = sets.pop(name)
     assert isinstance(entry, dict), 'a validated spec carries each set as a mapping'
     variable, over, order = entry['variable'], entry['along'], entry['type']
@@ -154,3 +154,8 @@ def section(raw: dict[str, object], name: str) -> dict[str, object]:
     section = raw.setdefault(name, {})
     assert isinstance(section, dict), f'{name}: is a mapping in a validated spec'
     return section
+
+
+def formulations(raw: dict[str, object], kind: str) -> dict[str, object]:
+    """The *kind* entries under ``formulations:`` of the raw spec, created empty where the file declares none."""
+    return section(section(raw, 'formulations'), kind)

@@ -97,7 +97,7 @@ def test_a_named_constant_coefficient_carries_its_sign(objective, side):
             {
                 'objective.expression': '-sum(v, over=g)',
                 'variables.v.bounds': {'lower': 0, 'upper': 10},
-                'sos': {'s': {'variable': 'v', 'along': 'g', 'type': 1}},
+                'formulations.sos': {'s': {'variable': 'v', 'along': 'g', 'type': 1}},
             },
             id='carried-by-a-set',
         ),
@@ -106,7 +106,7 @@ def test_a_named_constant_coefficient_carries_its_sign(objective, side):
                 'dimensions.bp': {'dtype': 'int', 'ordered': True},
                 'parameters.bp_x': {'dims': ['bp']},
                 'parameters.bp_y': {'dims': ['bp']},
-                'piecewise': {
+                'formulations.piecewise': {
                     'curve': {'along': 'bp', 'dims': ['g'], 'links': {'v': ['v', 'bp_x'], 'w': ['w', 'bp_y']}}
                 },
             },

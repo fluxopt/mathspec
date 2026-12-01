@@ -5,23 +5,34 @@ SPDX-License-Identifier: CC-BY-4.0
 
 # Changelog
 
-Each pull request adds its line under `## Upcoming version`. A release pull
-request renames that heading to the version and the day, such as
-`## 0.1.0 (2026-10-01)`, and edits the section into the release notes. Merging
-it releases that version ([RELEASING.md](https://github.com/energy-models/mathspec/blob/main/RELEASING.md)).
+Each pull request adds its line under `## Upcoming version
 
-## Upcoming version
+**This version renames `Spec.expand()` to `Spec.reformulate()`, and will not load a file that has a top-level `sos:` or `piecewise:` key.**
 
-**This version renames `Spec.expand()` to `Spec.reformulate()`, and the command-line flag `--expand` to `--reformulate`.**
+### What to change in a spec file
 
-### What to change
+- Move the `sos:` and `piecewise:` sections under one `formulations:` key. Each entry keeps its keys. Give two entries of the two kinds different names:
 
-- In Python, call `spec.reformulate(...)` where you called `spec.expand(...)`. The arguments do not change.
-- On the command line, pass `--reformulate` where you passed `--expand`.
+  ```yaml
+  # before
+  sos:
+    pick_one_size: { variable: build, along: size, type: 1 }
+  # after
+  formulations:
+    sos:
+      pick_one_size: { variable: build, along: size, type: 1 }
+  ```
+
+### What to change in Python and on the command line
+
+- Call `spec.reformulate(...)` where you called `spec.expand(...)`. The arguments do not change.
+- Pass `--reformulate` where you passed `--expand`.
+- Read `spec.formulations.sos` and `spec.formulations.piecewise`. `program.sos` and `program.piecewise` do not change.
 
 ### Changes
 
 - feat(spec)!: reformulate() replaces expand()
+- feat(language)!: sos and piecewise sit under formulations
 
 ## 0.5.0a1 (2026-11-20)
 
