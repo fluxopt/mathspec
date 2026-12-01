@@ -22,7 +22,7 @@ _entry_, _coordinate_ and _absent_, in one fixed sense.
 - **[Expressions](expressions.md)** defines the grammar of arithmetic and of conditions, and how dimensions combine.
 - **[Named expressions, conditions and macros](named.md)** lists the keys of the three kinds of named piece of an expression.
 - **[Operators](operators.md)** lists every operator, such as `sum` and `shift`, and the math each one prints.
-- **[Formulations](piecewise.md)** lists the keys of a special ordered set (SOS) and of a piecewise-linear curve, the two kinds under `formulations:`.
+- **[Formulations](formulations.md)** lists the keys of a special ordered set (SOS) and of a piecewise-linear curve, the two kinds under `formulations:`.
 - **[Assumptions](assumptions.md)** lists the keys that state what a spec expects of its data.
 - **[Absence and where](absence.md)** describes which rows do not exist, and how absence spreads through an expression.
 - **[Errors and advice](errors.md)** lists what mathspec refuses at load, and what it advises without refusing.

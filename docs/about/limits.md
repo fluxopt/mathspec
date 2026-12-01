@@ -59,7 +59,7 @@ A macro, a formulation and a section are the other three kinds:
   [`macros:`](../reference/language/named.md#macros). A new macro
   needs no change to any engine, because a macro uses only operators that
   exist.
-- A [**formulation**](../reference/language/piecewise.md) is an entry under
+- A [**formulation**](../reference/language/formulations.md) is an entry under
   `formulations:` that states something some solvers take as written, such as
   a set or a curve. Only the developers of mathspec add a kind of formulation,
   and the work falls on mathspec. A new kind must have an exact expansion that

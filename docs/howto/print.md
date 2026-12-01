@@ -162,7 +162,7 @@ objective:
 ```
 
 When mathspec expands `cost_curve`
-([`piecewise`](../reference/language/piecewise.md)), it adds one weight per
+([`piecewise`](../reference/language/formulations.md)), it adds one weight per
 breakpoint of the curve, as the variable `cost_curve_lam`.
 Set its symbol in a table, and print the expansion:
 

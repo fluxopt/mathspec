@@ -33,7 +33,7 @@ optimisation model ([a spec](glossary.md#spec)).
 - **[Operators](language/operators.md)** lists every construct built into the
     language (an operator), such as `sum` and `shift`, and the math mathspec
     prints for each.
-- **[Formulations](language/piecewise.md)** lists the keys of a special
+- **[Formulations](language/formulations.md)** lists the keys of a special
     ordered set (SOS) and of a piecewise-linear curve, the two kinds under
     `formulations:`.
 - **[Assumptions](language/assumptions.md)** lists the keys that state what a spec

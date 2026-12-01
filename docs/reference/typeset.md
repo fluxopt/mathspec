@@ -158,8 +158,8 @@ tables of symbols (the legend) follow, and the math comes last.
 - The math has the headings Conditions, Variable domains, Definitions,
   Objective, Subject to and Assumptions. Under Subject to, the constraints
   come first, then the special ordered sets (SOS) of
-  [`sos:`](language/piecewise.md#sos), then the
-  [curves](language/piecewise.md#piecewise). Each part is sorted by name.
+  [`sos:`](language/formulations.md#sos), then the
+  [curves](language/formulations.md#piecewise). Each part is sorted by name.
 
 The typesetter does not break lines, so a wide equation runs off the page.
 
@@ -177,7 +177,7 @@ form of their own:
 - The typesetter prints a [named condition](language/named.md#conditions) as
   an upright symbol in each equation that contains it, and its condition once, joined by ⟺, under Conditions. A named condition prints as its symbol under
   either setting of `inline_expressions`.
-- A [`piecewise:`](language/piecewise.md) entry prints as one line, which
+- A [`piecewise:`](language/formulations.md) entry prints as one line, which
   quantifies the curve over the dimensions of the entry. The entry states one
   curve at each coordinate. With [`--expand`](cli.md#latex-markdown-and-typst),
   the typesetter prints the entries the curve expands into

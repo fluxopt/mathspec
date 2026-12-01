@@ -33,7 +33,7 @@ Running [`to_spec`](../reference/api.md#mathspec.to_spec) on a file
 ([loading](../reference/glossary.md#load) it) returns a `Spec`, which is the
 file as written. The `Spec` has the templates
 ([macros](../reference/language/named.md#macros)), the descriptions, and each
-[`piecewise:`](../reference/language/piecewise.md#piecewise) entry as one
+[`piecewise:`](../reference/language/formulations.md#piecewise) entry as one
 entry. In the same call, mathspec turns the spec into the meaning of the file
 ([a `Program`](../reference/reading.md)), which is to
 [compile](../reference/glossary.md#compile) it. In the program, every macro is
@@ -121,7 +121,7 @@ what it can build.
 An entry that expands into others
 ([a formulation](../reference/glossary.md#formulation)) stays one entry in the
 program. A `piecewise:` curve and an
-[`sos:`](../reference/language/piecewise.md#sos) set are the two
+[`sos:`](../reference/language/formulations.md#sos) set are the two
 formulations. The typesetter prints the entry as you wrote it, so a reader
 sees one curve and not the variables that state it.
 

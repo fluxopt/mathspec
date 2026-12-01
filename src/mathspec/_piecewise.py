@@ -7,7 +7,7 @@
 An entry becomes ordinary affine declarations when a caller asks
 [`expand`][mathspec.spec.Spec.expand] for them, under names prefixed with the
 entry's own; what each method emits is tabled in
-``docs/reference/language/piecewise.md``. Every rule an entry is held to is
+``docs/reference/language/formulations.md``. Every rule an entry is held to is
 decided as the spec loads, before its rows are written: the names it
 references in [`reference_errors`][mathspec._validation.reference_errors], its
 links and its ``where:`` as lowering types them, and the fit of each link's row

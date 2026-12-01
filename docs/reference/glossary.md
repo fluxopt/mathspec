@@ -47,7 +47,7 @@ framework ships. `override` lays [patches](#patch) over a base
 A breakpoint is one corner of a `piecewise:` curve, at one label of its
 ordered `over` dimension. There the expressions under `links:` take their
 values from the data. Straight lines join neighbouring breakpoints
-([piecewise](language/piecewise.md#piecewise)).
+([piecewise](language/formulations.md#piecewise)).
 
 ## Canonical form
 
@@ -109,7 +109,7 @@ The expansion of a spec is the spec with each [formulation](#formulation)
 written out as the variables, constraints and assumptions it states.
 `spec.expand()` returns the expansion, and `--expand` prints it. Every name
 that a formulation adds starts with the name of the formulation ([writing a
-formulation out](language/piecewise.md)). So one variable of the curve
+formulation out](language/formulations.md)). So one variable of the curve
 `fuel_cap` is `fuel_cap_lam`.
 
 ## Formulation
@@ -117,7 +117,7 @@ formulation out](language/piecewise.md)). So one variable of the curve
 A formulation is an entry under `formulations:` that states something some
 solvers take as written, such as a set or a curve. `spec.expand()` converts it
 into ordinary variables, constraints and assumptions, exactly and with no
-data. `sos` and `piecewise` are the two kinds ([formulations](language/piecewise.md)).
+data. `sos` and `piecewise` are the two kinds ([formulations](language/formulations.md)).
 A file cannot add a kind, and a change to mathspec can.
 
 ## Fragment
@@ -269,7 +269,7 @@ costs exists.
 
 A special ordered set (SOS) is an `sos:` entry over one dimension of one
 variable. With `type: 1`, at most one member is non-zero. With `type: 2`, at
-most two consecutive members are non-zero ([sos](language/piecewise.md#sos)).
+most two consecutive members are non-zero ([sos](language/formulations.md#sos)).
 
 ## Surface
 

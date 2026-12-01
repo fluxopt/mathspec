@@ -37,7 +37,7 @@ Every public function keeps three guarantees:
   rewrite. `advice()` reports on a file that loads, and changes nothing.
 - A function writes out no entry that expands into ordinary entries
   ([a formulation](glossary.md#formulation)) unless the caller asks. A
-  [`piecewise:`](language/piecewise.md) or [`sos:`](language/piecewise.md#sos)
+  [`piecewise:`](language/formulations.md) or [`sos:`](language/formulations.md#sos)
   entry stays one entry until the caller calls
   [`spec.expand()`](spec.md#mathspec.spec.Spec.expand).
 

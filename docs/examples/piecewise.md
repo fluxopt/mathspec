@@ -6,7 +6,7 @@ SPDX-License-Identifier: CC-BY-4.0
 # A curve by convex combination
 
 A generator's cost curve, tied to its dispatch by a
-[`piecewise`](../reference/language/piecewise.md) entry under
+[`piecewise`](../reference/language/formulations.md) entry under
 `method: convex`. The three pages after it state the same dispatch with
 another method.
 

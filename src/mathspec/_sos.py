@@ -6,7 +6,7 @@
 
 A set becomes ordinary entries under names prefixed with the entry's own,
 the way a ``piecewise:`` entry becomes weights and rows; what it emits is
-tabled in ``docs/reference/language/piecewise.md``. An unpicked member is held
+tabled in ``docs/reference/language/formulations.md``. An unpicked member is held
 at zero from both sides, so the rewrite states the same feasible set whatever
 sign the member takes — what it needs is a coefficient on each side, which a
 spec declaring a set without is refused at load for

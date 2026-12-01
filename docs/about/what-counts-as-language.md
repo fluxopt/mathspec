@@ -40,10 +40,10 @@ Five rules follow from that test:
   Whether `x * y` is allowed does not depend on which engine builds the model.
 - An entry that expands into ordinary entries
   ([a formulation](../reference/glossary.md#formulation)) has one meaning for
-  every tool. A [`piecewise:`](../reference/language/piecewise.md#piecewise)
+  every tool. A [`piecewise:`](../reference/language/formulations.md#piecewise)
   entry and a cap on non-zero members
   ([an SOS](../reference/glossary.md#special-ordered-set-sos)) under
-  [`sos:`](../reference/language/piecewise.md#sos) each state ordinary variables and constraints.
+  [`sos:`](../reference/language/formulations.md#sos) each state ordinary variables and constraints.
   [`spec.expand()`](../reference/spec.md#mathspec.spec.Spec.expand) writes them
   out the same way for every tool.
 

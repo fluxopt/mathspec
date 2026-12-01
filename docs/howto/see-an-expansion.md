@@ -6,11 +6,11 @@ SPDX-License-Identifier: CC-BY-4.0
 # See what a piecewise curve or an SOS expands to
 
 This guide shows how to write a piecewise curve (a
-[`piecewise:`](../reference/language/piecewise.md) entry) or a special ordered
+[`piecewise:`](../reference/language/formulations.md) entry) or a special ordered
 set (an [SOS](../reference/glossary.md#special-ordered-set-sos)) out as plain
 entries. You can then hand the expanded file to software that builds the model
 ([an engine](../reference/glossary.md#tool)) but cannot read an
-[`sos:`](../reference/language/piecewise.md#sos) entry.
+[`sos:`](../reference/language/formulations.md#sos) entry.
 
 You need mathspec [installed](installation.md) and the specification of an
 optimisation model ([a spec](../reference/glossary.md#spec)) that loads.
@@ -472,7 +472,7 @@ entries.
 
     - [`Spec.expand()`](../reference/spec.md#mathspec.spec.Spec.expand), for every
       argument the call accepts and what it returns
-    - [the rows of an SOS written out](../reference/language/piecewise.md#what-a-set-is-written-out-as),
+    - [the rows of an SOS written out](../reference/language/formulations.md#what-a-set-is-written-out-as),
       for the rows of each constraint that `expand()` writes for an SOS
-    - [writing a formulation out](../reference/language/piecewise.md),
+    - [writing a formulation out](../reference/language/formulations.md),
       for the entries that each formulation adds
