@@ -58,9 +58,9 @@ To learn the language from the start, follow the
 <div class="grid cards" markdown>
 
 <!-- prettier-ignore -->
-- **[See what a piecewise curve or an SOS is reformulated into](see-a-reformulation.md)**
+- **[See what a piecewise curve, an SOS or a binary product is reformulated into](see-a-reformulation.md)**
     as plain variables and constraints, for a special ordered set
-    ([an SOS](../reference/glossary.md#special-ordered-set-sos)).
+    ([an SOS](../reference/glossary.md#special-ordered-set-sos)) or a quadratic row.
 
 </div>
 

@@ -208,6 +208,15 @@ The first requires a row in both tables at every breakpoint. The second
 requires that `bp_x` rise from one breakpoint to the next. The third requires
 that each segment be no steeper than the one after it, which makes the curve convex.
 
+## What a binary product assumes
+
+[`spec.reformulate('binary_products')`](binary-products.md) writes the
+product of a binary and a variable `x` out as the variable `x_times_b`. Where a
+bound of `x` is a parameter, the rows multiply the binary by that parameter.
+The reformulation then adds the assumption `x_times_b_bounded`: the parameter has
+a finite value wherever `x_times_b` exists. A spec that is not reformulated
+multiplies by no bound, and has no such assumption.
+
 !!! info "See also"
 
     - [Reading a spec and its program](../reading.md#what-the-data-has-to-satisfy)

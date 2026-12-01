@@ -53,6 +53,11 @@ that an `adjacency` curve adds. After `reformulate()` with no argument,
 `formulations:` is empty. Where `formulations:` is empty, every other section
 is complete: it states every variable and row that the model has.
 
+`reformulate('binary_products')` rewrites a row the file wrote into linear rows,
+and a product is not a formulation: it never sits under `formulations:`.
+`reformulate()` with no argument writes out the formulations and the
+[binary products](binary-products.md) both.
+
 A name is an entry of one kind only, because the reformulation of each entry
 writes names that start with the name of the entry. For a `piecewise` entry
 and an `sos` entry both named `cost_curve`, mathspec prints at load:
@@ -961,7 +966,7 @@ mathspec suggests the rewrite: `method: incremental`, or a binary gate.
 
 !!! info "See also"
 
-    - [See what a piecewise curve or an SOS is reformulated into](../../howto/see-a-reformulation.md)
+    - [See what a piecewise curve, an SOS or a binary product is reformulated into](../../howto/see-a-reformulation.md)
       for a spec printed before and after its reformulation.
     - [Formulations written out](../reading.md#formulations-written-out) for the
       program of a reformulation.

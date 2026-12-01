@@ -33,6 +33,7 @@ Each pull request adds its line under `## Upcoming version
 
 - feat(spec)!: reformulate() replaces expand()
 - feat(language)!: sos and piecewise sit under formulations
+- feat(reformulate): a binary product becomes linear rows
 
 ## 0.5.0a1 (2026-11-20)
 
