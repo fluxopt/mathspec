@@ -148,8 +148,7 @@ SECTIONS = [
     'expressions',
     'objective',
     'constraints',
-    'sos',
-    'piecewise',
+    'formulations',
     'assumptions',
     'macros',
 ]
@@ -340,8 +339,8 @@ def test_a_condition_is_printed_one_way(written, canonical):
 
 def _piecewise_with_its_links_reversed() -> dict[str, object]:
     raw = raw_of(EXAMPLES / 'piecewise.yaml')
-    links = raw['piecewise']['cost_curve']['links']
-    return varied(raw, **{'piecewise.cost_curve.links': dict(reversed(links.items()))})
+    links = raw['formulations']['piecewise']['cost_curve']['links']
+    return varied(raw, **{'formulations.piecewise.cost_curve.links': dict(reversed(links.items()))})
 
 
 @pytest.mark.parametrize(

@@ -212,5 +212,5 @@ that each segment be no steeper than the one after it, which makes the curve con
 
     - [Reading a spec and its program](../reading.md#what-the-data-has-to-satisfy)
       for how a tool runs these checks.
-    - [Piecewise curves and SOS](piecewise.md) for the entries that add
+    - [Formulations](piecewise.md) for the entries that add
       assumptions of their own.

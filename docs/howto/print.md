@@ -148,13 +148,14 @@ parameters:
 variables:
   power: { dims: [], bounds: { lower: 0 } }
   cost: { dims: [], bounds: { lower: 0 } }
-piecewise:
-  cost_curve:
-    along: bp
-    dims: []
-    links:
-      power: [power, power_bp]
-      cost: [cost, cost_bp]
+formulations:
+  piecewise:
+    cost_curve:
+      along: bp
+      dims: []
+      links:
+        power: [power, power_bp]
+        cost: [cost, cost_bp]
 objective:
   sense: minimize
   expression: cost

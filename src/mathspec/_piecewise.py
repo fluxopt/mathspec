@@ -896,7 +896,7 @@ class _Expansion:
                 _on_walk(self.exists, link),
             )
         if pw.method in ('sos2', 'adjacency'):
-            sos.section(self.raw, 'sos')[self.name] = {'variable': emitted.lam, 'along': d, 'type': 2}
+            sos.formulations(self.raw, 'sos')[self.name] = {'variable': emitted.lam, 'along': d, 'type': 2}
 
     def _increments(self) -> None:
         """The incremental form: a fill fraction per segment, filled in order, and a row per link.
@@ -1031,7 +1031,7 @@ def refused_under_where(program: Program, spec: Spec) -> Iterator[str]:
             if spec.parameters[name].missing == 'refused':
                 yield (
                     f"parameter '{name}' is refused where a row is missing, and it is a values parameter of "
-                    f"piecewise '{entry_name}' under where: '{spec.piecewise[entry_name].where}', which sets where "
+                    f"piecewise '{entry_name}' under where: '{spec.formulations.piecewise[entry_name].where}', which sets where "
                     f'each curve ends. Declare missing: absent, or a value of its dtype.'
                 )
 
@@ -1045,16 +1045,16 @@ def expand_piecewise(spec: Spec) -> Spec:
     set of its own ([`mathspec._sos.emit`][] is where they are spelled).
     Each entry's rows and names are read off the program *spec* lowered to.
     """
-    if not spec.piecewise:
+    if not spec.formulations.piecewise:
         return spec
     program = spec.program
     raw = spec.model_dump()
     raw.setdefault('variables', {})
     raw.setdefault('constraints', {})
-    for name, pw in spec.piecewise.items():
+    for name, pw in spec.formulations.piecewise.items():
         _Expansion(spec, raw, name, pw, program.piecewise[name]).expand()
-    raw['piecewise'].clear()
-    for name, pw in spec.piecewise.items():
+    sos.formulations(raw, 'piecewise').clear()
+    for name, pw in spec.formulations.piecewise.items():
         if pw.method == 'adjacency':
             sos.emit(raw, name)
     return Spec.model_validate(raw)

@@ -45,18 +45,19 @@ variables:
     bounds:
       lower: 0
 
-piecewise:
-  cost_curve:
-    description: >-
-      cost read off the generator's curve, with at most two adjacent weights
-      non-zero — the restriction the default method builds out of binaries,
-      declared as a set instead
-    along: bp
-    dims: [snapshot, generator]
-    links:
-      dispatch: [dispatch, bp_x]
-      op_cost: [op_cost, bp_y]
-    method: sos2
+formulations:
+  piecewise:
+    cost_curve:
+      description: >-
+        cost read off the generator's curve, with at most two adjacent weights
+        non-zero — the restriction the default method builds out of binaries,
+        declared as a set instead
+      along: bp
+      dims: [snapshot, generator]
+      links:
+        dispatch: [dispatch, bp_x]
+        op_cost: [op_cost, bp_y]
+      method: sos2
 
 constraints:
   balance:

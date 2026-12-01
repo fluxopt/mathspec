@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Literal, cast, get_args, get_origin
 
 from pydantic import BaseModel
 
-from mathspec._composition import GIVEN_KINDS, OWNED_SECTIONS, SHARED_SECTIONS, _singular
+from mathspec._composition import FORMULATION_KINDS, GIVEN_KINDS, OWNED_SECTIONS, SHARED_SECTIONS, _singular
 from mathspec._expression_parser import NAME, REAL
 from mathspec._validation import to_spec
 from mathspec.errors import LanguageError, did_you_mean
@@ -96,6 +96,8 @@ def _declared(spec: Spec) -> dict[str, str]:
     declared = {name: GIVEN_KINDS[kind] for kind in GIVEN_KINDS for name in getattr(spec.given, kind)}
     for section in (*SHARED_SECTIONS, *OWNED_SECTIONS):
         declared |= dict.fromkeys(getattr(spec, section), _singular(section))
+    for kind in FORMULATION_KINDS:
+        declared |= dict.fromkeys(getattr(spec.formulations, kind), _singular(kind))
     return declared
 
 

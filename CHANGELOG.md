@@ -10,6 +10,30 @@ request renames that heading to the version and the day, such as
 `## 0.1.0 (2026-10-01)`, and edits the section into the release notes. Merging
 it releases that version ([RELEASING.md](https://github.com/energy-models/mathspec/blob/main/RELEASING.md)).
 
+## Upcoming version
+
+**This version will not load a file that has a top-level `sos:` or `piecewise:` key.**
+
+### What to change in a spec file
+
+- Move the `sos:` and `piecewise:` sections under one `formulations:` key. Each entry keeps its keys. Give two entries of the two kinds different names:
+
+  ```yaml
+  # before
+  sos:
+    pick_one_size: { variable: build, along: size, type: 1 }
+  # after
+  formulations:
+    sos:
+      pick_one_size: { variable: build, along: size, type: 1 }
+  ```
+
+- In Python, read `spec.formulations.sos` and `spec.formulations.piecewise`. `program.sos` and `program.piecewise` do not change.
+
+### Changes
+
+- feat(language)!: sos and piecewise sit under formulations
+
 ## 0.5.0a1 (2026-11-20)
 
 **This alpha will not load every file written for 0.4.x.**

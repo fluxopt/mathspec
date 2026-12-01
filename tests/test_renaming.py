@@ -190,7 +190,7 @@ def test_a_fixed_choice_spelt_like_a_renamed_name_stays():
     [
         pytest.param(lambda s: s['dimensions']['tech']['one_of'], ['gas', 'wind'], id='one-of'),
         pytest.param(
-            lambda s: s['piecewise']['curve']['links'],
+            lambda s: s['formulations']['piecewise']['curve']['links'],
             {'cost': ['cost', 'cost_bp'], 'gas': ['fuel', 'gas_bp']},
             id='link-name',
         ),
@@ -202,11 +202,27 @@ def test_a_label_spelt_like_a_renamed_name_stays(where, expected):
         'dimensions': {'tech': {'dtype': 'str', 'one_of': ['gas', 'wind']}, 'bp': {'dtype': 'int', 'ordered': True}},
         'parameters': {'gas_bp': {'dims': ['tech', 'bp']}, 'cost_bp': {'dims': ['tech', 'bp']}},
         'variables': {'gas': {'dims': ['tech']}, 'cost': {'dims': ['tech']}},
-        'piecewise': {
-            'curve': {'along': 'bp', 'dims': ['tech'], 'links': {'gas': ['gas', 'gas_bp'], 'cost': ['cost', 'cost_bp']}}
+        'formulations': {
+            'piecewise': {
+                'curve': {
+                    'along': 'bp',
+                    'dims': ['tech'],
+                    'links': {'gas': ['gas', 'gas_bp'], 'cost': ['cost', 'cost_bp']},
+                }
+            }
         },
     }
     assert where(rename(spec, {'gas': 'fuel'}).to_dict()) == expected
+
+
+def test_a_formulation_entry_is_renamed_under_its_kind():
+    """A name under `formulations:` is declared one level down, as a name under `given:` is."""
+    spec = {
+        'dimensions': {'g': {'dtype': 'str', 'ordered': True}},
+        'variables': {'x': {'dims': ['g'], 'bounds': {'lower': 0, 'upper': 1}}},
+        'formulations': {'sos': {'pick': {'variable': 'x', 'along': 'g', 'type': 1}}},
+    }
+    assert list(rename(spec, {'pick': 'pick_one'}).formulations.sos) == ['pick_one'], 'the set takes its new name'
 
 
 def test_one_fragment_serves_two_classes_in_one_merge():

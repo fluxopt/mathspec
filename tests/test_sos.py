@@ -24,7 +24,7 @@ PICKED = varied(
         'parameters.floor': {'dims': ['g']},
         'variables.p.bounds': {'lower': 0, 'upper': 10},
         'constraints': {'used': {'dims': ['g'], 'expression': 'p <= c'}},
-        'sos': {'pick': {'variable': 'p', 'along': 'g', 'type': 1}},
+        'formulations.sos': {'pick': {'variable': 'p', 'along': 'g', 'type': 1}},
     },
 )
 
@@ -36,13 +36,15 @@ CURVE = {
         'p': {'dims': ['snapshot'], 'bounds': {'lower': 0, 'upper': 100}},
         'op_cost': {'dims': ['snapshot'], 'bounds': {'lower': 0}},
     },
-    'piecewise': {
-        'cost_curve': {
-            'along': 'bp',
-            'dims': ['snapshot'],
-            'method': 'sos2',
-            'links': {'p': ['p', 'bp_x'], 'op_cost': ['op_cost', 'bp_y']},
-        }
+    'formulations': {
+        'piecewise': {
+            'cost_curve': {
+                'along': 'bp',
+                'dims': ['snapshot'],
+                'method': 'sos2',
+                'links': {'p': ['p', 'bp_x'], 'op_cost': ['op_cost', 'bp_y']},
+            }
+        },
     },
     'constraints': {'balance': {'dims': ['snapshot'], 'expression': 'p == load'}},
     'objective': {'sense': 'minimize', 'expression': 'sum(op_cost, over=snapshot)'},
@@ -86,7 +88,7 @@ def test_a_set_carries_no_coefficient_of_its_own():
     a solver taking the set natively ignored it either way. So the coefficient is the
     member's own bound and nothing else, and the key is not in the language."""
     with pytest.raises(SchemaError, match="unknown key 'bound' in a sos entry"):
-        spec_of(varied(PICKED, **{'sos.pick.bound': 500}))
+        spec_of(varied(PICKED, **{'formulations.sos.pick.bound': 500}))
 
 
 def test_a_coefficient_of_one_is_left_out_of_the_row_rather_than_printed():
@@ -110,7 +112,7 @@ def test_a_member_whose_neighbour_is_masked_keeps_its_adjacency_row():
     member could be nonzero beside any picked segment: a curve whose run started
     late was its convex hull. A trailing window leaves the absent binary out and
     keeps the row."""
-    spec = spec_of(varied(PICKED, **{'variables.p.where': 'flag', 'sos.pick.type': 2}))
+    spec = spec_of(varied(PICKED, **{'variables.p.where': 'flag', 'formulations.sos.pick.type': 2}))
     row = spec.expand('sos').program.constraints['pick_adjacency']
 
     shifted = [node for node in walk(row.rhs) if isinstance(node, Translate)]
@@ -130,7 +132,9 @@ def test_a_set_emits_no_parameter_so_the_same_sources_bind_both():
 def test_the_adjacency_method_is_the_sos2_curve_with_its_set_written_out():
     """The one spelling of the binaries, so the two methods cannot drift apart."""
     sos2 = spec_of(CURVE).expand().program
-    adjacency = expanded(varied(CURVE, **{'piecewise.cost_curve.method': 'adjacency'}), 'piecewise').program
+    adjacency = expanded(
+        varied(CURVE, **{'formulations.piecewise.cost_curve.method': 'adjacency'}), 'piecewise'
+    ).program
 
     assert sos2.variables == adjacency.variables
     assert sos2.constraints == adjacency.constraints
@@ -149,5 +153,5 @@ def test_a_curve_emits_a_set_and_no_set_emits_a_curve(kinds, sets, curves):
     """Which is why the order is fixed rather than the caller's."""
     expanded = spec_of(CURVE).expand(*kinds)
 
-    assert sorted(expanded.sos) == sets
-    assert sorted(expanded.piecewise) == curves
+    assert sorted(expanded.formulations.sos) == sets
+    assert sorted(expanded.formulations.piecewise) == curves

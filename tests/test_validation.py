@@ -1380,23 +1380,23 @@ class TestRulesDecidedWithoutData:
                 id='an-unknown-name-in-a-where',
             ),
             pytest.param(
-                {'sos': {'s': {'variable': 'p', 'along': 'z', 'type': 1}}},
+                {'formulations.sos': {'s': {'variable': 'p', 'along': 'z', 'type': 1}}},
                 ("undeclared dimension 'z'",),
                 id='sos-along-undeclared',
             ),
             pytest.param(
-                {'sos': {'s': {'variable': 'c', 'along': 'g', 'type': 1}}},
+                {'formulations.sos': {'s': {'variable': 'c', 'along': 'g', 'type': 1}}},
                 ("'c' is not a declared variable",),
                 id='sos-over-a-parameter',
             ),
             pytest.param(
-                {'sos': {'s': {'variable': 'p', 'along': 'h', 'type': 1}}},
+                {'formulations.sos': {'s': {'variable': 'p', 'along': 'h', 'type': 1}}},
                 ("along 'h' is not a dim of variable 'p'",),
                 id='sos-along-a-dim-the-variable-lacks',
             ),
             pytest.param(
                 {
-                    'sos': {
+                    'formulations.sos': {
                         's': {'variable': 'p', 'along': 'g', 'type': 1},
                         't': {'variable': 'p', 'along': 'g', 'type': 2},
                     }
@@ -1405,23 +1405,29 @@ class TestRulesDecidedWithoutData:
                 id='two-sets-on-one-variable',
             ),
             pytest.param(
-                {'sos': {'s': {'variable': 'p', 'along': 'g', 'type': 3}}},
+                {'formulations.sos': {'s': {'variable': 'p', 'along': 'g', 'type': 3}}},
                 ('sos type is 3. Write type: 1 or 2.',),
                 id='sos-of-order-three',
             ),
             pytest.param(
-                {'sos': {'s': {'variable': 'p', 'along': 'g', 'type': 1}}, 'variables.p.bounds': {'lower': 0}},
+                {
+                    'formulations.sos': {'s': {'variable': 'p', 'along': 'g', 'type': 1}},
+                    'variables.p.bounds': {'lower': 0},
+                },
                 ("variable 'p' has no upper bound", 'Declare bounds.upper'),
                 id='sos-over-a-member-with-no-coefficient',
             ),
             pytest.param(
-                {'sos': {'s': {'variable': 'p', 'along': 'g', 'type': 1}}, 'variables.p.bounds': {'upper': 10}},
+                {
+                    'formulations.sos': {'s': {'variable': 'p', 'along': 'g', 'type': 1}},
+                    'variables.p.bounds': {'upper': 10},
+                },
                 ("variable 'p' has no lower bound", 'Declare bounds.lower'),
                 id='sos-over-a-member-with-no-floor',
             ),
             pytest.param(
                 {
-                    'sos': {'s': {'variable': 'p', 'along': 'g', 'type': 1}},
+                    'formulations.sos': {'s': {'variable': 'p', 'along': 'g', 'type': 1}},
                     'variables.p.bounds': {'lower': 0, 'upper': 10},
                     'variables.s_seg': {'dims': ['g'], 'domain': 'binary'},
                 },
@@ -1701,17 +1707,17 @@ class TestRulesDecidedWithoutData:
                 id='a-mask-naming-its-own-variable',
             ),
             pytest.param(
-                {'sos': {'s': {'variable': 'p', 'along': 'g', 'type': [1]}}},
+                {'formulations.sos': {'s': {'variable': 'p', 'along': 'g', 'type': [1]}}},
                 ('sos type is [1]. Write type: 1 or 2.',),
                 id='sos-type-a-list',
             ),
             pytest.param(
-                {'sos': {'s': {'variable': 'p', 'along': 'g', 'type': True}}},
+                {'formulations.sos': {'s': {'variable': 'p', 'along': 'g', 'type': True}}},
                 ('sos type is True. Write type: 1 or 2.',),
                 id='sos-type-a-boolean',
             ),
             pytest.param(
-                {'sos': {'s': {'variable': 'p', 'along': 'g', 'type': 1.0}}},
+                {'formulations.sos': {'s': {'variable': 'p', 'along': 'g', 'type': 1.0}}},
                 ('sos type is 1.0. Write type: 1 or 2.',),
                 id='sos-type-a-float',
             ),
@@ -2458,8 +2464,8 @@ class TestAnEntryIsNamed:
             'expressions',
             'macros',
             'constraints',
-            'piecewise',
-            'sos',
+            'formulations.piecewise',
+            'formulations.sos',
         ],
     )
     def test_a_name_no_expression_could_write_is_refused(self, section: str, name: str):
@@ -2471,11 +2477,19 @@ class TestAnEntryIsNamed:
             'expressions': {'expression': 'c'},
             'macros': {'args': ['x'], 'template': 'x * 2'},
             'constraints': {'dims': ['g'], 'expression': 'p <= c'},
-            'piecewise': {'along': 'g', 'dims': [], 'links': {'p': ['p', 'c'], 'q': ['q', 'c']}, 'method': 'convex'},
-            'sos': {'variable': 'p', 'along': 'g', 'type': 1},
+            'formulations.piecewise': {
+                'along': 'g',
+                'dims': [],
+                'links': {'p': ['p', 'c'], 'q': ['q', 'c']},
+                'method': 'convex',
+            },
+            'formulations.sos': {'variable': 'p', 'along': 'g', 'type': 1},
         }
         model = copy.deepcopy(SMALL_MODEL)
-        model.setdefault(section, {})[name] = entries[section]
+        node = model
+        for key in section.split('.'):
+            node = node.setdefault(key, {})
+        node[name] = entries[section]
         with pytest.raises(LanguageError, match='is not a name'):
             to_spec(model)
 
@@ -2595,7 +2609,7 @@ def test_each_entry_is_resolved_once_however_many_readers(monkeypatch):
                 'parameters.bp_x': {'dims': ['generator', 'bp']},
                 'parameters.bp_y': {'dims': ['generator', 'bp']},
                 'variables.op_cost': {'dims': ['snapshot', 'generator'], 'bounds': {'lower': 0}},
-                'piecewise.curve': {
+                'formulations.piecewise.curve': {
                     'along': 'bp',
                     'dims': ['snapshot', 'generator'],
                     'links': {'p': ['p', 'bp_x'], 'op_cost': ['op_cost', 'bp_y']},
@@ -3236,11 +3250,17 @@ _READS_ORDER = [
         id='a-shifted-mask',
     ),
     pytest.param(
-        {'piecewise.curve': {'along': 'bp', 'dims': ['t'], 'links': {'x': ['x', 'bp_x'], 'y': ['y', 'bp_y']}}},
+        {
+            'formulations.piecewise.curve': {
+                'along': 'bp',
+                'dims': ['t'],
+                'links': {'x': ['x', 'bp_x'], 'y': ['y', 'bp_y']},
+            }
+        },
         'bp',
         id='a-piecewise-curve',
     ),
-    pytest.param({'sos.s': {'variable': 'z', 'along': 'bp', 'type': 2}}, 'bp', id='a-type-2-set'),
+    pytest.param({'formulations.sos.s': {'variable': 'z', 'along': 'bp', 'type': 2}}, 'bp', id='a-type-2-set'),
 ]
 
 
@@ -3268,7 +3288,7 @@ def test_a_where_shift_along_a_dimension_its_condition_lacks_is_refused_for_that
 
 def test_a_type_1_set_reads_no_order():
     """At most one member is nonzero, whichever it is, so the set says nothing about neighbours."""
-    to_spec(varied(UNORDERED, **{'sos.s': {'variable': 'z', 'along': 'bp', 'type': 1}}))
+    to_spec(varied(UNORDERED, **{'formulations.sos.s': {'variable': 'z', 'along': 'bp', 'type': 1}}))
 
 
 @pytest.mark.parametrize(
@@ -3325,12 +3345,12 @@ _ROW = {'dims': ['snapshot'], 'expression': 'sum(dispatch, over=generator) >= lo
         pytest.param({'constraints.dispatch': _ROW}, id='a-constraint-named-after-a-variable'),
         pytest.param({'assumptions.load': {'holds': 'load >= 0'}}, id='an-assumption-named-after-a-parameter'),
         pytest.param(
-            {'sos.dispatch': {'variable': 'dispatch', 'along': 'generator', 'type': 1}},
+            {'formulations.sos.dispatch': {'variable': 'dispatch', 'along': 'generator', 'type': 1}},
             id='a-set-named-after-its-variable',
         ),
         pytest.param(
             {
-                'piecewise.load': {
+                'formulations.piecewise.load': {
                     'along': 'bp',
                     'dims': ['snapshot', 'generator'],
                     'links': {'dispatch': ['dispatch', 'bp_x'], 'op_cost': ['op_cost', 'bp_y']},

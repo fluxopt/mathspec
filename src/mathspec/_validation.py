@@ -256,7 +256,7 @@ def _bound_names(spec: Spec) -> Iterator[str]:
 def _sos_shapes(spec: Spec) -> Iterator[str]:
     """A set runs along one dim of one declared variable, and a variable carries one set."""
     claimed: dict[str, str] = {}
-    for sname, entry in spec.sos.items():
+    for sname, entry in spec.formulations.sos.items():
         context = f"Sos '{sname}'"
         if entry.along not in spec.dimensions:
             yield (undeclared_dimension('Sos', sname, entry.along))
@@ -293,7 +293,7 @@ def _sos_bounds(spec: Spec) -> Iterator[str]:
     it. Decided here rather than where the rewrite runs, so a set the
     language cannot state twice is refused before any data exists.
     """
-    for sname, entry in spec.sos.items():
+    for sname, entry in spec.formulations.sos.items():
         if (member := spec.variables.get(entry.variable)) is None:
             continue
         context = f"Sos '{sname}'"
@@ -321,7 +321,7 @@ def _piecewise_references(spec: Spec) -> Iterator[str]:
     is decided as the entry is lowered
     ([`declaration_of`][mathspec._piecewise.declaration_of]).
     """
-    for name, pw in spec.piecewise.items():
+    for name, pw in spec.formulations.piecewise.items():
         context = f"piecewise '{name}'"
         if pw.along not in spec.dimensions:
             yield undeclared_dimension('piecewise', name, pw.along)
@@ -385,11 +385,11 @@ def _collisions(spec: Spec, context: str, by_kind: Iterable[tuple[str, Iterable[
     An emitted variable joins the flat namespace, so any entry there
     takes its name; a constraint, a set and an assumption each have their own.
     """
-    sections = {'named expression': 'expressions', 'sos': 'sos', 'given variable': 'given: variables'}
+    sections = {'named expression': 'expressions', 'sos': 'formulations: sos', 'given variable': 'given: variables'}
     declared: dict[str, dict[str, str]] = {
         'variable': {name: kind for kind, group in _flat_namespace(spec) for name in group},
         'constraint': dict.fromkeys(spec.constraints, 'constraint'),
-        'sos': dict.fromkeys(spec.sos, 'sos'),
+        'sos': dict.fromkeys(spec.formulations.sos, 'sos'),
         'assumption': dict.fromkeys(spec.assumptions, 'assumption'),
     }
     for kind, names in by_kind:

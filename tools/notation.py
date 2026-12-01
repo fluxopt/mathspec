@@ -51,6 +51,7 @@ BEGIN, END = '<!-- notation:begin -->', '<!-- notation:end -->'
 #: and ``parameters`` are absent on purpose: they declare no equation, and what
 #: they print is the legend, which the page shows once rather than a row at a
 #: time.
+FORMULATIONS = ('sos', 'piecewise')
 SECTIONS = ('objective', 'constraints', 'expressions', 'conditions', 'variables', 'piecewise', 'sos', 'assumptions')
 
 #: The page's sections in the order of the language reference, and in each the
@@ -197,6 +198,8 @@ class Entry:
         kept = [line for line in self.lines if not _described(line, self.lines)]
         kept[0] = re.sub(r'[ ]+#.*$', '', kept[0])
         key = [] if self.section == 'objective' else [f'{self.section}:']
+        if self.section in FORMULATIONS:
+            key = ['formulations:', f'  {self.section}:']
         return '\n'.join([*key, *kept])
 
 
@@ -225,14 +228,20 @@ def entries(text: str) -> dict[str, list[Entry]]:
     and a reader that keeps them is a dependency this repo does not have.
     """
     found: dict[str, list[Entry]] = {section: [] for section in SECTIONS}
-    section, current = None, None
+    section, current, indent = None, None, '  '
     for line in text.splitlines():
         if match := re.match(r'^(\w+):', line):
-            section = match[1] if match[1] in SECTIONS else None
+            section = match[1] if match[1] in SECTIONS else match[1] if match[1] == 'formulations' else None
+            indent = '  '
             current = None
             if section == 'objective':
                 current = Entry('objective', section, [line], _caption(line))
                 found[section].append(current)
+            continue
+        if section in ('formulations', *FORMULATIONS) and (match := re.match(r'^  (\w+):', line)):
+            section, indent, current = match[1], '    ', None
+            continue
+        if section == 'formulations':
             continue
         if section is None:
             continue
@@ -241,7 +250,7 @@ def entries(text: str) -> dict[str, list[Entry]]:
                 assert current is not None
                 current.lines.append(line)
             continue
-        if match := re.match(r'^  (\w+):', line):
+        if match := re.match(rf'^{indent}(\w+):', line):
             current = Entry(match[1], section, [line], _caption(line))
             found[section].append(current)
         elif current is not None and line.strip():

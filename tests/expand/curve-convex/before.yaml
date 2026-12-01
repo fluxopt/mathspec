@@ -9,11 +9,12 @@ variables:
   x: { dims: [], bounds: { lower: 0 } }
   y: { dims: [], bounds: { lower: 0 } }
 
-piecewise:
-  curve:
-    along: bp
-    dims: []
-    method: convex
-    links:
-      x: [x, x_bp]
-      y: [y, y_bp, ">="]
+formulations:
+  piecewise:
+    curve:
+      along: bp
+      dims: []
+      method: convex
+      links:
+        x: [x, x_bp]
+        y: [y, y_bp, ">="]

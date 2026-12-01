@@ -3,20 +3,61 @@ SPDX-FileCopyrightText: mathspec contributors
 SPDX-License-Identifier: CC-BY-4.0
 -->
 
-# Piecewise curves and SOS
+# Formulations
 
-This page describes the two kinds of entry that expand into ordinary entries
-([**formulations**](../glossary.md#formulation)). They expand before the tool
-that builds the model (an [engine](../glossary.md#tool)) reads the spec. An
-`sos:` entry lets only one
-member of a variable, or only two neighbouring members, be non-zero. A
-`piecewise:` entry ties two or more quantities to one piecewise-linear curve.
+A formulation is an entry that states something some solvers take as written,
+such as a set or a curve. The `formulations:` section lists them, by kind, and
+mathspec has two kinds. An `sos` entry lets only one member of a variable, or
+only two neighbouring members, be non-zero. A `piecewise` entry ties two or
+more quantities to one piecewise-linear curve:
 
-[`Spec.expand()`](../spec.md#mathspec.spec.Spec.expand) replaces each
-formulation entry with the variables, constraints and assumptions it states,
-and returns a new `Spec`. `expand('sos')` writes out only the `sos:` entries.
-`expand('piecewise')` writes out the `piecewise:` entries, with the sets that
-an `adjacency` curve adds. The expansion has three properties:
+```yaml
+dimensions:
+  generator: { dtype: str }
+  size: { dtype: str }
+  bp: { dtype: int, ordered: true }
+parameters:
+  power_bp: { dims: [generator, bp] }
+  fuel_bp: { dims: [generator, bp] }
+variables:
+  build: { dims: [generator, size], bounds: { lower: 0, upper: 1 } }
+  power: { dims: [generator], bounds: { lower: 0 } }
+  fuel: { dims: [generator], bounds: { lower: 0 } }
+formulations:
+  sos:
+    pick_one_size: { variable: build, along: size, type: 1 }
+  piecewise:
+    fuel_use:
+      along: bp
+      dims: [generator]
+      links:
+        power: [power, power_bp]
+        fuel: [fuel, fuel_bp]
+objective:
+  sense: minimize
+  expression: sum(fuel)
+```
+
+[`Spec.expand()`](../spec.md#mathspec.spec.Spec.expand) converts each
+formulation into the variables, constraints and assumptions it states, and
+returns a new `Spec`. The conversion is exact as long as the assumptions it
+writes hold, and it needs no data. So a tool that builds the model (an
+[engine](../glossary.md#tool)) and cannot take a set or a curve builds from the
+expansion instead. `expand('sos')` writes out only the `sos` entries.
+`expand('piecewise')` writes out the `piecewise` entries, with the sets that
+an `adjacency` curve adds. After `expand()` with no argument,
+`formulations:` is empty. Where `formulations:` is empty, every other section
+is complete: it states every variable and row that the model has.
+
+A name is an entry of one kind only, because the expansion of each entry
+writes names that start with the name of the entry. For a `piecewise` entry
+and an `sos` entry both named `cost_curve`, mathspec prints at load:
+
+```text
+formulations: 'cost_curve' is both a piecewise entry and a sos entry, and the expansion of each writes names that start with 'cost_curve'. Rename one of them.
+```
+
+The expansion has three properties:
 
 - Every name it writes starts with the name of the entry. The curve `chp` has
   one number per corner point (a [breakpoint](../glossary.md#breakpoint)) in
@@ -48,11 +89,12 @@ constraints:
   enough:
     dims: []
     expression: sum(build) >= 10
-sos:
-  pick_one_size:
-    variable: build
-    along: size
-    type: 1
+formulations:
+  sos:
+    pick_one_size:
+      variable: build
+      along: size
+      type: 1
 objective:
   sense: minimize
   expression: sum(cost * build)
@@ -175,14 +217,15 @@ variables:
   power: { dims: [generator], bounds: { lower: 0 } }
   fuel: { dims: [generator], bounds: { lower: 0 } }
   heat: { dims: [generator], bounds: { lower: 0 } }
-piecewise:
-  chp:
-    along: bp
-    dims: [generator]
-    links:
-      power: [power, power_bp]
-      fuel: [fuel, fuel_bp]
-      heat: [heat, heat_bp]
+formulations:
+  piecewise:
+    chp:
+      along: bp
+      dims: [generator]
+      links:
+        power: [power, power_bp]
+        fuel: [fuel, fuel_bp]
+        heat: [heat, heat_bp]
 objective:
   sense: minimize
   expression: sum(fuel, over=generator)
@@ -291,13 +334,14 @@ parameters:
 variables:
   power: { dims: [snapshot, generator], bounds: { lower: 0 } }
   fuel: { dims: [snapshot, generator], bounds: { lower: 0 } }
-piecewise:
-  fuel_use:
-    along: bp
-    dims: [snapshot, generator]
-    links:
-      power: [power, power_bp]
-      fuel: [fuel, fuel_bp]
+formulations:
+  piecewise:
+    fuel_use:
+      along: bp
+      dims: [snapshot, generator]
+      links:
+        power: [power, power_bp]
+        fuel: [fuel, fuel_bp]
 objective:
   sense: minimize
   expression: sum(fuel)
@@ -328,13 +372,14 @@ parameters:
 variables:
   power: { dims: [generator], bounds: { lower: 0 } }
   fuel: { dims: [generator], bounds: { lower: 0 } }
-piecewise:
-  fuel_cap:
-    along: bp
-    dims: [generator]
-    links:
-      power: [power, power_bp]
-      fuel: [fuel, fuel_bp, "<="]
+formulations:
+  piecewise:
+    fuel_cap:
+      along: bp
+      dims: [generator]
+      links:
+        power: [power, power_bp]
+        fuel: [fuel, fuel_bp, "<="]
 objective:
   sense: minimize
   expression: sum(fuel, over=generator)
@@ -369,14 +414,15 @@ variables:
   power: { dims: [generator], bounds: { lower: 0 } }
   fuel: { dims: [generator], bounds: { lower: 0 } }
   heat: { dims: [generator], bounds: { lower: 0 } }
-piecewise:
-  chp:
-    along: bp
-    dims: [generator]
-    links:
-      power: [power, power_bp]
-      fuel: [fuel, fuel_bp, ">="]
-      heat: [heat, heat_bp, "<="]
+formulations:
+  piecewise:
+    chp:
+      along: bp
+      dims: [generator]
+      links:
+        power: [power, power_bp]
+        fuel: [fuel, fuel_bp, ">="]
+        heat: [heat, heat_bp, "<="]
 objective:
   sense: minimize
   expression: sum(fuel, over=generator)
@@ -415,12 +461,13 @@ parameters:
   price: { dims: [flow] }
 variables:
   rate: { dims: [flow, snapshot], bounds: { lower: 0 } }
-piecewise:
-  operating_point:
-    along: bp
-    dims: [converter, snapshot]
-    links:
-      rate: { expression: rate, values: bp_rate, by: "converter_of[converter]" }
+formulations:
+  piecewise:
+    operating_point:
+      along: bp
+      dims: [converter, snapshot]
+      links:
+        rate: { expression: rate, values: bp_rate, by: "converter_of[converter]" }
 objective:
   sense: minimize
   expression: sum(price * rate)
@@ -483,14 +530,15 @@ constraints:
   enough:
     dims: []
     expression: sum(p, over=generator) >= 1
-piecewise:
-  cost_curve:
-    along: bp
-    dims: [generator]
-    where: has_curve
-    links:
-      p: [p, bp_x]
-      op_cost: [op_cost, bp_y]
+formulations:
+  piecewise:
+    cost_curve:
+      along: bp
+      dims: [generator]
+      where: has_curve
+      links:
+        p: [p, bp_x]
+        op_cost: [op_cost, bp_y]
 objective:
   sense: minimize
   expression: sum(op_cost, over=generator)
@@ -558,14 +606,15 @@ constraints:
   enough:
     dims: []
     expression: sum(p, over=generator) >= 1
-piecewise:
-  cost_curve:
-    along: bp
-    dims: [generator]
-    where: bp_x
-    links:
-      p: [p, bp_x]
-      op_cost: [op_cost, bp_y]
+formulations:
+  piecewise:
+    cost_curve:
+      along: bp
+      dims: [generator]
+      where: bp_x
+      links:
+        p: [p, bp_x]
+        op_cost: [op_cost, bp_y]
 objective:
   sense: minimize
   expression: sum(op_cost, over=generator)
@@ -673,14 +722,15 @@ constraints:
   enough:
     dims: []
     expression: sum(p, over=generator) >= 1
-piecewise:
-  cost_curve:
-    along: bp
-    dims: [generator]
-    method: lp
-    links:
-      p: [p, bp_x]
-      op_cost: [op_cost, bp_y, ">="]
+formulations:
+  piecewise:
+    cost_curve:
+      along: bp
+      dims: [generator]
+      method: lp
+      links:
+        p: [p, bp_x]
+        op_cost: [op_cost, bp_y, ">="]
 objective:
   sense: minimize
   expression: sum(op_cost, over=generator)
@@ -747,14 +797,15 @@ variables:
     dims: [snapshot, generator]
     domain: binary
     where: committable
-piecewise:
-  fuel_use:
-    along: bp
-    dims: [snapshot, generator]
-    links:
-      power: [power, power_bp]
-      fuel: [fuel, fuel_bp]
-    activity: running
+formulations:
+  piecewise:
+    fuel_use:
+      along: bp
+      dims: [snapshot, generator]
+      links:
+        power: [power, power_bp]
+        fuel: [fuel, fuel_bp]
+      activity: running
 objective:
   sense: minimize
   expression: sum(fuel)
@@ -805,14 +856,15 @@ variables:
   power: { dims: [snapshot, generator], bounds: { lower: 0 } }
   fuel: { dims: [snapshot, generator], bounds: { lower: 0 } }
   running: { dims: [snapshot, unit], domain: binary }
-piecewise:
-  fuel_use:
-    along: bp
-    dims: [snapshot, generator]
-    links:
-      power: [power, power_bp]
-      fuel: [fuel, fuel_bp]
-    activity: at(running, by=unit_of[unit])
+formulations:
+  piecewise:
+    fuel_use:
+      along: bp
+      dims: [snapshot, generator]
+      links:
+        power: [power, power_bp]
+        fuel: [fuel, fuel_bp]
+      activity: at(running, by=unit_of[unit])
 objective:
   sense: minimize
   expression: sum(fuel)
@@ -864,15 +916,16 @@ variables:
     dims: [snapshot, generator]
     domain: integer
     bounds: { lower: 0, upper: 4 }
-piecewise:
-  fuel_use:
-    along: bp
-    dims: [snapshot, generator]
-    method: incremental
-    links:
-      power: [power, power_bp]
-      fuel: [fuel, fuel_bp]
-    activity: modules
+formulations:
+  piecewise:
+    fuel_use:
+      along: bp
+      dims: [snapshot, generator]
+      method: incremental
+      links:
+        power: [power, power_bp]
+        fuel: [fuel, fuel_bp]
+      activity: modules
 objective:
   sense: minimize
   expression: sum(fuel)

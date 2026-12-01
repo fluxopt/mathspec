@@ -164,7 +164,7 @@ CURVED = varied(
         'parameters.bp_x': {'dims': ['generator', 'bp']},
         'parameters.bp_y': {'dims': ['generator', 'bp']},
         'variables.op_cost': {'dims': ['snapshot', 'generator'], 'bounds': {'lower': 0}},
-        'piecewise.curve': {
+        'formulations.piecewise.curve': {
             'along': 'bp',
             'dims': ['snapshot', 'generator'],
             'links': {'p': ['p', 'bp_x'], 'op_cost': ['op_cost', 'bp_y']},
@@ -196,19 +196,19 @@ def _names(spec: Spec) -> set[str]:
     'patch',
     [
         pytest.param({}, id='adjacency'),
-        pytest.param({'piecewise.curve.method': 'sos2'}, id='sos2'),
-        pytest.param({'piecewise.curve.method': 'convex'}, id='convex'),
+        pytest.param({'formulations.piecewise.curve.method': 'sos2'}, id='sos2'),
+        pytest.param({'formulations.piecewise.curve.method': 'convex'}, id='convex'),
         pytest.param(
             {
-                'piecewise.curve.method': 'lp',
-                'piecewise.curve.links': {'p': ['p', 'bp_x'], 'op_cost': ['op_cost', 'bp_y', '>=']},
+                'formulations.piecewise.curve.method': 'lp',
+                'formulations.piecewise.curve.links': {'p': ['p', 'bp_x'], 'op_cost': ['op_cost', 'bp_y', '>=']},
             },
             id='lp',
         ),
         pytest.param(
             {
                 'variables.u': {'dims': ['generator'], 'domain': 'binary', 'where': 'p_max'},
-                'piecewise.curve.activity': 'u',
+                'formulations.piecewise.curve.activity': 'u',
             },
             id='a-gate-that-leaves-coordinates-ungated',
         ),

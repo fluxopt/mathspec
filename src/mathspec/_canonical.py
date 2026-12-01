@@ -348,7 +348,7 @@ def canonical_dict(spec: Spec) -> dict[str, object]:
             built[section] = _canonical_entries(value, bare=_BARE.get(section))
         else:
             built[section] = _canonical_entry(value)
-    piecewise = built.get('piecewise')
+    piecewise = cast('dict[str, object]', built.get('formulations', {})).get('piecewise')
     if isinstance(piecewise, dict):
         for entry in piecewise.values():
             entry['links'] = _canonical_links(entry['links'])

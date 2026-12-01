@@ -48,14 +48,15 @@ every `sos:` entry. Then write out both with `spec.expand()`:
           x: { dims: [], bounds: { lower: 0 } }
           y: { dims: [], bounds: { lower: 0 } }
 
-        piecewise:
-          curve:
-            along: bp
-            dims: []
-            method: sos2
-            links:
-              x: [x, x_bp]
-              y: [y, y_bp]
+        formulations:
+          piecewise:
+            curve:
+              along: bp
+              dims: []
+              method: sos2
+              links:
+                x: [x, x_bp]
+                y: [y, y_bp]
         ```
 
     === "Math"
@@ -121,11 +122,12 @@ every `sos:` entry. Then write out both with `spec.expand()`:
             dims: []
             expression: (y) == sum(curve_lam * y_bp, over=bp)
 
-        sos:
-          curve:
-            variable: curve_lam
-            along: bp
-            type: 2
+        formulations:
+          sos:
+            curve:
+              variable: curve_lam
+              along: bp
+              type: 2
 
         assumptions:
           curve_complete:
@@ -365,11 +367,12 @@ requires at most one member of `p` to be non-zero:
             dims: [g]
             bounds: { lower: 0, upper: 10 }
 
-        sos:
-          pick:
-            variable: p
-            along: g
-            type: 1
+        formulations:
+          sos:
+            pick:
+              variable: p
+              along: g
+              type: 1
         ```
 
     === "Math"

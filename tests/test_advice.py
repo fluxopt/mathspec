@@ -42,7 +42,9 @@ CURVED = varied(
     dimensions={'g': {'dtype': 'str'}, 'h': {'dtype': 'str'}, 'bp': {'dtype': 'int', 'ordered': True}},
     parameters={'c': {'dims': ['g']}, 'bp_x': {'dims': ['bp']}, 'bp_y': {'dims': ['bp']}},
     variables={'p': {'dims': ['g']}, 'cost': {'dims': ['g']}},
-    piecewise={'curve': {'along': 'bp', 'dims': ['g'], 'links': {'p': ['p', 'bp_x'], 'cost': ['cost', 'bp_y']}}},
+    formulations={
+        'piecewise': {'curve': {'along': 'bp', 'dims': ['g'], 'links': {'p': ['p', 'bp_x'], 'cost': ['cost', 'bp_y']}}}
+    },
 )
 
 
@@ -158,9 +160,9 @@ def test_every_shipped_formulation_gets_the_answer_its_expansion_gets(example):
     all that holds ``op_cost``.
     """
     raw = varied(raw_of(EXAMPLES / f'{example}.yaml'), constraints={}, **{'objective.sense': 'maximize'})
-    assert [(n.kind, n.subject) for n in advice(varied(raw, piecewise={}))] == [('unbounded', 'op_cost')], (
-        'without its curve nothing holds op_cost, so the answer below turns on reading the curve'
-    )
+    assert [(n.kind, n.subject) for n in advice(varied(raw, **{'formulations.piecewise': {}}))] == [
+        ('unbounded', 'op_cost')
+    ], 'without its curve nothing holds op_cost, so the answer below turns on reading the curve'
     spec = to_spec(raw)
     as_written = [(n.kind, n.subject) for n in advice(spec)]
     assert as_written == [(n.kind, n.subject) for n in advice(spec.expand())] == [], (

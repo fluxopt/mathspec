@@ -114,10 +114,11 @@ formulation out](language/piecewise.md)). So one variable of the curve
 
 ## Formulation
 
-A formulation is an entry that expands into ordinary variables, constraints
-and assumptions before the model is built. `piecewise:` and `sos:` are the two
-formulations ([piecewise curves and SOS](language/piecewise.md)). A file cannot
-add a formulation, and a change to mathspec can.
+A formulation is an entry under `formulations:` that states something some
+solvers take as written, such as a set or a curve. `spec.expand()` converts it
+into ordinary variables, constraints and assumptions, exactly and with no
+data. `sos` and `piecewise` are the two kinds ([formulations](language/piecewise.md)).
+A file cannot add a kind, and a change to mathspec can.
 
 ## Fragment
 
@@ -246,7 +247,7 @@ solves. Each rung states one
 
 A section is a top-level key of a file, such as `parameters:` or `given:`,
 together with the entries under it. Every top-level key except `version` and
-`description` is a section key, thirteen in all
+`description` is a section key, twelve in all
 ([file shape](language/file.md)).
 
 A heading of a typeset document, such as Definitions, is a heading of the

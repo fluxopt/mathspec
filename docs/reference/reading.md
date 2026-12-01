@@ -68,14 +68,15 @@ variables:
   cost:
     dims: [generator]
     bounds: { lower: 0 }
-piecewise:
-  curve:
-    along: bp
-    dims: [generator]
-    links:
-      p: [p, bp_x]
-      cost: [cost, bp_y, ">="]
-    method: convex
+formulations:
+  piecewise:
+    curve:
+      along: bp
+      dims: [generator]
+      links:
+        p: [p, bp_x]
+        cost: [cost, bp_y, ">="]
+      method: convex
 assumptions:
   cost_is_never_negative:
     holds: "bp_y >= 0"

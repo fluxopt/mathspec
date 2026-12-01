@@ -34,9 +34,9 @@ MASKED = varied(
     **{
         'parameters.bp_x.missing': 0,
         'parameters.bp_y.missing': 0,
-        'piecewise.cost_curve.method': 'lp',
-        'piecewise.cost_curve.where': 'bp_x',
-        'piecewise.cost_curve.links': {'p': ['p', 'bp_x'], 'op_cost': ['op_cost', 'bp_y', '>=']},
+        'formulations.piecewise.cost_curve.method': 'lp',
+        'formulations.piecewise.cost_curve.where': 'bp_x',
+        'formulations.piecewise.cost_curve.links': {'p': ['p', 'bp_x'], 'op_cost': ['op_cost', 'bp_y', '>=']},
     },
 )
 
@@ -77,7 +77,7 @@ def test_the_order_is_the_languages_rather_than_the_callers():
     """A curve states a set, so asking for the set first would leave one behind."""
     asked_backwards = spec_of(CURVE).expand('sos', 'piecewise')
 
-    assert not asked_backwards.sos and not asked_backwards.piecewise, 'both are written out either way round'
+    assert not asked_backwards.formulations, 'both are written out either way round'
 
 
 def test_a_model_with_nothing_to_write_out_is_the_one_that_comes_back():
@@ -114,7 +114,7 @@ def test_loading_writes_no_curve_out_and_each_ask_writes_them_out_once(monkeypat
     monkeypatch.setattr(piecewise, 'expand_piecewise', lambda spec: asked.append(spec) or written_out(spec))
 
     assert asked == [], 'loading a model writes no curve out'
-    assert not loaded.expand(*kinds).piecewise
+    assert not loaded.expand(*kinds).formulations.piecewise
     assert asked == [loaded], 'one ask writes the curves out once, from this model'
 
 
@@ -190,7 +190,7 @@ SMALL_CURVE = {
     'parameters.bx': {'dims': ['h']},
     'parameters.by': {'dims': ['h']},
     'variables.s': {'dims': ['g']},
-    'piecewise.curve': {
+    'formulations.piecewise.curve': {
         'along': 'h',
         'dims': ['g'],
         'links': {'p': ['p', 'bx'], 's': ['s', 'by']},
@@ -200,7 +200,7 @@ SMALL_CURVE = {
 
 
 #: A curve under a ragged `where:` names what a missing row of each values table means.
-UNDER_WHERE = {'piecewise.curve.where': 'bx', 'parameters.bx.missing': 0, 'parameters.by.missing': 0}
+UNDER_WHERE = {'formulations.piecewise.curve.where': 'bx', 'parameters.bx.missing': 0, 'parameters.by.missing': 0}
 
 
 @pytest.mark.parametrize(
@@ -208,7 +208,11 @@ UNDER_WHERE = {'piecewise.curve.where': 'bx', 'parameters.bx.missing': 0, 'param
     [
         pytest.param(UNDER_WHERE, id='a-curve-that-says-how-far-it-runs'),
         pytest.param(
-            {**UNDER_WHERE, 'parameters.run': {'dims': ['h'], 'dtype': 'bool'}, 'piecewise.curve.where': 'run'},
+            {
+                **UNDER_WHERE,
+                'parameters.run': {'dims': ['h'], 'dtype': 'bool'},
+                'formulations.piecewise.curve.where': 'run',
+            },
             id='a-boolean-mask',
         ),
         pytest.param({}, id='a-curve-over-every-breakpoint'),

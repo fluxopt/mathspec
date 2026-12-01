@@ -63,6 +63,7 @@ SECTIONS = (
     'constraints',
     'assumptions',
 )
+FORMULATIONS = ('piecewise',)
 FRAME = ('dimensions', 'relations')
 IDENT = re.compile(r'[A-Za-z_][A-Za-z0-9_]*')
 HEADER = '# SPDX-FileCopyrightText: mathspec Contributors\n#\n# SPDX-License-Identifier: MIT\n'
@@ -174,11 +175,15 @@ def _sliced(text: str) -> dict[Key, str]:
     lines = text.splitlines()
     starts: list[tuple[int, str | None, str | None]] = []
     section = None
+    indent = '  '
     for i, line in enumerate(lines):
         if top := re.match(r'^([a-z_]+):', line):
-            section = top.group(1)
+            section, indent = top.group(1), '  '
             starts.append((i, section, None))
-        elif (entry := re.match(r'^  ([A-Za-z_]\w*):', line)) and section in SECTIONS:
+        elif section in ('formulations', *FORMULATIONS) and (kind := re.match(r'^  ([a-z_]+):', line)):
+            section, indent = kind.group(1), '    '
+            starts.append((i, section, None))
+        elif (entry := re.match(rf'^{indent}([A-Za-z_]\w*):', line)) and section in SECTIONS:
             starts.append((i, section, entry.group(1)))
     starts.append((len(lines), None, None))
     entries = {}
@@ -212,6 +217,11 @@ def _entry(entry: object) -> dict[str, Any]:
 class Model:
     """`examples/pypsa.yaml`, with each hub's terms and the topic each term belongs to."""
 
+    def section(self, name: str) -> dict[str, Any]:
+        """The entries of one section, a kind of formulation read under ``formulations:``."""
+        owner = self.data.get('formulations', {}) if name in FORMULATIONS else self.data
+        return owner.get(name, {})
+
     def __init__(self, path: Path = SOURCE) -> None:
         text = path.read_text()
         self.data: dict[str, Any] = yaml.safe_load(text)
@@ -228,10 +238,12 @@ class Model:
             self.shares[hub] = dict(sorted(by_topic.items()))
         #: term -> the hub it adds to.
         self.terms = {term: hub for hub, by_topic in self.shares.items() for term in by_topic.values()}
-        curves = {name: _breakpoints(entry) for name, entry in self.data.get('piecewise', {}).items()}
+        curves = {
+            name: _breakpoints(entry) for name, entry in self.data.get('formulations', {}).get('piecewise', {}).items()
+        }
         gated = {
             values: topic(gate_of(entry['activity']) or name)
-            for name, entry in self.data.get('piecewise', {}).items()
+            for name, entry in self.data.get('formulations', {}).get('piecewise', {}).items()
             if 'activity' in entry
             for values in curves[name]
         }
@@ -298,15 +310,15 @@ def fragments(model: Model) -> dict[str, str]:
         mine = owned[name]
         adds = {hub: by_topic[name] for hub, by_topic in model.shares.items() if name in by_topic}
         homes_here = {hub for hub in HUBS if model.home(hub) == name}
-        read = set().union(*(model.names_in(model.data[s][n]) for s, n in mine), homes_here, adds)
+        read = set().union(*(model.names_in(model.section(s)[n]) for s, n in mine), homes_here, adds)
         given = {model.key(n) for n in read if model.key(n)[0] not in FRAME and model.key(n) not in mine}
         stated = {
-            **{n: model.data[s][n]['dims'] for s, n in given if s in ('parameters', 'variables')},
+            **{n: model.section(s)[n]['dims'] for s, n in given if s in ('parameters', 'variables')},
             **{n: list(frames[n]) for s, n in given if s in ('expressions', 'conditions')},
         }
         frame_reads = read | set().union(*(model.names_in(dims) for dims in stated.values()))
         frame = {model.key(n) for n in frame_reads if model.key(n)[0] in FRAME}
-        frame |= {model.key(n) for key in list(frame) for n in model.names_in(model.data[key[0]][key[1]])}
+        frame |= {model.key(n) for key in list(frame) for n in model.names_in(model.section(key[0])[key[1]])}
         written[name] = _fragment(model, mine | frame, given, stated, adds, homes_here)
     return written
 
@@ -356,7 +368,9 @@ def _fragment(
             for key in model.keys
             if key[0] == section and key in included
         ]
-        if entries:
+        if entries and section in FORMULATIONS:
+            parts.append(f'formulations:\n  {section}:\n' + '\n'.join(entries) + '\n')
+        elif entries:
             parts.append(f'{section}:\n' + '\n'.join(entries) + '\n')
     objective = model.data['objective']
     if objective['expression'] in homes:
@@ -393,7 +407,7 @@ def _given(model: Model, kind: str, given: set[Key], stated: Mapping[str, list[s
         if kind == 'expressions' and n in homes:
             lines.append(_dumped(n, model.sums[n], indent='    '))
             continue
-        extra = {f: _entry(model.data[kind][n])[f] for f in GIVEN_KINDS[kind] if f in _entry(model.data[kind][n])}
+        extra = {f: _entry(model.section(kind)[n])[f] for f in GIVEN_KINDS[kind] if f in _entry(model.section(kind)[n])}
         fields = {'dims': stated[n], **extra}
         spelled = ', '.join(f'{k}: [{", ".join(v)}]' if isinstance(v, list) else f'{k}: {v}' for k, v in fields.items())
         lines.append(f'    {n}: {{ {spelled} }}')

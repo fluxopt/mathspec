@@ -58,7 +58,7 @@ nav:
           - Expressions: reference/language/expressions.md
           - Named expressions, conditions and macros: reference/language/named.md
           - Operators: reference/language/operators.md
-          - Piecewise curves and SOS: reference/language/piecewise.md
+          - Formulations: reference/language/piecewise.md
           - Assumptions: reference/language/assumptions.md
           - Absence and where: reference/language/absence.md
           - Errors and advice: reference/language/errors.md

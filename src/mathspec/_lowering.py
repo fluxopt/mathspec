@@ -186,7 +186,7 @@ def lower(spec: Spec) -> Program:
             assumptions[aname] = assumption
 
     curves: dict[str, tuple[tuple[Expression, ...], dict[str, JoinColumns], Mask | None, Gate | None]] = {}
-    for pname, pdef in spec.piecewise.items():
+    for pname, pdef in spec.formulations.piecewise.items():
         links = resolve_links(pname, pdef, ns, errors)
         walks = resolve_walks(pname, pdef, ns, errors)
         where = mask_of(resolve_condition_text(pdef.where, ns, f"piecewise '{pname}' where", errors))
@@ -215,8 +215,8 @@ def lower(spec: Spec) -> Program:
 
     piecewise = {}
     for pname, (links, walks, where, gate) in curves.items():
-        piecewise[pname] = declaration_of(pname, spec.piecewise[pname], links, walks, where, gate, spec)
-        for aname, assumed in assumptions_of(pname, piecewise[pname], spec.piecewise[pname].where).items():
+        piecewise[pname] = declaration_of(pname, spec.formulations.piecewise[pname], links, walks, where, gate, spec)
+        for aname, assumed in assumptions_of(pname, piecewise[pname], spec.formulations.piecewise[pname].where).items():
             assumption = _assumption(aname, assumed, ns, errors)
             assert assumption is not None and not errors, 'what a method assumes is stated in the language'
             assumptions[aname] = assumption
@@ -236,7 +236,7 @@ def lower(spec: Spec) -> Program:
         relations=ns.relations,
         sos={
             name: Sos(sdef.variable, sdef.along, sos_type=sdef.type, description=sdef.description)
-            for name, sdef in spec.sos.items()
+            for name, sdef in spec.formulations.sos.items()
         },
         piecewise=piecewise,
         assumptions=assumptions,
