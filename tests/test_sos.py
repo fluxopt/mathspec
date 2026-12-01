@@ -4,7 +4,7 @@
 
 """`sos:` as a formulation: what a set is written out as, and what it may not lose.
 
-Every claim here is one `Spec.expand` reaches with no data attached — which
+Every claim here is one `Spec.reformulate` reaches with no data attached — which
 entries a set emits, which coefficient links them, and that the adjacency
 method is the same rows under the same names.
 """
@@ -15,9 +15,9 @@ import pytest
 
 from mathspec.errors import SchemaError
 from mathspec.program import Translate, VariableReference, WindowSum, walk
-from tests.fixtures import SMALL_MODEL, expanded, spec_of, varied
+from tests.fixtures import SMALL_MODEL, reformulated, spec_of, varied
 
-#: A set over a bounded member, which is the smallest model `expand('sos')` acts on.
+#: A set over a bounded member, which is the smallest model `reformulate('sos')` acts on.
 PICKED = varied(
     SMALL_MODEL,
     **{
@@ -76,7 +76,7 @@ def test_an_unpicked_member_is_held_at_zero_from_the_sides_its_bounds_state(boun
     load-time knowledge of its value; and `x >= 0 * seg` is what the variable's own
     bound already says, so the second row is written only where it says more."""
     spec = spec_of(varied(PICKED, **{'variables.p.bounds': bounds}))
-    expanded = spec.expand('sos')
+    expanded = spec.reformulate('sos')
 
     written = {name: c.expression for name, c in expanded.constraints.items() if name.startswith('pick_nonzero')}
     assert written == rows, 'the rows a set states, and no row that states nothing'
@@ -95,14 +95,14 @@ def test_a_coefficient_of_one_is_left_out_of_the_row_rather_than_printed():
     """A binary carries no `bounds:`, and its upper bound is 1 all the same — which multiplies nothing."""
     spec = spec_of(varied(PICKED, **{'variables.p': {'dims': ['g'], 'domain': 'binary'}}))
 
-    assert spec.expand('sos').constraints['pick_nonzero'].expression == 'p <= (pick_seg)'
+    assert spec.reformulate('sos').constraints['pick_nonzero'].expression == 'p <= (pick_seg)'
 
 
 def test_the_emitted_binary_carries_the_members_own_mask():
     """A member that does not exist is not in the set, so its binary is not there either."""
     spec = spec_of(varied(PICKED, **{'variables.p.where': 'flag'}))
 
-    assert spec.expand('sos').variables['pick_seg'].where == 'flag'
+    assert spec.reformulate('sos').variables['pick_seg'].where == 'flag'
 
 
 def test_a_member_whose_neighbour_is_masked_keeps_its_adjacency_row():
@@ -113,7 +113,7 @@ def test_a_member_whose_neighbour_is_masked_keeps_its_adjacency_row():
     late was its convex hull. A trailing window leaves the absent binary out and
     keeps the row."""
     spec = spec_of(varied(PICKED, **{'variables.p.where': 'flag', 'formulations.sos.pick.type': 2}))
-    row = spec.expand('sos').program.constraints['pick_adjacency']
+    row = spec.reformulate('sos').program.constraints['pick_adjacency']
 
     shifted = [node for node in walk(row.rhs) if isinstance(node, Translate)]
     windows = [node for node in walk(row.rhs) if isinstance(node, WindowSum)]
@@ -124,15 +124,15 @@ def test_a_member_whose_neighbour_is_masked_keeps_its_adjacency_row():
 
 
 def test_a_set_emits_no_parameter_so_the_same_sources_bind_both():
-    program, written_out = spec_of(PICKED).program, spec_of(PICKED).expand('sos').program
+    program, written_out = spec_of(PICKED).program, spec_of(PICKED).reformulate('sos').program
 
     assert set(written_out.parameters) == set(program.parameters), 'a set states rows and columns, never data'
 
 
 def test_the_adjacency_method_is_the_sos2_curve_with_its_set_written_out():
     """The one spelling of the binaries, so the two methods cannot drift apart."""
-    sos2 = spec_of(CURVE).expand().program
-    adjacency = expanded(
+    sos2 = spec_of(CURVE).reformulate().program
+    adjacency = reformulated(
         varied(CURVE, **{'formulations.piecewise.cost_curve.method': 'adjacency'}), 'piecewise'
     ).program
 
@@ -151,7 +151,7 @@ def test_the_adjacency_method_is_the_sos2_curve_with_its_set_written_out():
 )
 def test_a_curve_emits_a_set_and_no_set_emits_a_curve(kinds, sets, curves):
     """Which is why the order is fixed rather than the caller's."""
-    expanded = spec_of(CURVE).expand(*kinds)
+    expanded = spec_of(CURVE).reformulate(*kinds)
 
     assert sorted(expanded.formulations.sos) == sets
     assert sorted(expanded.formulations.piecewise) == curves

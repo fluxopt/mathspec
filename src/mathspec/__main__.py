@@ -8,9 +8,9 @@
 writes the spec in the form two files that state the same spec share; ``diff``
 writes two specs in that form and prints where they differ; one further command per
 typeset format, read off [`mathspec._typesetting.FORMATS`][]. Every command reads
-the file as written, and nothing here writes a formulation out unasked.
-The typeset commands take ``--expand``, because a shell cannot compose
-[`expand`][mathspec.spec.Spec.expand] the way a caller does and the rows are a
+the file as written, and nothing here reformulates a kind unasked.
+The typeset commands take ``--reformulate``, because a shell cannot compose
+[`reformulate`][mathspec.spec.Spec.reformulate] the way a caller does and the rows are a
 different document; ``check`` has no such flag, because advice reads an entry
 as the rows it states.
 """
@@ -56,7 +56,7 @@ def parser() -> argparse.ArgumentParser:
             '--inline-expressions', action='store_true', help='substitute each named expression where it is used'
         )
         command.add_argument(
-            '--expand',
+            '--reformulate',
             action='store_true',
             help='print the variables and constraints the piecewise: and sos: entries state, not the entries',
         )
@@ -107,7 +107,7 @@ def main(argv: list[str] | None = None) -> int:
             sys.stderr.write(f'{e}\n')
             return 1
     else:
-        spec = to_spec(args.spec).expand() if args.expand else args.spec
+        spec = to_spec(args.spec).reformulate() if args.reformulate else args.spec
         text = typeset(
             spec,
             args.command,

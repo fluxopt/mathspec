@@ -58,7 +58,7 @@ To learn the language from the start, follow the
 <div class="grid cards" markdown>
 
 <!-- prettier-ignore -->
-- **[See what a piecewise curve or an SOS expands to](see-an-expansion.md)**
+- **[See what a piecewise curve or an SOS is reformulated into](see-a-reformulation.md)**
     as plain variables and constraints, for a special ordered set
     ([an SOS](../reference/glossary.md#special-ordered-set-sos)).
 

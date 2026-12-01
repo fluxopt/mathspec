@@ -135,7 +135,7 @@ symbol table: written in latex, but this render is typst. Write a typst table.
 ```
 
 The typesetter refuses a key that matches no name in the spec. The names
-include every name that an entry adds when it expands into ordinary entries
+include every name that an entry adds when it is reformulated into ordinary entries
 ([a formulation](glossary.md#formulation)). The typesetter suggests the
 closest match:
 
@@ -179,9 +179,9 @@ form of their own:
   either setting of `inline_expressions`.
 - A [`piecewise:`](language/formulations.md) entry prints as one line, which
   quantifies the curve over the dimensions of the entry. The entry states one
-  curve at each coordinate. With [`--expand`](cli.md#latex-markdown-and-typst),
-  the typesetter prints the entries the curve expands into
-  ([its expansion](glossary.md#expansion)).
+  curve at each coordinate. With [`--reformulate`](cli.md#latex-markdown-and-typst),
+  the typesetter prints the entries the curve is reformulated into
+  ([its reformulation](glossary.md#reformulation)).
 - An [`assumptions:`](language/assumptions.md) entry prints last, under
   Assumptions, beside the assumptions on the corners of each curve
   ([its breakpoints](glossary.md#breakpoint)). For a
@@ -309,8 +309,8 @@ the legend:
     - [Command line](cli.md#latex-markdown-and-typst), for the flag and the
       default of each option
     - [Print a spec as math](../howto/print.md), for the steps
-    - [See what a piecewise curve or an SOS expands
-      to](../howto/see-an-expansion.md), for the entries that `--expand` prints
+    - [See what a piecewise curve or an SOS is reformulated
+      into](../howto/see-a-reformulation.md), for the entries that `--reformulate` prints
     - [Every operator as math](language/operators.md#every-operator-as-math), for
       what each operator prints
     - [Every construct, as math](notation.md), for what each construct prints

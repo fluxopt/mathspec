@@ -29,10 +29,12 @@ it releases that version ([RELEASING.md](https://github.com/energy-models/mathsp
   ```
 
 - In Python, read `spec.formulations.sos` and `spec.formulations.piecewise`. `program.sos` and `program.piecewise` do not change.
+- In Python, call `spec.reformulate(...)` where you called `spec.expand(...)`. On the command line, pass `--reformulate` where you passed `--expand`.
 
 ### Changes
 
 - feat(language)!: sos and piecewise sit under formulations
+- feat(spec)!: reformulate() replaces expand()
 
 ## 0.5.0a1 (2026-11-20)
 

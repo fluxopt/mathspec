@@ -62,12 +62,12 @@ A macro, a formulation and a section are the other three kinds:
 - A [**formulation**](../reference/language/formulations.md) is an entry under
   `formulations:` that states something some solvers take as written, such as
   a set or a curve. Only the developers of mathspec add a kind of formulation,
-  and the work falls on mathspec. A new kind must have an exact expansion that
-  needs no data: [`spec.expand()`](../reference/spec.md#mathspec.spec.Spec.expand)
+  and the work falls on mathspec. A new kind must have an exact reformulation that
+  needs no data: [`spec.reformulate()`](../reference/spec.md#mathspec.spec.Spec.reformulate)
   converts it into ordinary variables and constraints, exactly as long as the
   assumptions it writes hold, and adds no parameter. So an engine that cannot
   accept a formulation builds from its
-  [expansion](../reference/reading.md#formulations-written-out) instead, and
+  [reformulation](../reference/reading.md#formulations-written-out) instead, and
   where `formulations:` is empty, every other section is complete. In a file,
   you can combine a formulation with other constructs as you can a macro.
 - A **section** is a top-level key of a spec file, such as `variables:`. Only the developers of mathspec add one. A new section must

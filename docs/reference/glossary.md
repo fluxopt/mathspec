@@ -103,19 +103,10 @@ of a `*Spec` class in `mathspec.spec`, such as `VariableSpec`. In a program, an
 entry is an instance of the class with the same name without `Spec` in
 `mathspec.program`, such as `Variable` ([file shape](language/file.md)).
 
-## Expansion
-
-The expansion of a spec is the spec with each [formulation](#formulation)
-written out as the variables, constraints and assumptions it states.
-`spec.expand()` returns the expansion, and `--expand` prints it. Every name
-that a formulation adds starts with the name of the formulation ([writing a
-formulation out](language/formulations.md)). So one variable of the curve
-`fuel_cap` is `fuel_cap_lam`.
-
 ## Formulation
 
 A formulation is an entry under `formulations:` that states something some
-solvers take as written, such as a set or a curve. `spec.expand()` converts it
+solvers take as written, such as a set or a curve. `spec.reformulate()` converts it
 into ordinary variables, constraints and assumptions, exactly and with no
 data. `sos` and `piecewise` are the two kinds ([formulations](language/formulations.md)).
 A file cannot add a kind, and a change to mathspec can.
@@ -229,6 +220,16 @@ is a node with the dimensions of its result. In Python, a program is a
 
 A linear or quadratic program that a solver takes is a [model](#model), not a
 program in this sense.
+
+## Reformulation
+
+The reformulation of a spec is the spec with each kind that some solvers take
+as written, such as a [formulation](#formulation), rewritten exactly into
+plain variables and linear rows, with no data. `spec.reformulate()` returns
+the reformulation, and `--reformulate` prints it. Every name that a
+formulation adds starts with the name of the formulation
+([formulations](language/formulations.md)). So one variable of the curve
+`fuel_cap` is `fuel_cap_lam`.
 
 ## Row
 

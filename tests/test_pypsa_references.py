@@ -54,7 +54,7 @@ LINOPY_SUFFIX = {
 
 
 def _piecewise_names(model: Spec) -> tuple[set[str], set[str]]:
-    """The rows and the columns the expansion of *model*'s `piecewise:` entries writes, by the names linopy gives them.
+    """The rows and the columns the reformulation of *model*'s `piecewise:` entries writes, by the names linopy gives them.
 
     linopy names them after PyPSA's auxiliary variable, the backticked opening
     of the entry's description. A pinned link's row is its `_link` and a
@@ -68,7 +68,7 @@ def _piecewise_names(model: Spec) -> tuple[set[str], set[str]]:
         names |= {getattr(emitted, field): f'{aux}_{suffix}' for field, suffix in LINOPY_SUFFIX.items()}
         for row, link in zip(emitted.links, curve.links, strict=True):
             names[row] = names[row + _UNGATED] = f'{aux}_{"link" if link.sign == "==" else "output_link"}'
-    expanded = model.expand('piecewise')
+    expanded = model.reformulate('piecewise')
     return (
         {linopy for name, linopy in names.items() if name in expanded.constraints},
         {linopy for name, linopy in names.items() if name in expanded.variables},

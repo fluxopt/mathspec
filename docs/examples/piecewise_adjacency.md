@@ -7,12 +7,12 @@ SPDX-License-Identifier: CC-BY-4.0
 
 The dispatch of [the convex page](piecewise.md), with a cost curve that is not
 convex. Minimising the cost no longer puts the weights on one segment, so the
-entry takes the default method, `adjacency`. Its expansion adds binaries and
+entry takes the default method, `adjacency`. Its reformulation adds binaries and
 rows that require the non-zero weights to lie on one segment.
 
 The typesetter prints the curve as a piecewise-linear function,
 $`\mathrm{pwl}`$, with no assumption about its shape. When the spec is
-expanded, `cost_curve_seg` is one binary per breakpoint. `cost_curve_pick`
+reformulated, `cost_curve_seg` is one binary per breakpoint. `cost_curve_pick`
 requires at most one of them to be 1. `cost_curve_adjacency` requires each
 weight to be zero unless the binary at its breakpoint or the one before is 1.
 The non-zero weights then lie at the picked breakpoint and the one after it.
@@ -21,7 +21,7 @@ The non-zero weights then lie at the picked breakpoint and the one after it.
 ```yaml
 description: >-
   The same least-cost dispatch as `piecewise.yaml`, with a cost curve that is
-  not convex. Under the default method, the expansion states binaries and rows
+  not convex. Under the default method, the reformulation states binaries and rows
   that require the non-zero weights to lie on one segment.
 
 dimensions:
@@ -88,7 +88,7 @@ objective:
   expression: sum(op_cost)
 ```
 
-The same least-cost dispatch as `piecewise.yaml`, with a cost curve that is not convex. Under the default method, the expansion states binaries and rows that require the non-zero weights to lie on one segment.
+The same least-cost dispatch as `piecewise.yaml`, with a cost curve that is not convex. Under the default method, the reformulation states binaries and rows that require the non-zero weights to lie on one segment.
 
 #### Sets
 

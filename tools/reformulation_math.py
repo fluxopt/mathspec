@@ -2,12 +2,12 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""The expansion how-to's before and after tabs, from the pairs the suite compares.
+"""The reformulation how-to's before and after tabs, from the pairs the suite compares.
 
-    pixi run python -m tools.expansion_math           # rewrite every block
-    pixi run python -m tools.expansion_math --check   # fail if one has drifted
+    pixi run python -m tools.reformulation_math           # rewrite every block
+    pixi run python -m tools.reformulation_math --check   # fail if one has drifted
 
-Each block is one row of tabs, a stage of the expansion per tab, and each
+Each block is one row of tabs, a stage of the reformulation per tab, and each
 stage holds its file and the math the typesetter prints from it. The inner
 tabs share their labels, so ``content.tabs.link`` switches every one of them
 on the page at once.
@@ -23,20 +23,20 @@ from mathspec._typesetting import to_markdown
 from tools._page import ROOT, splice
 from tools._page import main as page_main
 
-PAGE = ROOT / 'docs' / 'howto' / 'see-an-expansion.md'
-PAIRS = ROOT / 'tests' / 'expand'
+PAGE = ROOT / 'docs' / 'howto' / 'see-a-reformulation.md'
+PAIRS = ROOT / 'tests' / 'reformulate'
 
 #: Each block on the page: the stages a reader compares, as a tab title and the
-#: file under `tests/expand/` that holds that stage.
+#: file under `tests/reformulate/` that holds that stage.
 BLOCKS: dict[str, list[tuple[str, str]]] = {
     'set': [
         ('Before', 'set-type1/before.yaml'),
-        ('`expand()`', 'set-type1/after.yaml'),
+        ('`reformulate()`', 'set-type1/after.yaml'),
     ],
     'curve': [
         ('Before', 'curve-sos2/before.yaml'),
-        ("`expand('piecewise')`", 'curve-sos2-piecewise/after.yaml'),
-        ('`expand()`', 'curve-sos2/after.yaml'),
+        ("`reformulate('piecewise')`", 'curve-sos2-piecewise/after.yaml'),
+        ('`reformulate()`', 'curve-sos2/after.yaml'),
     ],
 }
 
@@ -72,12 +72,14 @@ def block(name: str) -> str:
 def rendered_page(page: str) -> str:
     """Prettier wants a blank line on each side of the markers, so each block carries them."""
     for name in BLOCKS:
-        page = splice(page, f'<!-- expansion:{name}:begin -->', f'<!-- expansion:{name}:end -->', f'\n{block(name)}\n')
+        page = splice(
+            page, f'<!-- reformulation:{name}:begin -->', f'<!-- reformulation:{name}:end -->', f'\n{block(name)}\n'
+        )
     return page
 
 
 def main(argv: list[str] | None = None) -> int:
-    return page_main(argv, {PAGE: rendered_page}, 'expansion_math')
+    return page_main(argv, {PAGE: rendered_page}, 'reformulation_math')
 
 
 if __name__ == '__main__':

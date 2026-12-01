@@ -7,7 +7,7 @@ SPDX-License-Identifier: CC-BY-4.0
 
 The dispatch of [the convex page](piecewise.md), with each cost curve stated as
 the lines that its segments lie on. Under the `>=` on the cost link, the cost
-lies on or above every line. The expansion declares no variable, so the model
+lies on or above every line. The reformulation declares no variable, so the model
 stays a linear program.
 
 The assumptions are the point of this page. The lines bound the cost exactly
@@ -24,7 +24,7 @@ description: >-
   The same least-cost dispatch as `piecewise.yaml`, with each generator's cost
   curve stated as the lines its segments lie on. The curve is convex and the
   objective pushes the cost down, so a cost above every segment line lies on
-  the curve, and the expansion declares no variable.
+  the curve, and the reformulation declares no variable.
 
 dimensions:
   snapshot:
@@ -91,7 +91,7 @@ objective:
   expression: sum(op_cost)
 ```
 
-The same least-cost dispatch as `piecewise.yaml`, with each generator's cost curve stated as the lines its segments lie on. The curve is convex and the objective pushes the cost down, so a cost above every segment line lies on the curve, and the expansion declares no variable.
+The same least-cost dispatch as `piecewise.yaml`, with each generator's cost curve stated as the lines its segments lie on. The curve is convex and the objective pushes the cost down, so a cost above every segment line lies on the curve, and the reformulation declares no variable.
 
 #### Sets
 

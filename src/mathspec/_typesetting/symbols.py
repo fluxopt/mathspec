@@ -264,7 +264,7 @@ class SymbolTable:
 
         A name a ``piecewise:`` or ``sos:`` entry emits counts as declared, so
         one table spells both readings of a spec: the entries as the file states
-        them, and the rows [`expand`][mathspec.spec.Spec.expand] writes out.
+        them, and the rows [`reformulate`][mathspec.spec.Spec.reformulate] writes out.
         """
         dims = set(program.dimensions)
         everything = dims | _declared(program) | _emitted(program)

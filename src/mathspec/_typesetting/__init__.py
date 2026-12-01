@@ -117,7 +117,7 @@ def typeset(
             [`Program`][]. A ``Spec`` or a ``Program``
             is rendered as it stands, so printing one spec in several formats
             reads and checks the file once rather than once per format, and a
-            curve prints as the curve it states. Pass ``spec.expand()`` for the rows a solver holds
+            curve prints as the curve it states. Pass ``spec.reformulate()`` for the rows a solver holds
             instead.
         fmt: What spells the math — a [`FormatName`][].
         symbols: How names print, as a [`SymbolTable`][], a path or a

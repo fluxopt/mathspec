@@ -47,7 +47,7 @@ like yours, and what each line of the file means.
     rows.
     [Open →](sos.md)
 - **A curve as segment lines**
-    The curve is a set of inequalities, and its expansion declares no
+    The curve is a set of inequalities, and its reformulation declares no
     variable.
     [Open →](piecewise_lp.md)
 - **A curve filled segment by segment**

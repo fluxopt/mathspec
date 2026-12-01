@@ -180,7 +180,7 @@ def test_one_table_spells_the_entries_a_file_states_and_the_rows_they_state():
     table = {'notation': 'latex', 'names': {'curve_lam': r'\lambda'}}
 
     assert r'\lambda' not in to_latex(spec, symbols=table, legend=False), 'no weight stands where the curve prints'
-    assert r'\lambda_{b,g,t}' in to_latex(spec.expand(), symbols=table, legend=False)
+    assert r'\lambda_{b,g,t}' in to_latex(spec.reformulate(), symbols=table, legend=False)
 
 
 def test_a_misspelled_name_is_still_a_typo_where_a_formulation_could_have_emitted_it():
@@ -214,19 +214,19 @@ def _names(spec: Spec) -> set[str]:
         ),
     ],
 )
-def test_a_table_spells_the_names_the_expansion_declares_and_no_other(patch):
+def test_a_table_spells_the_names_the_reformulation_declares_and_no_other(patch):
     """A name any method could write counted as declared, so a table naming the
     chord of a curve that has none, or the curve's own set, was ignored rather
     than refused."""
     spec = to_spec(varied(CURVED, **patch))
-    written = _names(spec.expand()) - _names(spec)
+    written = _names(spec.reformulate()) - _names(spec)
     reserved = {
         'curve',
         *(f'curve_{s}' for s in ('lam', 'convexity', 'convexity_ungated', 'chord', 'domain_lo', 'domain_hi')),
         *(f'curve_{s}' for s in ('seg', 'pick', 'adjacency', 'adjacency_below', 'p', 'op_cost')),
         *(f'curve_{s}' for s in ('complete', 'increasing')),
     }
-    assert written <= reserved, 'the reserved names cover every name the expansion writes'
+    assert written <= reserved, 'the reserved names cover every name the reformulation writes'
 
     def accepted(name: str) -> bool:
         try:

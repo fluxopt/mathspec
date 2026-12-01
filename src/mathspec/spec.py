@@ -63,7 +63,6 @@ __all__ = [
     'ConstraintSpec',
     'Curvature',
     'DimensionSpec',
-    'ExpandKind',
     'ExpressionCaseSpec',
     'ExpressionSpec',
     'FormulationsSpec',
@@ -78,6 +77,7 @@ __all__ = [
     'ParameterSpec',
     'PiecewiseLinkSpec',
     'PiecewiseSpec',
+    'Reformulation',
     'RelationSpec',
     'SosSpec',
     'Spec',
@@ -155,8 +155,8 @@ class _StrictSpec(BaseModel):
         return data
 
 
-ExpandKind = Literal['piecewise', 'sos']
-"""A kind of formulation that [`Spec.expand`][] converts into plain variables and rows."""
+Reformulation = Literal['piecewise', 'sos']
+"""A kind of formulation that [`Spec.reformulate`][] converts into plain variables and rows."""
 
 Curvature = Literal['convex', 'concave', 'either']
 """The shape a curve must have for a method to be exact on it, which the ``<entry>_curvature`` assumption states.
@@ -206,9 +206,9 @@ def _missing_null(kind: str, rewrite: str) -> ValueError:
     return ValueError(f'missing: null on {kind} says nothing. {rewrite}')
 
 
-FORMULATIONS: tuple[ExpandKind, ...] = ('piecewise', 'sos')
-"""Every formulation, in the order [`Spec.expand`][] expands them. A ``piecewise:`` entry may expand into an ``sos:``
-entry, and an ``sos:`` entry expands into no curve.
+REFORMULATIONS: tuple[Reformulation, ...] = ('piecewise', 'sos')
+"""Every formulation, in the order [`Spec.reformulate`][] rewrites them. A ``piecewise:`` entry may be reformulated into an ``sos:``
+entry, and an ``sos:`` entry is reformulated into no curve.
 """
 
 
@@ -989,7 +989,7 @@ class PiecewiseSpec(_StrictSpec):
     sign]``: *expression* is any affine expression string over ``dims:``,
     *values_parameter* names a parameter carrying ``along`` and no dim the
     link's row lacks, and *sign* bounds the link by the curve instead of
-    pinning it. The name is the link's row in the expansion, ``<entry>_<link>``.
+    pinning it. The name is the link's row in the reformulation, ``<entry>_<link>``.
 
     ``dims:`` alone decides how many curves the entry builds: one set of
     weights per coordinate of it. ``where:`` says which of those coordinates
@@ -1114,7 +1114,7 @@ class SosSpec(_StrictSpec):
 
     ``type: 1`` admits at most one nonzero member, ``type: 2`` at most two,
     and those two consecutive. A consumer with the concept takes the set as
-    one; [`Spec.expand`][] states it as binaries instead, and the rows it
+    one; [`Spec.reformulate`][] states it as binaries instead, and the rows it
     writes multiply by the member's own ``bounds``, which is why a member
     needs both.
     """
@@ -1143,7 +1143,7 @@ class SosSpec(_StrictSpec):
 class FormulationsSpec(_StrictSpec):
     """The entries that state something some solvers take as written, by kind. Closed at the two kinds.
 
-    [`Spec.expand`][] converts each entry into plain variables and rows,
+    [`Spec.reformulate`][] converts each entry into plain variables and rows,
     exactly and with no data, under names that start with the entry's name.
     So a name is an entry of one kind only.
     """
@@ -1161,11 +1161,11 @@ class FormulationsSpec(_StrictSpec):
 
     @model_validator(mode='after')
     def _one_kind_per_name(self) -> FormulationsSpec:
-        """Refuse a name under two kinds, whose expansions would write the same names."""
+        """Refuse a name under two kinds, whose reformulations would write the same names."""
         if both := sorted(set(self.piecewise) & set(self.sos)):
             raise ValueError(
                 '\n'.join(
-                    f'formulations: {name!r} is both a piecewise entry and a sos entry, and the expansion of each '
+                    f'formulations: {name!r} is both a piecewise entry and a sos entry, and the reformulation of each '
                     f'writes names that start with {name!r}. Rename one of them.'
                     for name in both
                 )
@@ -1194,7 +1194,7 @@ class Spec(_StrictSpec):
 
     The API is the twelve sections plus ``version`` and
     ``description``, three ways back out — [`to_dict`][] for the spec as
-    data, [`to_yaml`][] for the file a reviewer reads, [`expand`][] for the
+    data, [`to_yaml`][] for the file a reviewer reads, [`reformulate`][] for the
     spec with its formulations written out as plain rows — and [`program`][], the
     spec typed, which every reader after load walks. Everything else on this
     class is pydantic's, not a contract this package keeps.
@@ -1221,7 +1221,7 @@ class Spec(_StrictSpec):
     objective: ObjectiveSpec | None = None
     constraints: ByName[ConstraintSpec] = Frozen({})
     formulations: FormulationsSpec = FormulationsSpec()
-    """The entries [`expand`][] converts into plain variables and rows ([`FormulationsSpec`][]). It is empty when the file
+    """The entries [`reformulate`][] converts into plain variables and rows ([`FormulationsSpec`][]). It is empty when the file
     has no ``formulations:``, and then every other section is complete.
     """
     assumptions: ByName[AssumptionSpec] = Frozen({})
@@ -1235,8 +1235,8 @@ class Spec(_StrictSpec):
         raises here; loading forces it, so every ask on a spec in hand is the
         one object. It mirrors the spec: a ``formulations: piecewise:`` entry
         still in it is a curve under ``program.piecewise`` and a
-        ``formulations: sos:`` entry a set under ``program.sos``, and [`expand`][] is what writes either out as rows,
-        so a consumer building rows reads ``spec.expand(...).program`` and
+        ``formulations: sos:`` entry a set under ``program.sos``, and [`reformulate`][] is what writes either out as rows,
+        so a consumer building rows reads ``spec.reformulate(...).program`` and
         refuses an entry it does not take.
         """
         from mathspec._lowering import lower
@@ -1329,43 +1329,46 @@ class Spec(_StrictSpec):
 
         return dump_yaml(self.to_dict())
 
-    def expand(self, *kinds: ExpandKind) -> Spec:
-        """This spec with its formulations written out as plain variables and constraints.
+    def reformulate(self, *kinds: Reformulation) -> Spec:
+        """This spec with the chosen kinds rewritten into plain variables and linear rows.
 
-        A formulation states something some solvers take as written — a
-        ``piecewise`` entry states a curve, an ``sos`` entry states which
-        members of a family may be non-zero. Expanding one converts it into
-        rows, exactly as long as the assumptions it writes hold and with no
-        data, under names prefixed with the entry's own, and drops the entry.
-        After a full expansion, ``formulations:`` is empty. The result is a different spec: it declares
-        more variables and constraints, so it does not compare equal to this
-        one. It declares the same dimensions and parameters, so the same data
+        Each kind is something some solvers take as written: a
+        ``piecewise`` entry states a curve, and an ``sos`` entry states which
+        members of a family may be non-zero. ``reformulate`` rewrites it into
+        plain variables and linear rows, exactly as long as the assumptions
+        it writes hold, and without data, for a solver that cannot take it.
+        The new names start with the entry's own name, and the entry is
+        dropped. After every kind is reformulated, ``formulations:`` is
+        empty. The result is a different spec: it declares more variables
+        and constraints, so it does not compare equal to this one. It
+        declares the same dimensions and parameters, so the same data
         attaches to both. Nothing is cached, so a second call builds the
-        expansion again.
+        reformulation again.
 
         Args:
-            kinds: Which formulations to write out — ``'piecewise'``,
-                ``'sos'``, or none of them for every one. They go in that
-                order whatever order they are asked in, because a
-                ``method: sos2`` curve emits a set and no set emits a curve.
+            kinds: The kinds to rewrite, which the result no longer has —
+                ``'piecewise'``, ``'sos'``, or none of them for every kind.
+                They go in that order whatever order they are asked in,
+                because a ``method: sos2`` curve writes a set and no set
+                writes a curve.
 
         Returns:
-            The spec with those sections written out, or this same object where
-            it declares none of them, so an expansion asked for the same kinds
-            again returns itself. It is a spec like any other: [`to_yaml`][]
+            The spec with those kinds rewritten, or this same object where it
+            has none of them, so a second call for the same kinds returns
+            the first result. It is a spec like any other: [`to_yaml`][]
             writes it, and [`program`][] holds its rows.
 
         Raises:
-            ValueError: *kinds* names something that is not a formulation.
+            ValueError: *kinds* names something that is not a kind.
         """
         wanted = _formulations(kinds)
-        from mathspec._piecewise import expand_piecewise
-        from mathspec._sos import expand_sets
+        from mathspec._piecewise import reformulate_piecewise
+        from mathspec._sos import reformulate_sets
 
-        expanded = expand_piecewise(self) if 'piecewise' in wanted else self
-        if 'sos' in wanted and expanded.formulations.sos:
-            expanded = expand_sets(expanded)
-        return expanded
+        result = reformulate_piecewise(self) if 'piecewise' in wanted else self
+        if 'sos' in wanted and result.formulations.sos:
+            result = reformulate_sets(result)
+        return result
 
     @model_validator(mode='after')
     def _names_are_names(self) -> Spec:
@@ -1398,21 +1401,21 @@ class Spec(_StrictSpec):
         """Every rule that reads across entries, then every expression and condition.
 
         A fault in a curve's link is named against the link the file wrote. The
-        rows a curve states are held to the language when [`expand`][]
-        writes them out, since an expansion is a spec like any other.
+        rows a curve states are held to the language when [`reformulate`][]
+        writes them out, since a reformulation is a spec like any other.
         """
         _ = self.program
         return self
 
 
-def _formulations(asked: tuple[str, ...]) -> tuple[ExpandKind, ...]:
-    """What *asked* names, in [`FORMULATIONS`][] order — all of them where it names none.
+def _formulations(asked: tuple[str, ...]) -> tuple[Reformulation, ...]:
+    """What *asked* names, in [`REFORMULATIONS`][] order — all of them where it names none.
 
     Raises:
-        ValueError: A name that is not a formulation.
+        ValueError: A name that is not a kind.
     """
-    if unknown := [kind for kind in asked if kind not in FORMULATIONS]:
-        spelled = ' and '.join(repr(kind) for kind in FORMULATIONS)
-        msg = f'{unknown[0]!r} is not a formulation. Expand {spelled}, or pass none of them for every one.'
+    if unknown := [kind for kind in asked if kind not in REFORMULATIONS]:
+        spelled = ' and '.join(repr(kind) for kind in REFORMULATIONS)
+        msg = f'{unknown[0]!r} is not a kind to reformulate. Pass {spelled}, or none of them for every kind.'
         raise ValueError(msg)
-    return tuple(kind for kind in FORMULATIONS if not asked or kind in asked)
+    return tuple(kind for kind in REFORMULATIONS if not asked or kind in asked)

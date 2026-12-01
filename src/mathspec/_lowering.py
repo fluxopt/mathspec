@@ -9,7 +9,7 @@ loads: it reads every expression and condition into the program's own
 nodes, checks every rule decidable without data, and packages the
 entries, section for section. The program mirrors the spec it was
 lowered from: a ``piecewise:`` entry the spec still declares is a curve on
-the program, and [`expand`][mathspec.spec.Spec.expand] is what writes it out
+the program, and [`reformulate`][mathspec.spec.Spec.reformulate] is what writes it out
 as rows.
 """
 
@@ -94,7 +94,7 @@ def lower(spec: Spec) -> Program:
 
     A ``piecewise:`` entry's links and ``where:`` are resolved here, and each
     link's row and its fit decided, on the link the file wrote, so the
-    expansion writes rows the language has already held to every rule; what its method assumes of the breakpoints
+    reformulation writes rows the language has already held to every rule; what its method assumes of the breakpoints
     stands under the program's assumptions with the file's own, so a spec
     states what it assumes whether or not its curves are written out.
 

@@ -949,7 +949,7 @@ class Walk:
 
         A binary gate multiplies it, which is what gating a curve does — the
         weights sum to the gate, so the locus is the origin where the gate is 0
-        and the curve where it is 1. Under an integer gate the expansion writes
+        and the curve where it is 1. Under an integer gate the reformulation writes
         the same incremental rows, which start each link at the first
         breakpoint times the gate and bound every fill by it. The product is
         then not the locus, which is ``g·v₀ + min(g, 1)·(curve - v₀)``: the origin at 0, and
@@ -1003,7 +1003,7 @@ class Walk:
         own frame, or read through its relation. Where some curve does not read
         it, off a masked variable or where a relation declared
         ``missing: absent`` has no row, the factor is the gate where it is
-        read and 1 elsewhere: the two rows the expansion writes
+        read and 1 elsewhere: the two rows the reformulation writes
         there, because a gate that is not there takes its row with it and would
         leave the curve unstated rather than ungated. ``missing: 0`` is the
         other reading and pins the curve off, which is the factor on its own.

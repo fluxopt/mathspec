@@ -136,7 +136,7 @@ page.
     pixi run python -m tools.notation        # docs/reference/notation.md, from tests/typesetting/golden/model.yaml
     pixi run python -m tools.spec_math       # the operator table on docs/reference/language/operators.md
     pixi run python -m tools.gallery         # the example pages, from examples/
-    pixi run python -m tools.expansion_math  # docs/howto/see-an-expansion.md, from tests/expand/
+    pixi run python -m tools.reformulation_math  # docs/howto/see-a-reformulation.md, from tests/reformulate/
     ```
 
     Each of these tools takes `--check`, which reports drift and writes

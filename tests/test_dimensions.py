@@ -767,10 +767,10 @@ def test_a_row_over_more_dims_than_the_entry_it_reads_is_refused():
 # every expression node states its dims
 # ---------------------------------------------------------------------------
 
-#: Every spec in the repository, before and after each expansion pair.
+#: Every spec in the repository, before and after each reformulation pair.
 EVERY_SPEC = [
     *SPECS,
-    *sorted((Path(__file__).parent / 'expand').glob('*/*.yaml')),
+    *sorted((Path(__file__).parent / 'reformulate').glob('*/*.yaml')),
     Path(__file__).parent / 'typesetting' / 'golden' / 'model.yaml',
 ]
 
@@ -822,7 +822,7 @@ def _expressions(root: object) -> Iterator[Expression]:
 def test_every_expression_node_states_its_dims_sorted_by_name(path):
     """A consumer read a node's dims by deriving them again, as the loader did to check them and then threw away."""
     spec = spec_of(path)
-    for loaded in (spec, spec.expand()):
+    for loaded in (spec, spec.reformulate()):
         nodes = list(_expressions(loaded.program))
         assert nodes, f'{path.name} lowers to no expression node'
         for node in nodes:
@@ -883,7 +883,9 @@ def test_the_order_a_file_writes_dimensions_in_reaches_no_value_of_the_program(p
     data = sets_reversed(spec.to_dict())
     reversed_order = to_spec({**data, 'dimensions': dict(reversed(cast('dict', data['dimensions']).items()))})
     assert reversed_order.program == spec.program, 'the order of dimensions: and of every dims: changes no value'
-    assert reversed_order.expand().program == spec.expand().program, 'nor of the program its expansion lowers to'
+    assert reversed_order.reformulate().program == spec.reformulate().program, (
+        'nor of the program its reformulation lowers to'
+    )
 
 
 @pytest.mark.parametrize('path', SPECS, ids=lambda path: str(path.relative_to(EXAMPLES)))
@@ -952,7 +954,7 @@ def _dims_tuples(root: object) -> Iterator[tuple[str, tuple[str, ...]]]:
 @pytest.mark.parametrize('path', SPECS, ids=lambda path: str(path.relative_to(EXAMPLES)))
 def test_every_dims_of_the_program_is_sorted_by_name(path):
     spec = to_spec(path)
-    for loaded in (spec, spec.expand()):
+    for loaded in (spec, spec.reformulate()):
         found = list(_dims_tuples(loaded.program))
         assert found, f'{path.name} holds no dims'
         unsorted = [(holder, dims) for holder, dims in found if list(dims) != sorted(dims)]

@@ -2,10 +2,10 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""Expand ``piecewise:`` entries into plain variables and constraints.
+"""Reformulate ``piecewise:`` entries into plain variables and constraints.
 
 An entry becomes ordinary affine declarations when a caller asks
-[`expand`][mathspec.spec.Spec.expand] for them, under names prefixed with the
+[`reformulate`][mathspec.spec.Spec.reformulate] for them, under names prefixed with the
 entry's own; what each method emits is tabled in
 ``docs/reference/language/formulations.md``. Every rule an entry is held to is
 decided as the spec loads, before its rows are written: the names it
@@ -157,7 +157,7 @@ def assumptions_of(name: str, curve: Piecewise, where: str | None) -> dict[str, 
 
     Each condition is a where string over the parameters the file declared,
     so *where* is the entry's ``where:`` as the file wrote it — a typed mask
-    has no text — and *curve* says how each row reads it. The expansion
+    has no text — and *curve* says how each row reads it. The reformulation
     writes the conditions into ``assumptions:``, and a spec that still
     declares the entry derives the same text at load. Each is asked only
     where a curve runs, so the ``where:`` goes into every one of them: a
@@ -325,7 +325,7 @@ def _bends(
 
 @dataclass(frozen=True)
 class Emitted:
-    """Every name one entry's expansion may write, spelled once for the emitter and the collision check.
+    """Every name one entry's reformulation may write, spelled once for the emitter and the collision check.
 
     Every name is reserved whichever method the entry declares: which method
     writes which is the method's business, and a collision is the file's
@@ -379,12 +379,12 @@ class Emitted:
         return self.convexity + _UNGATED
 
     def written(self, method: PiecewiseMethod, *, gated: bool, ungated: bool) -> tuple[str, ...]:
-        """The variables and constraints [`expand`][mathspec.spec.Spec.expand] declares for an entry of *method*.
+        """The variables and constraints [`reformulate`][mathspec.spec.Spec.reformulate] declares for an entry of *method*.
 
         *gated* is whether the entry names an ``activity:``, and *ungated*
         whether some curve does not read it, as [`leaves_ungated`][] says. The set a
         ``sos2`` or ``adjacency`` entry states is written out too, since
-        ``expand()`` writes every set.
+        ``reformulate()`` writes every set.
         """
         if method == 'lp':
             return (self.chord, self.domain_lo, self.domain_hi)
@@ -501,7 +501,7 @@ def resolve_links(name: str, pw: PiecewiseSpec, ns: Namespace, errors: list[str]
 def resolve_walks(name: str, pw: PiecewiseSpec, ns: Namespace, errors: list[str]) -> dict[str, JoinColumns] | None:
     """Entry *name*'s walks by link key, each read as ``at(..., by=)`` reads its relation, or ``None`` once one failed.
 
-    The expansion writes a walked row as ``at(<entry>_lam, by=<relation>[<column>])``,
+    The reformulation writes a walked row as ``at(<entry>_lam, by=<relation>[<column>])``,
     so a walk is held to every rule that call is held to, and refused here on
     the link the file wrote. Each refusal is appended to *errors*.
     """
@@ -523,7 +523,7 @@ def resolve_walks(name: str, pw: PiecewiseSpec, ns: Namespace, errors: list[str]
 def walked_columns(by: str, resolver: ExpressionResolver) -> ColumnsNode | None:
     """A ``by:`` key as ``at(..., by=)`` reads it, or ``None`` with its refusal appended to *resolver*'s errors.
 
-    The expansion pastes *by* into an ``at`` call as text, so anything but
+    The reformulation pastes *by* into an ``at`` call as text, so anything but
     ``relation[column, ...]`` is refused before the text is read, and the
     columns are then held to every rule ``at`` holds them to.
     """
@@ -575,7 +575,7 @@ def lp_domain_refusal(name: str, pw: PiecewiseSpec, links: tuple[Expression, ...
     The method bounds the curve's domain with two rows comparing the x-link
     against the first and the last breakpoint, and a row with no variable
     decides nothing. Decided on the link the file wrote, rather than on the
-    row the expansion would write under a name the file never declared.
+    row the reformulation would write under a name the file never declared.
     """
     x = pw.curve[0]
     i, key = next((i, key) for i, (key, link) in enumerate(pw.links.items()) if link is x)
@@ -606,7 +606,7 @@ def declaration_of(
     tests ``dims:`` and the breakpoint dim alone. A walked row reads the where
     through its relation when the mask carries a dim the walk drops. The gate
     lands inside ``dims:``. Decided here, on the link the file wrote, rather
-    than on the rows the expansion writes, whose refusal would name
+    than on the rows the reformulation writes, whose refusal would name
     ``<entry>_lam``, a variable the author never wrote.
 
     Raises:
@@ -823,7 +823,7 @@ def _gate_fits(ctx: str, entry: PiecewiseSpec, gate: Gate, walks: dict[str, Join
 # ---------------------------------------------------------------------------
 
 
-class _Expansion:
+class _Reformulation:
     """One ``piecewise:`` entry, written out into the raw spec.
 
     Every rule the entry is held to was decided as the spec loaded, so what
@@ -841,7 +841,7 @@ class _Expansion:
         self.frame = list(curve.frame)
         self.mask, self.frame_mask, self.exists = _masks(pw.where, pw.along, ragged=curve.ragged)
 
-    def expand(self) -> None:
+    def write(self) -> None:
         """Write the entry's declarations into the raw spec."""
         if self.pw.method == 'lp':
             self._segment_lines()
@@ -852,7 +852,7 @@ class _Expansion:
         self._assumptions()
 
     def _assumptions(self) -> None:
-        """What the method assumes of the numbers, written into the spec the expansion returns.
+        """What the method assumes of the numbers, written into the spec the reformulation returns.
 
         A formulation states its conditions the way it states its rows, so a
         spec that has been written out carries them as language rather than
@@ -1035,7 +1035,7 @@ def refused_under_where(program: Program, spec: Spec) -> Iterator[str]:
                 )
 
 
-def expand_piecewise(spec: Spec) -> Spec:
+def reformulate_piecewise(spec: Spec) -> Spec:
     """*spec* with every ``piecewise:`` entry written out — *spec* itself where it declares none.
 
     A ``method: adjacency`` entry states its restriction as the set
@@ -1051,7 +1051,7 @@ def expand_piecewise(spec: Spec) -> Spec:
     raw.setdefault('variables', {})
     raw.setdefault('constraints', {})
     for name, pw in spec.formulations.piecewise.items():
-        _Expansion(spec, raw, name, pw, program.piecewise[name]).expand()
+        _Reformulation(spec, raw, name, pw, program.piecewise[name]).write()
     sos.formulations(raw, 'piecewise').clear()
     for name, pw in spec.formulations.piecewise.items():
         if pw.method == 'adjacency':

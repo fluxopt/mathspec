@@ -28,7 +28,7 @@ builds a model from a spec and hands the model to a solver is an
 | ---------------------------------- | ------------------------------------------- |
 | [The typesetter](typeset.md)       | `spec.program`, or a `Program` handed to it |
 | [`advice`](api.md#mathspec.advice) | `spec.program`                              |
-| An engine that builds rows         | the program of an expansion                 |
+| An engine that builds rows         | the program of a reformulation              |
 | A tool that rewrites files         | the `Spec`, the only object with the text   |
 
 Neither object changes after it loads. A section of a `Spec` is a read-only
@@ -48,10 +48,10 @@ the file changes nothing:
 - the labels under `one_of:`
 
 A curve stays one entry in the program until
-[`spec.expand()`](#formulations-written-out) writes the curve out as rows. So
+[`spec.reformulate()`](#formulations-written-out) writes the curve out as rows. So
 the typesetter and `advice` read the curve as the author wrote it.
 
-The curve below [expands](language/formulations.md) into a weight per breakpoint,
+The curve below [is reformulated](language/formulations.md) into a weight per breakpoint,
 a convexity row and one row per link:
 
 ```yaml title="curve.yaml"
@@ -98,13 +98,13 @@ program = spec.program
 sorted(program.constraints)  # ['target']
 sorted(program.piecewise)  # ['curve']
 
-rows = spec.expand('piecewise').program
+rows = spec.reformulate('piecewise').program
 sorted(rows.constraints)  # ['curve_convexity', 'curve_cost', 'curve_p', 'target']
 sorted(rows.variables)  # ['cost', 'curve_lam', 'p']
 ```
 
 The program of `curve.yaml` contains one constraint and one curve. The program
-of its expansion contains the rows that the curve states instead: a convexity
+of its reformulation contains the rows that the curve states instead: a convexity
 row, a row per link, and a weight variable `curve_lam`.
 
 mathspec builds `spec.program` when [`to_spec`](api.md#mathspec.to_spec) loads
@@ -117,16 +117,16 @@ parameter in the program is one that the file declares.
 
 ## Formulations written out
 
-[`Spec.expand()`](spec.md#mathspec.spec.Spec.expand) writes each curve and
+[`Spec.reformulate()`](spec.md#mathspec.spec.Spec.reformulate) writes each curve and
 each set out as ordinary rows. An engine whose solver takes an SOS reads the program of
-`spec.expand('piecewise')`. An engine whose solver takes no SOS reads the
-program of `spec.expand()`.
+`spec.reformulate('piecewise')`. An engine whose solver takes no SOS reads the
+program of `spec.reformulate()`.
 
 ```python
 sorted(rows.piecewise)  # []
 ```
 
-The program of an expansion has no `piecewise` entries.
+The program of a reformulation has no `piecewise` entries.
 
 ## What the data has to satisfy
 
@@ -167,7 +167,7 @@ the colon is the description that the file sets.
 It is
 `'refused'`, `'absent'`, or the value that a tool uses for the row.
 `program.relations[name].missing` is `'refused'` or `'absent'`. The program of
-`spec.expand(...)` has the same `missing` values.
+`spec.reformulate(...)` has the same `missing` values.
 
 A [given](language/parameters-variables-constraints.md#given) parameter is a
 `GivenParameter` under `program.given.parameters`, and not under
@@ -330,7 +330,7 @@ that has any name in these five groups.
 
 `program.footprint` lists the constructs of the language that one program
 uses. It covers only the rows in the program. A curve still in the program is
-not a row, so its constructs count on the program of the expansion:
+not a row, so its constructs count on the program of the reformulation:
 
 ```python
 footprint = rows.footprint
@@ -342,7 +342,7 @@ kinds = sorted(kind.__name__ for kind in footprint.kinds)
 kinds  # ['Constant', 'Multiply', 'ParameterReference', 'Sum', 'VariableReference']
 ```
 
-The expanded curve has no quadratic term, no SOS, and only continuous
+The reformulated curve has no quadratic term, no SOS, and only continuous
 variables. Every field is a set, and an empty field means that the program
 does not use the construct.
 
@@ -354,7 +354,7 @@ For each dimension, `program.separability` states whether every row of the progr
 coordinates along the dimension (a window).
 A storage balance that uses the previous snapshot fits, and an annual
 emissions cap does not. The rows of the curve sum over `bp`, which ties every coordinate of `bp`
-together. Only the expanded program has that tie:
+together. Only the reformulated program has that tie:
 
 ```python
 program.separability['bp'].windowable  # True
@@ -367,12 +367,12 @@ tied.partition(' (')[0]  # 'sums over generator'
 ```
 
 The program with the curve as one entry can be cut along `bp`, and its
-expansion cannot. Along `generator`, the constraint `target` ties every
+reformulation cannot. Along `generator`, the constraint `target` ties every
 generator together, and the report contains the change that would remove the
 tie.
 
 Every declared dimension has a report, and a coupling that a `piecewise:`
-expansion introduces is listed under the entry that the expansion emits. A
+reformulation introduces is listed under the entry that the reformulation emits. A
 report has these attributes:
 
 - `coupled` lists each entry that ties the whole dimension together. Such an entry is a sum over the dimension in a constraint, a grouping that
@@ -405,7 +405,7 @@ that data as a file. Both round-trip, so `to_spec(spec.to_dict()) == spec`.
 `to_yaml()` writes the fields that the file sets, and no others. A default
 that the file states, such as `ordered: false`, is written back, and a default
 that the file leaves out, such as `domain: continuous`, is not. For a spec that
-`merge`, `override` or `expand` builds, `to_yaml()` writes the fields that the
+`merge`, `override` or `reformulate` builds, `to_yaml()` writes the fields that the
 fragments and mathspec set.
 
 `to_yaml()` always writes `version:`, so a written file states the language

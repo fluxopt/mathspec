@@ -328,7 +328,7 @@ def block() -> str:
         legend(),
     ]
     printed = equations(rendered)
-    written = equations(to_markdown(to_spec(MODEL).expand('sos'), numbered=False))
+    written = equations(to_markdown(to_spec(MODEL).reformulate('sos'), numbered=False))
     found = {
         one.name: one for section, ones in entries(MODEL.read_text()).items() if section != 'piecewise' for one in ones
     }
@@ -343,7 +343,7 @@ def block() -> str:
         if family == 'Piecewise curves':
             parts.append(
                 'A curve prints as the curve it states, over the frame the entry builds one per coordinate of, '
-                'and its expansion prints the rows that curve stands for. One row per `method:`, each from the '
+                'and its reformulation prints the rows that curve stands for. One row per `method:`, each from the '
                 "spec named under it, so the symbols in this section are that spec's."
             )
             parts += _curves()
@@ -370,7 +370,7 @@ def _curves() -> list[str]:
     """One row per ``method:``, each captioned with what that method restricts.
 
     Both readings come from one spec and one symbol table: the entry as the
-    file states it, and the rows ``expand('piecewise')`` writes out — which for
+    file states it, and the rows ``reformulate('piecewise')`` writes — which for
     ``sos2`` keeps the set and for ``adjacency`` is the binaries that set states.
     """
     rows = []
@@ -378,7 +378,7 @@ def _curves() -> list[str]:
         table = sidecar_for(source)
         spec = to_spec(source)
         stated = equations(to_markdown(spec, symbols=table, numbered=False))
-        written = equations(to_markdown(spec.expand('piecewise'), symbols=table, numbered=False))
+        written = equations(to_markdown(spec.reformulate('piecewise'), symbols=table, numbered=False))
         found = [
             entry
             for entry in entries(source.read_text())['piecewise']
@@ -402,16 +402,16 @@ def _curves() -> list[str]:
 
 
 def _written_out(name: str, printed: dict[str, str]) -> str:
-    """The rows the formulation *name* states, as its expansion prints them.
+    """The rows the formulation *name* states, as its reformulation prints them.
 
-    Everything an expansion writes is named after the entry that stated it, so
+    Everything a reformulation writes is named after the entry that stated it, so
     the entry's own name is what collects the lines back together. The set a
     ``sos2`` curve keeps takes that name whole.
     """
     rows = [math for label, math in printed.items() if label == name or label.startswith(f'{name}_')]
-    assert rows, f'{name} states rows and its expansion printed none of them'
+    assert rows, f'{name} states rows and its reformulation printed none of them'
     body = '\n\n'.join(rows)
-    return f'Written out by `spec.expand()`:\n\n{body}'
+    return f'Written out by `spec.reformulate()`:\n\n{body}'
 
 
 def _table_shown(table: Path | None) -> str:

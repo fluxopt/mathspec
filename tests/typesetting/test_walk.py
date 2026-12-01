@@ -947,14 +947,14 @@ def test_a_condition_a_method_states_is_a_line_that_may_be_asked_for_before_it_i
     """The document prints a curve's conditions from an unexpanded model, so the reader may ask for one by name.
 
     They are looked up where the document reads them. Looking in the file's
-    own ``assumptions:`` instead finds nothing until ``expand()`` writes them
+    own ``assumptions:`` instead finds nothing until ``reformulate()`` writes them
     there, and the page shows a line no caller can reach.
     """
     curve = to_spec(EXAMPLES / 'piecewise_lp.yaml')
     line = typeset_line(curve, 'cost_curve_increasing', 'latex')
 
     assert 'is defined' not in line, 'the increasing condition is a comparison, not a definedness test'
-    assert line == typeset_line(curve.expand('piecewise'), 'cost_curve_increasing', 'latex'), (
+    assert line == typeset_line(curve.reformulate('piecewise'), 'cost_curve_increasing', 'latex'), (
         'and it prints the same line whether or not the curve has been written out'
     )
 
@@ -1040,15 +1040,15 @@ _CURVE = {
     ],
 )
 def test_a_curve_prints_as_the_curve_it_states(patch: dict[str, Any], expected: str):
-    """The entry, not the rows it stands for: `typeset(spec.expand())` prints those."""
+    """The entry, not the rows it stands for: `typeset(spec.reformulate())` prints those."""
     assert expected in typeset_line(varied(_CURVE, **patch), 'curve', 'latex')
 
 
-def test_a_gate_that_does_not_exist_everywhere_prints_the_two_arms_the_expansion_writes_two_rows_for():
-    """The one place the walk decides what the weights sum to, which the expansion decides again."""
+def test_a_gate_that_does_not_exist_everywhere_prints_the_two_arms_the_reformulation_writes_two_rows_for():
+    """The one place the walk decides what the weights sum to, which the reformulation decides again."""
     spec = to_spec(varied(_CURVE, **{'formulations.piecewise.curve.activity': 'warm'}))
 
-    rows = [name for name in spec.expand('piecewise').constraints if name.startswith('curve_convexity')]
+    rows = [name for name in spec.reformulate('piecewise').constraints if name.startswith('curve_convexity')]
     assert rows == ['curve_convexity', 'curve_convexity_ungated'], (
         'one row where the gate exists and one where it does not, because a row with an absent variable is no row'
     )
@@ -1149,8 +1149,8 @@ def test_an_integer_gate_moves_the_curve_in_every_form_a_curve_prints_in(patch: 
     assert expected in typeset_line(varied(_MODULAR, **patch), 'curve', 'latex')
 
 
-def test_a_curve_prints_over_the_frame_its_expansion_builds_one_per_coordinate_of():
-    """The quantifier is the block's `dims:`, as the rows the expansion emits are."""
+def test_a_curve_prints_over_the_frame_its_reformulation_builds_one_per_coordinate_of():
+    """The quantifier is the block's `dims:`, as the rows the reformulation emits are."""
     model = varied(
         _CURVE,
         **{
@@ -1164,7 +1164,7 @@ def test_a_curve_prints_over_the_frame_its_expansion_builds_one_per_coordinate_o
         },
     )
     spec = to_spec(model)
-    emitted = spec.expand('piecewise').constraints['curve_p'].dims
+    emitted = spec.reformulate('piecewise').constraints['curve_p'].dims
 
     printed = typeset_line(spec, 'curve', 'latex')
     assert printed.endswith(r'\forall\, g \in \mathcal{G},\ t \in \mathcal{T}')
@@ -1183,12 +1183,14 @@ def test_a_walked_link_prints_as_the_family_of_rows_that_read_one_curve():
     )
 
 
-def test_the_expansion_prints_the_rows_the_entry_states():
+def test_the_reformulation_prints_the_rows_the_entry_states():
     """Which is the whole reason the entry prints as one line: the two readings are one call apart."""
     spec = to_spec(_CURVE)
 
     assert 'curve_lam' not in to_markdown(spec), 'nothing a curve emits is named where the curve itself prints'
-    assert 'curve_convexity' in to_markdown(spec.expand()), 'and every row of it is named where the expansion prints'
+    assert 'curve_convexity' in to_markdown(spec.reformulate()), (
+        'and every row of it is named where the reformulation prints'
+    )
 
 
 @EVERY_FORMAT

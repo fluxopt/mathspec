@@ -44,7 +44,7 @@ def _claims(code: str) -> list[tuple[str, object]]:
     ]
 
 
-def test_the_page_shows_the_entries_the_expansion_emits(tmp_path, monkeypatch):
+def test_the_page_shows_the_entries_the_reformulation_emits(tmp_path, monkeypatch):
     (tmp_path / 'curve.yaml').write_text(_block('yaml'))
     monkeypatch.chdir(tmp_path)
 

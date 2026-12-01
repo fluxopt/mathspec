@@ -3,12 +3,12 @@ SPDX-FileCopyrightText: mathspec contributors
 SPDX-License-Identifier: CC-BY-4.0
 -->
 
-# See what a piecewise curve or an SOS expands to
+# See what a piecewise curve or an SOS is reformulated into
 
 This guide shows how to write a piecewise curve (a
 [`piecewise:`](../reference/language/formulations.md) entry) or a special ordered
 set (an [SOS](../reference/glossary.md#special-ordered-set-sos)) out as plain
-entries. You can then hand the expanded file to software that builds the model
+entries. You can then hand the reformulated file to software that builds the model
 ([an engine](../reference/glossary.md#tool)) but cannot read an
 [`sos:`](../reference/language/formulations.md#sos) entry.
 
@@ -26,11 +26,11 @@ import mathspec as ms
 spec = ms.to_spec('before.yaml')
 ```
 
-Write out only the piecewise curve with `spec.expand('piecewise')`, which keeps
-every `sos:` entry. Then write out both with `spec.expand()`:
+Write out only the piecewise curve with `spec.reformulate('piecewise')`, which keeps
+every `sos:` entry. Then write out both with `spec.reformulate()`:
 
 <!-- prettier-ignore-start -->
-<!-- expansion:curve:begin -->
+<!-- reformulation:curve:begin -->
 
 === "Before"
 
@@ -91,7 +91,7 @@ every `sos:` entry. Then write out both with `spec.expand()`:
         \mathrm{x}^{\mathrm{bp}}_{b} \text{ is defined} \wedge \mathrm{y}^{\mathrm{bp}}_{b} \text{ is defined} \qquad \forall\, b \in \mathcal{B}
         ```
 
-=== "`expand('piecewise')`"
+=== "`reformulate('piecewise')`"
 
     === "YAML"
 
@@ -194,7 +194,7 @@ every `sos:` entry. Then write out both with `spec.expand()`:
         \mathrm{x}^{\mathrm{bp}}_{b} \text{ is defined} \wedge \mathrm{y}^{\mathrm{bp}}_{b} \text{ is defined} \qquad \forall\, b \in \mathcal{B}
         ```
 
-=== "`expand()`"
+=== "`reformulate()`"
 
     === "YAML"
 
@@ -312,47 +312,47 @@ every `sos:` entry. Then write out both with `spec.expand()`:
         \mathrm{x}^{\mathrm{bp}}_{b} \text{ is defined} \wedge \mathrm{y}^{\mathrm{bp}}_{b} \text{ is defined} \qquad \forall\, b \in \mathcal{B}
         ```
 
-<!-- expansion:curve:end -->
+<!-- reformulation:curve:end -->
 <!-- prettier-ignore-end -->
 
-`expand('piecewise')` writes the curve out as the weights `curve_lam`, the row
+`reformulate('piecewise')` writes the curve out as the weights `curve_lam`, the row
 that makes them sum to one and one row per entry of `links:`. The call keeps the SOS that the curve states as an `sos:` entry,
-and `expand()` writes that SOS out too. `curve_complete`, a statement about the data
+and `reformulate()` writes that SOS out too. `curve_complete`, a statement about the data
 ([an assumption](../reference/language/assumptions.md)), stays in the spec
 after either call writes the curve out.
 
 Keep this Python session open, because later steps use `spec` and `ms`.
 
-## Print the expansion as math
+## Print the reformulation as math
 
-Print `before.yaml` with each entry that expands
+Print `before.yaml` with each entry that is reformulated
 ([formulation](../reference/glossary.md#formulation)) written out as plain
 entries:
 
 === "Command line"
 
     ```bash
-    python -m mathspec markdown before.yaml --expand
+    python -m mathspec markdown before.yaml --reformulate
     ```
 
 === "Python"
 
     ```python
-    print(ms.to_markdown(spec.expand()))
+    print(ms.to_markdown(spec.reformulate()))
     ```
 
 The command and the Python call print the symbol tables of the spec, then the
-math. The "Math" tab under `expand()` in the section above contains the same
+math. The "Math" tab under `reformulate()` in the section above contains the same
 math without the symbol tables.
 
 ## Write an SOS out
 
 Save the spec in the "Before" tab below as `sos.yaml`, and write it out with
-`ms.to_spec('sos.yaml').expand()`. In this spec, the `sos:` entry `pick`
+`ms.to_spec('sos.yaml').reformulate()`. In this spec, the `sos:` entry `pick`
 requires at most one member of `p` to be non-zero:
 
 <!-- prettier-ignore-start -->
-<!-- expansion:set:begin -->
+<!-- reformulation:set:begin -->
 
 === "Before"
 
@@ -393,7 +393,7 @@ requires at most one member of `p` to be non-zero:
         \left( p_{g} \right)_{g \in \mathcal{G}} \in \mathrm{SOS}1
         ```
 
-=== "`expand()`"
+=== "`reformulate()`"
 
     === "YAML"
 
@@ -449,19 +449,19 @@ requires at most one member of `p` to be non-zero:
         \sum_{g \in \mathcal{G}} \mathit{pick\_seg}_{g} \le 1
         ```
 
-<!-- expansion:set:end -->
+<!-- reformulation:set:end -->
 <!-- prettier-ignore-end -->
 
-`expand()` replaces `pick` with the binary variable `pick_seg` and two
+`reformulate()` replaces `pick` with the binary variable `pick_seg` and two
 constraints.
 
-## Check the expanded spec
+## Check the reformulated spec
 
-Load the expanded spec again, to check that mathspec accepts it as a spec of
+Load the reformulated spec again, to check that mathspec accepts it as a spec of
 its own:
 
 ```python
-ms.to_spec(spec.expand().to_yaml())
+ms.to_spec(spec.reformulate().to_yaml())
 ```
 
 The call returns a `Spec` without an error. Save the YAML text that `to_yaml()`
@@ -470,9 +470,9 @@ entries.
 
 !!! info "See also"
 
-    - [`Spec.expand()`](../reference/spec.md#mathspec.spec.Spec.expand), for every
+    - [`Spec.reformulate()`](../reference/spec.md#mathspec.spec.Spec.reformulate), for every
       argument the call accepts and what it returns
     - [the rows of an SOS written out](../reference/language/formulations.md#what-a-set-is-written-out-as),
-      for the rows of each constraint that `expand()` writes for an SOS
+      for the rows of each constraint that `reformulate()` writes for an SOS
     - [writing a formulation out](../reference/language/formulations.md),
       for the entries that each formulation adds

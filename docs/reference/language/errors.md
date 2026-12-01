@@ -19,7 +19,7 @@ variables each expression multiplies together
 ([its degree](expressions.md#where-a-product-of-two-variables-is-allowed)), and
 reads every condition. It also checks every
 [macro template](named.md#macros), including the templates that nothing calls.
-A `piecewise:` entry is checked against every rule that its expansion would be
+A `piecewise:` entry is checked against every rule that its reformulation would be
 held to.
 
 In each message, mathspec names the entry, says what is wrong, and suggests what to write instead. In

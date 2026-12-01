@@ -35,11 +35,11 @@ Every public function keeps three guarantees:
 - A function returns a value or raises an error, and nothing between.
   `to_spec` either returns a `Spec`, or raises an error that suggests the
   rewrite. `advice()` reports on a file that loads, and changes nothing.
-- A function writes out no entry that expands into ordinary entries
+- A function writes out no entry that is reformulated into ordinary entries
   ([a formulation](glossary.md#formulation)) unless the caller asks. A
   [`piecewise:`](language/formulations.md) or [`sos:`](language/formulations.md#sos)
   entry stays one entry until the caller calls
-  [`spec.expand()`](spec.md#mathspec.spec.Spec.expand).
+  [`spec.reformulate()`](spec.md#mathspec.spec.Spec.reformulate).
 
 <!-- prettier-ignore-start -->
 

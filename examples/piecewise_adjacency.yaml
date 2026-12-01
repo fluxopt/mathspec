@@ -4,7 +4,7 @@
 
 description: >-
   The same least-cost dispatch as `piecewise.yaml`, with a cost curve that is
-  not convex. Under the default method, the expansion states binaries and rows
+  not convex. Under the default method, the reformulation states binaries and rows
   that require the non-zero weights to lie on one segment.
 
 dimensions:

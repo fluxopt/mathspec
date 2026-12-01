@@ -177,7 +177,7 @@ own. [`to_spec`](../api.md#mathspec.to_spec) derives them from the `method:` of 
 the signs on its links. Each one has the `where:` of the entry, so a tool
 checks it only where a curve runs. The typesetter prints them under the same
 _Assumptions_ heading as the assumptions you write, and
-[`spec.expand()`](../spec.md#mathspec.spec.Spec.expand) writes them out as
+[`spec.reformulate()`](../spec.md#mathspec.spec.Spec.reformulate) writes them out as
 `assumptions:` entries with these names:
 
 | Entry                   | Added for                                                                    | What it requires                                                                                                 |

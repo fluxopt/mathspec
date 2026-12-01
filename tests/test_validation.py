@@ -1431,8 +1431,8 @@ class TestRulesDecidedWithoutData:
                     'variables.p.bounds': {'lower': 0, 'upper': 10},
                     'variables.s_seg': {'dims': ['g'], 'domain': 'binary'},
                 },
-                ("its expansion writes variable 's_seg'",),
-                id='sos-whose-expansion-collides-with-an-entry',
+                ("its reformulation writes variable 's_seg'",),
+                id='sos-whose-reformulation-collides-with-an-entry',
             ),
             pytest.param(
                 {'relations.tag': {'key': 'g', 'dtype': 'str'}},
@@ -2437,7 +2437,7 @@ class TestAnEntryIsNamed:
 
     Nothing checked it, so `parameters: {'': {...}}` loaded, and a piecewise
     entry naming it as its mask had the mask silently dropped —
-    `if mask:` in the expansion read a declared parameter as "this entry
+    `if mask:` in the reformulation read a declared parameter as "this entry
     masks nothing", and the weights came out unmasked. Every unwritable name
     has the same shape: an entry no expression can reach, in a language
     whose promise is that the file decides.
@@ -2520,7 +2520,7 @@ def test_an_expression_too_deep_to_walk_fails_as_a_language_error(patch, nests):
     """`to_spec` documents `Raises: LanguageError`, and these raised `RecursionError` — the interpreter's stack, not the language's refusal.
 
     A 400-term sum is a model a generator writes, not a pathological input, so
-    what a reader got for it was a traceback through `expansion._descend` with
+    what a reader got for it was a traceback through `reformulation._descend` with
     nothing naming the file, the entry, or what to write instead.
     """
     with pytest.raises(LanguageError, match='past the 100 levels'):
@@ -2744,7 +2744,7 @@ def test_a_parameter_missing_that_reads_nothing_is_refused(dtype, written, fragm
 
 
 #: A curve under the ragged `where: x_bp`, both values tables declared `missing: 0`.
-CURVE_UNDER_WHERE = Path(__file__).parent / 'expand' / 'curve-lp-points' / 'before.yaml'
+CURVE_UNDER_WHERE = Path(__file__).parent / 'reformulate' / 'curve-lp-points' / 'before.yaml'
 
 
 @pytest.mark.parametrize('parameter', ['x_bp', 'y_bp'])
