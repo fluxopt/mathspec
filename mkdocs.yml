@@ -46,7 +46,7 @@ nav:
       - Print a spec as math: howto/print.md
       - Compare two specs: howto/compare.md
       - Compose a spec from several files: howto/compose.md
-      - See what a piecewise curve or an SOS is reformulated into: howto/see-a-reformulation.md
+      - See what a piecewise curve, an SOS or a binary product is reformulated into: howto/see-a-reformulation.md
   - Reference:
       - reference/index.md
       - Language:
@@ -59,6 +59,7 @@ nav:
           - Named expressions, conditions and macros: reference/language/named.md
           - Operators: reference/language/operators.md
           - Formulations: reference/language/formulations.md
+          - Binary products: reference/language/binary-products.md
           - Assumptions: reference/language/assumptions.md
           - Absence and where: reference/language/absence.md
           - Errors and advice: reference/language/errors.md

@@ -1,0 +1,16 @@
+dimensions:
+  g: { dtype: str }
+
+parameters:
+  c: { dims: [g] }
+
+variables:
+  q:
+    dims: [g]
+    bounds: { lower: -5, upper: 10 }
+  "on":
+    dims: [g]
+    domain: binary
+
+objective:
+  expression: sum(c * q * on, over=g)

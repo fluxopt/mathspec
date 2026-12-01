@@ -1,0 +1,34 @@
+dimensions:
+  g: { dtype: str }
+
+parameters:
+  c: { dims: [g] }
+
+variables:
+  q:
+    dims: [g]
+    bounds: { lower: -5, upper: 10 }
+  "on":
+    dims: [g]
+    domain: binary
+  q_times_on:
+    dims: [g]
+    bounds: { lower: -5, upper: 10 }
+    description: "'q' times the binary 'on'"
+
+constraints:
+  q_times_on_off_upper:
+    dims: [g]
+    expression: q_times_on <= 10 * on
+  q_times_on_off_lower:
+    dims: [g]
+    expression: q_times_on >= -5 * on
+  q_times_on_on_upper:
+    dims: [g]
+    expression: q_times_on <= q + 5 * (1 - on)
+  q_times_on_on_lower:
+    dims: [g]
+    expression: q_times_on >= q - 10 * (1 - on)
+
+objective:
+  expression: sum(c * q_times_on, over=g)

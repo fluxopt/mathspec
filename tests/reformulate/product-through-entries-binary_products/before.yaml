@@ -1,0 +1,36 @@
+dimensions:
+  g: { dtype: str }
+  t: { dtype: str }
+
+parameters:
+  avail: { dims: [g, t], dtype: bool }
+  built: { dims: [g], dtype: bool }
+  cost: { dims: [g] }
+  load: { dims: [t] }
+
+variables:
+  p:
+    dims: [g, t]
+    where: avail
+    bounds: { lower: 0, upper: 100 }
+  "on":
+    dims: [g]
+    where: built
+    domain: binary
+
+macros:
+  gated:
+    args: [x]
+    template: x * on
+
+expressions:
+  served: sum(gated(p), over=g)
+  idle: sum(p - p * on, over=g)
+
+constraints:
+  balance:
+    dims: [t]
+    expression: served == load
+
+objective:
+  expression: sum(cost * p * on, over=[g, t])

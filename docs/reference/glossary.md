@@ -229,7 +229,10 @@ plain variables and linear rows, with no data. `spec.reformulate()` returns
 the reformulation, and `--reformulate` prints it. Every name that a
 formulation adds starts with the name of the formulation
 ([formulations](language/formulations.md)). So one variable of the curve
-`fuel_cap` is `fuel_cap_lam`.
+`fuel_cap` is `fuel_cap_lam`. `spec.reformulate()` also rewrites
+[each product of a binary variable](language/binary-products.md), which is
+not a formulation and not an entry, so its names join the names of its two
+factors with `_times_`.
 
 ## Row
 

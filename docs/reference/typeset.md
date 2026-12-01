@@ -309,7 +309,7 @@ the legend:
     - [Command line](cli.md#latex-markdown-and-typst), for the flag and the
       default of each option
     - [Print a spec as math](../howto/print.md), for the steps
-    - [See what a piecewise curve or an SOS is reformulated
+    - [See what a piecewise curve, an SOS or a binary product is reformulated
       into](../howto/see-a-reformulation.md), for the entries that `--reformulate` prints
     - [Every operator as math](language/operators.md#every-operator-as-math), for
       what each operator prints

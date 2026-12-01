@@ -1,0 +1,53 @@
+dimensions:
+  g: { dtype: str }
+  t: { dtype: str }
+
+parameters:
+  avail: { dims: [g, t], dtype: bool }
+  built: { dims: [g], dtype: bool }
+  cost: { dims: [g] }
+  load: { dims: [t] }
+
+variables:
+  p:
+    dims: [g, t]
+    where: avail
+    bounds: { lower: 0, upper: 100 }
+  "on":
+    dims: [g]
+    where: built
+    domain: binary
+  p_times_on:
+    dims: [g, t]
+    where: (avail) AND (built)
+    bounds: { lower: 0, upper: 100 }
+    description: "'p' times the binary 'on'"
+
+macros:
+  gated:
+    args: [x]
+    template: x * on
+
+expressions:
+  served: sum(p_times_on, over=g)
+  idle: sum(p - p * on, over=g)
+
+constraints:
+  balance:
+    dims: [t]
+    expression: served == load
+  p_times_on_off_upper:
+    dims: [g, t]
+    where: (avail) AND (built)
+    expression: p_times_on <= 100 * on
+  p_times_on_on_upper:
+    dims: [g, t]
+    where: (avail) AND (built)
+    expression: p_times_on <= p
+  p_times_on_on_lower:
+    dims: [g, t]
+    where: (avail) AND (built)
+    expression: p_times_on >= p - 100 * (1 - on)
+
+objective:
+  expression: sum(cost * p_times_on, over=[g, t])

@@ -155,8 +155,8 @@ class _StrictSpec(BaseModel):
         return data
 
 
-Reformulation = Literal['piecewise', 'sos']
-"""A kind of formulation that [`Spec.reformulate`][] converts into plain variables and rows."""
+Reformulation = Literal['piecewise', 'sos', 'binary_products']
+"""What [`Spec.reformulate`][] rewrites: a kind of formulation, or the products of a binary and a bounded variable."""
 
 Curvature = Literal['convex', 'concave', 'either']
 """The shape a curve must have for a method to be exact on it, which the ``<entry>_curvature`` assumption states.
@@ -206,9 +206,10 @@ def _missing_null(kind: str, rewrite: str) -> ValueError:
     return ValueError(f'missing: null on {kind} says nothing. {rewrite}')
 
 
-REFORMULATIONS: tuple[Reformulation, ...] = ('piecewise', 'sos')
-"""Every formulation, in the order [`Spec.reformulate`][] rewrites them. A ``piecewise:`` entry may be reformulated into an ``sos:``
-entry, and an ``sos:`` entry is reformulated into no curve.
+REFORMULATIONS: tuple[Reformulation, ...] = ('piecewise', 'sos', 'binary_products')
+"""Every kind, in the order [`Spec.reformulate`][] rewrites them. A ``piecewise:`` entry may be reformulated into an
+``sos:`` entry, and an ``sos:`` entry is reformulated into no curve. Neither writes a product of two variables, so the
+products go last.
 """
 
 
@@ -1332,25 +1333,35 @@ class Spec(_StrictSpec):
     def reformulate(self, *kinds: Reformulation) -> Spec:
         """This spec with the chosen kinds rewritten into plain variables and linear rows.
 
-        Each kind is something some solvers take as written: a
-        ``piecewise`` entry states a curve, and an ``sos`` entry states which
-        members of a family may be non-zero. ``reformulate`` rewrites it into
-        plain variables and linear rows, exactly as long as the assumptions
-        it writes hold, and without data, for a solver that cannot take it.
-        The new names start with the entry's own name, and the entry is
-        dropped. After every kind is reformulated, ``formulations:`` is
-        empty. The result is a different spec: it declares more variables
-        and constraints, so it does not compare equal to this one. It
-        declares the same dimensions and parameters, so the same data
-        attaches to both. Nothing is cached, so a second call builds the
-        reformulation again.
+        Each kind is something some solvers take as written. ``reformulate``
+        rewrites it into plain variables and linear rows, exactly as long as
+        the assumptions it writes hold, and without data, for a solver that
+        cannot take it. ``'piecewise'`` rewrites a curve into weights and
+        rows, plus a set or binaries as its ``method:`` sets. ``'sos'``
+        rewrites a set into binaries and rows. Both are formulations: each
+        writes names that start with the entry's own name and drops the
+        entry, so after every kind is reformulated, ``formulations:`` is
+        empty.
+
+        ``'binary_products'`` rewrites a row the file wrote, and a product is
+        not a formulation. It rewrites each product of a ``domain: binary``
+        variable ``b`` and a variable ``x`` bounded on both sides, in a
+        constraint, the objective, or an entry they read, into the variable
+        ``x_times_b`` and the linear rows that hold it equal to the product.
+        A product with no binary in it is left as written.
+
+        The result is a different spec: it declares more variables and
+        constraints, so it does not compare equal to this one. It declares
+        the same dimensions and parameters, so the same data attaches to
+        both. Nothing is cached, so a second call builds the reformulation
+        again.
 
         Args:
             kinds: The kinds to rewrite, which the result no longer has —
-                ``'piecewise'``, ``'sos'``, or none of them for every kind.
-                They go in that order whatever order they are asked in,
-                because a ``method: sos2`` curve writes a set and no set
-                writes a curve.
+                ``'piecewise'``, ``'sos'``, ``'binary_products'``, or none of
+                them for every kind. They go in that order whatever order they
+                are asked in, because a ``method: sos2`` curve writes a set and
+                no set writes a curve.
 
         Returns:
             The spec with those kinds rewritten, or this same object where it
@@ -1360,14 +1371,21 @@ class Spec(_StrictSpec):
 
         Raises:
             ValueError: *kinds* names something that is not a kind.
+            SchemaError: ``'binary_products'``, named or implied by passing no
+                kind, meets a product of a binary that it cannot rewrite
+                exactly, or a name it writes that the file already declares.
+                The message names the product and the rewrite.
         """
         wanted = _formulations(kinds)
         from mathspec._piecewise import reformulate_piecewise
+        from mathspec._products import reformulate_products
         from mathspec._sos import reformulate_sets
 
         result = reformulate_piecewise(self) if 'piecewise' in wanted else self
         if 'sos' in wanted and result.formulations.sos:
             result = reformulate_sets(result)
+        if 'binary_products' in wanted:
+            result = reformulate_products(result)
         return result
 
     @model_validator(mode='after')
@@ -1415,7 +1433,7 @@ def _formulations(asked: tuple[str, ...]) -> tuple[Reformulation, ...]:
         ValueError: A name that is not a kind.
     """
     if unknown := [kind for kind in asked if kind not in REFORMULATIONS]:
-        spelled = ' and '.join(repr(kind) for kind in REFORMULATIONS)
-        msg = f'{unknown[0]!r} is not a kind to reformulate. Pass {spelled}, or none of them for every kind.'
+        spelled = ', '.join(repr(kind) for kind in REFORMULATIONS)
+        msg = f'{unknown[0]!r} is not a kind to reformulate. Pass one of {spelled}, or none of them for every kind.'
         raise ValueError(msg)
     return tuple(kind for kind in REFORMULATIONS if not asked or kind in asked)

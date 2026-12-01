@@ -1,0 +1,12 @@
+dimensions:
+  g: { dtype: str }
+  t: { dtype: str }
+
+variables:
+  "on": { dims: [g], domain: binary }
+  start: { dims: [g, t], domain: binary }
+
+constraints:
+  once:
+    dims: [g, t]
+    expression: start * on + on * on <= 1

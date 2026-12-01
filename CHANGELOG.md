@@ -35,6 +35,7 @@ it releases that version ([RELEASING.md](https://github.com/energy-models/mathsp
 
 - feat(language)!: sos and piecewise sit under formulations
 - feat(spec)!: reformulate() replaces expand()
+- feat(reformulate): a binary product becomes linear rows
 
 ## 0.5.0a1 (2026-11-20)
 
