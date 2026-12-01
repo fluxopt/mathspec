@@ -1,0 +1,40 @@
+dimensions:
+  g: { dtype: str }
+  t: { dtype: str }
+
+parameters:
+  cap: { dims: [g] }
+  load: { dims: [t] }
+
+variables:
+  p:
+    dims: [g, t]
+    bounds: { lower: 0, upper: cap }
+  "on":
+    dims: [g]
+    domain: binary
+  p_times_on:
+    dims: [g, t]
+    bounds: { lower: 0 }
+    description: "'p' times the binary 'on'"
+
+constraints:
+  balance:
+    dims: [t]
+    expression: sum(p_times_on, over=g) == load
+  p_times_on_off_upper:
+    dims: [g, t]
+    expression: p_times_on <= cap * on
+  p_times_on_on_upper:
+    dims: [g, t]
+    expression: p_times_on <= p
+  p_times_on_on_lower:
+    dims: [g, t]
+    expression: p_times_on >= p - cap * (1 - on)
+
+assumptions:
+  p_times_on_bounded:
+    holds: cap
+    description: >-
+      The rows of 'p_times_on' multiply the binary 'on' by 'cap', so each needs a finite value at every
+      coordinate of the product. Attach a finite bound, or leave the coordinate out with a where: on 'p'.

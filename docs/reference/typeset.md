@@ -309,7 +309,7 @@ the legend:
     - [Command line](cli.md#latex-markdown-and-typst), for the flag and the
       default of each option
     - [Print a spec as math](../howto/print.md), for the steps
-    - [See what a piecewise curve or an SOS expands
+    - [See what a piecewise curve, an SOS or a binary product expands
       to](../howto/see-an-expansion.md), for the entries that `--expand` prints
     - [Every operator as math](language/operators.md#every-operator-as-math), for
       what each operator prints

@@ -38,6 +38,10 @@ BLOCKS: dict[str, list[tuple[str, str]]] = {
         ("`expand('piecewise')`", 'curve-sos2-piecewise/after.yaml'),
         ('`expand()`', 'curve-sos2/after.yaml'),
     ],
+    'product': [
+        ('Before', 'product-parameter-bound-binary_products/before.yaml'),
+        ("`expand('binary_products')`", 'product-parameter-bound-binary_products/after.yaml'),
+    ],
 }
 
 #: A section heading of the typeset document.

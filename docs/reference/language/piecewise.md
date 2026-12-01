@@ -49,6 +49,11 @@ an `adjacency` curve adds. After `expand()` with no argument,
 `formulations:` is empty. Where `formulations:` is empty, every other section
 is complete: it states every variable and row that the model has.
 
+`expand('binary_products')` rewrites a row the file wrote into linear rows,
+and a product is not a formulation: it never sits under `formulations:`.
+`expand()` with no argument writes out the formulations and the
+[binary products](binary-products.md) both.
+
 A name is an entry of one kind only, because the expansion of each entry
 writes names that start with the name of the entry. For a `piecewise` entry
 and an `sos` entry both named `cost_curve`, mathspec prints at load:
@@ -957,7 +962,7 @@ mathspec suggests the rewrite: `method: incremental`, or a binary gate.
 
 !!! info "See also"
 
-    - [See what a piecewise curve or an SOS expands to](../../howto/see-an-expansion.md)
+    - [See what a piecewise curve, an SOS or a binary product expands to](../../howto/see-an-expansion.md)
       for a spec printed before and after its expansion.
     - [Formulations written out](../reading.md#formulations-written-out) for the
       program of an expansion.

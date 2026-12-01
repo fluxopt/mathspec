@@ -36,6 +36,8 @@ optimisation model ([a spec](glossary.md#spec)).
 - **[Formulations](language/piecewise.md)** lists the keys of a special
     ordered set (SOS) and of a piecewise-linear curve, the two kinds under
     `formulations:`.
+- **[Binary products](language/binary-products.md)** describes how `expand()`
+    rewrites a product of a binary and a bounded variable into linear rows.
 - **[Assumptions](language/assumptions.md)** lists the keys that state what a spec
     expects of its data.
 - **[Absence and where](language/absence.md)** describes which rows do not

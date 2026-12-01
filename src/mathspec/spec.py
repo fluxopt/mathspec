@@ -155,8 +155,8 @@ class _StrictSpec(BaseModel):
         return data
 
 
-ExpandKind = Literal['piecewise', 'sos']
-"""A kind of formulation that [`Spec.expand`][] converts into plain variables and rows."""
+ExpandKind = Literal['piecewise', 'sos', 'binary_products']
+"""What [`Spec.expand`][] converts: a kind of formulation, or the products of a binary and a bounded variable."""
 
 Curvature = Literal['convex', 'concave', 'either']
 """The shape a curve must have for a method to be exact on it, which the ``<entry>_curvature`` assumption states.
@@ -206,9 +206,9 @@ def _missing_null(kind: str, rewrite: str) -> ValueError:
     return ValueError(f'missing: null on {kind} says nothing. {rewrite}')
 
 
-FORMULATIONS: tuple[ExpandKind, ...] = ('piecewise', 'sos')
-"""Every formulation, in the order [`Spec.expand`][] expands them. A ``piecewise:`` entry may expand into an ``sos:``
-entry, and an ``sos:`` entry expands into no curve.
+EXPAND_KINDS: tuple[ExpandKind, ...] = ('piecewise', 'sos', 'binary_products')
+"""Every kind, in the order [`Spec.expand`][] converts them. A ``piecewise:`` entry may expand into an ``sos:``
+entry, and an ``sos:`` entry expands into no curve. Neither writes a product of two variables, so the products go last.
 """
 
 
@@ -1330,41 +1330,59 @@ class Spec(_StrictSpec):
         return dump_yaml(self.to_dict())
 
     def expand(self, *kinds: ExpandKind) -> Spec:
-        """This spec with its formulations written out as plain variables and constraints.
+        """This spec with the chosen kinds converted into plain variables and linear rows.
 
-        A formulation states something some solvers take as written — a
-        ``piecewise`` entry states a curve, an ``sos`` entry states which
-        members of a family may be non-zero. Expanding one converts it into
-        rows, exactly as long as the assumptions it writes hold and with no
-        data, under names prefixed with the entry's own, and drops the entry.
-        After a full expansion, ``formulations:`` is empty. The result is a different spec: it declares
-        more variables and constraints, so it does not compare equal to this
-        one. It declares the same dimensions and parameters, so the same data
-        attaches to both. Nothing is cached, so a second call builds the
-        expansion again.
+        Each kind is something some solvers take as written. The conversion is
+        exact as long as the assumptions it writes hold, and needs no data,
+        for a solver that cannot take the kind. ``'piecewise'`` converts a
+        curve into weights and rows, plus a set or binaries as its ``method:``
+        sets. ``'sos'`` converts a set into binaries and rows. Both are
+        formulations: each writes names prefixed with the entry's own, and
+        drops the entry, so after a full expansion ``formulations:`` is empty.
+
+        ``'binary_products'`` rewrites a row the file wrote, and a product is
+        not a formulation. It converts each product of a ``domain: binary``
+        variable ``b`` and a variable ``x`` bounded on both sides, in a
+        constraint, the objective, or an entry they read, into the variable
+        ``x_times_b`` and the linear rows that hold it equal to the product.
+        A product with no binary in it is left as written.
+
+        The result is a different spec: it declares more variables and
+        constraints, so it does not compare equal to this one. It declares the
+        same dimensions and parameters, so the same data attaches to both.
+        Nothing is cached, so a second call builds the expansion again.
 
         Args:
-            kinds: Which formulations to write out — ``'piecewise'``,
-                ``'sos'``, or none of them for every one. They go in that
-                order whatever order they are asked in, because a
-                ``method: sos2`` curve emits a set and no set emits a curve.
+            kinds: Which kinds to convert — ``'piecewise'``, ``'sos'``,
+                ``'binary_products'``, or none of them for all three. They go
+                in that order whatever
+                order they are asked in, because a ``method: sos2`` curve
+                emits a set and no set emits a curve.
 
         Returns:
-            The spec with those sections written out, or this same object where
-            it declares none of them, so an expansion asked for the same kinds
-            again returns itself. It is a spec like any other: [`to_yaml`][]
-            writes it, and [`program`][] holds its rows.
+            The spec with those formulations written out, or this same object
+            where it holds none of them, so an expansion asked for the same
+            kinds again returns itself. It is a spec like any other:
+            [`to_yaml`][] writes it, and [`program`][] holds its rows.
 
         Raises:
-            ValueError: *kinds* names something that is not a formulation.
+            ValueError: *kinds* names something that is not a kind it converts.
+            SchemaError: ``'binary_products'``, named or implied by passing no
+                kind, meets a product of a binary that it cannot write out
+                exactly, or a name it writes that the file
+                already declares. The message names the product and the
+                rewrite.
         """
         wanted = _formulations(kinds)
         from mathspec._piecewise import expand_piecewise
+        from mathspec._products import expand_products
         from mathspec._sos import expand_sets
 
         expanded = expand_piecewise(self) if 'piecewise' in wanted else self
         if 'sos' in wanted and expanded.formulations.sos:
             expanded = expand_sets(expanded)
+        if 'binary_products' in wanted:
+            expanded = expand_products(expanded)
         return expanded
 
     @model_validator(mode='after')
@@ -1406,13 +1424,13 @@ class Spec(_StrictSpec):
 
 
 def _formulations(asked: tuple[str, ...]) -> tuple[ExpandKind, ...]:
-    """What *asked* names, in [`FORMULATIONS`][] order — all of them where it names none.
+    """What *asked* names, in [`EXPAND_KINDS`][] order — all of them where it names none.
 
     Raises:
-        ValueError: A name that is not a formulation.
+        ValueError: A name that is not a kind.
     """
-    if unknown := [kind for kind in asked if kind not in FORMULATIONS]:
-        spelled = ' and '.join(repr(kind) for kind in FORMULATIONS)
-        msg = f'{unknown[0]!r} is not a formulation. Expand {spelled}, or pass none of them for every one.'
+    if unknown := [kind for kind in asked if kind not in EXPAND_KINDS]:
+        spelled = ', '.join(repr(kind) for kind in EXPAND_KINDS)
+        msg = f'{unknown[0]!r} is not a kind expand() converts. Expand one of {spelled}, or pass none of them for all of them.'
         raise ValueError(msg)
-    return tuple(kind for kind in FORMULATIONS if not asked or kind in asked)
+    return tuple(kind for kind in EXPAND_KINDS if kind in (asked or EXPAND_KINDS))

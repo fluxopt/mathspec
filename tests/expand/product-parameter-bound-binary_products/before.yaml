@@ -1,0 +1,20 @@
+dimensions:
+  g: { dtype: str }
+  t: { dtype: str }
+
+parameters:
+  cap: { dims: [g] }
+  load: { dims: [t] }
+
+variables:
+  p:
+    dims: [g, t]
+    bounds: { lower: 0, upper: cap }
+  "on":
+    dims: [g]
+    domain: binary
+
+constraints:
+  balance:
+    dims: [t]
+    expression: sum(p * on, over=g) == load

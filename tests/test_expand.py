@@ -4,9 +4,9 @@
 
 """`Spec.expand`: what it takes, what comes back, and what data still attaches to it.
 
-The kinds are a closed pair and the result is a plain `Spec`, so the claims here
-are about the verb rather than about either formulation — those are in
-`test_piecewise.py` and `test_sos.py`.
+The kinds are a closed set and the result is a plain `Spec`, so the claims here
+are about the verb rather than about any one formulation — those are in
+`test_piecewise.py`, `test_sos.py` and `test_products.py`.
 """
 
 from __future__ import annotations
@@ -41,8 +41,8 @@ MASKED = varied(
 )
 
 #: One directory per rule: a `before.yaml`, and the `after.yaml` it expands to,
-#: written by hand. A name ending in `-piecewise` or `-sos` asks for that kind
-#: alone, and any other name asks for both.
+#: written by hand. A name ending in `-piecewise`, `-sos` or `-binary_products`
+#: asks for that kind alone, and any other name asks for `expand()` with no kind.
 PAIRS = Path(__file__).parent / 'expand'
 
 
@@ -55,7 +55,7 @@ MODELS = models()
 def test_a_model_expands_to_the_file_written_beside_it(case: Path):
     """Both files load and print through the same code, so `after.yaml` may leave a
     default out and still be compared whole: every name, bound, row and assumption."""
-    kinds = [kind for kind in ('piecewise', 'sos') if case.name.endswith(f'-{kind}')]
+    kinds = [kind for kind in ('piecewise', 'sos', 'binary_products') if case.name.endswith(f'-{kind}')]
     expanded = to_spec(case / 'before.yaml').expand(*kinds)
 
     assert expanded.to_yaml() == to_spec(case / 'after.yaml').to_yaml()
@@ -69,7 +69,10 @@ def test_a_model_expands_to_the_file_written_beside_it(case: Path):
     ],
 )
 def test_a_kind_this_language_does_not_have_is_refused_naming_both(kinds):
-    with pytest.raises(ValueError, match=re.escape("is not a formulation. Expand 'piecewise' and 'sos'")):
+    with pytest.raises(
+        ValueError,
+        match=re.escape("is not a kind expand() converts. Expand one of 'piecewise', 'sos', 'binary_products'"),
+    ):
         spec_of(CURVE).expand(*kinds)
 
 
@@ -160,13 +163,23 @@ def test_what_a_curve_assumes_of_its_numbers_rides_on_the_expansion_too(model):
 @pytest.mark.parametrize('model', MODELS, ids=[m.stem for m in MODELS])
 def test_the_same_sources_bind_a_model_and_its_expansion(model):
     """What a formulation may emit, asserted on every model the repository ships:
-    neither a set nor a curve emits a parameter. A consumer's `sources` argument
-    is therefore the same either way."""
+    neither a set, a curve nor a binary product emits a parameter. A consumer's
+    `sources` argument is therefore the same either way."""
     spec = spec_of(model)
     supplied = set(spec.expand('piecewise').program.parameters)
     written_out = set(spec.expand().program.parameters)
+    every = set(spec.expand('piecewise', 'sos', 'binary_products').program.parameters)
 
     assert written_out == supplied, 'writing a formulation out asks for data the model it came from did not'
+    assert every == supplied, 'writing the binary products out asks for data the model it came from did not'
+
+
+def test_no_kind_asked_writes_the_binary_products_out_too():
+    """A bare `expand()` converts every kind, down to columns and linear rows."""
+    spec = to_spec(PAIRS / 'product-parameter-bound-binary_products' / 'before.yaml')
+
+    assert spec.expand() == spec.expand('binary_products'), 'no kind asked is every kind'
+    assert spec.expand('piecewise', 'sos') is spec, 'naming the other kinds leaves the products as written'
 
 
 def test_an_expansion_is_a_different_model_and_has_nothing_left_to_write_out():
