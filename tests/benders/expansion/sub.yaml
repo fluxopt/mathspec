@@ -1,0 +1,29 @@
+version: 0
+dimensions:
+  snapshot: { dtype: int }
+  tech: { dtype: str }
+parameters:
+  cap_fixed:
+    dims: [tech]
+    description: the value of 'cap' that the master proposes
+  cost: { dims: [tech] }
+  demand: { dims: [snapshot] }
+variables:
+  cap: { dims: [tech] }
+  gen:
+    dims: [snapshot, tech]
+    bounds: { lower: 0.0 }
+objective:
+  sense: minimize
+  expression: sum(cost * gen)
+constraints:
+  balance:
+    dims: [snapshot]
+    expression: sum(gen, over=tech) == demand
+  cap_fixing:
+    dims: [tech]
+    expression: cap == cap_fixed
+    description: holds 'cap' to the value that the master proposes
+  within_cap:
+    dims: [snapshot, tech]
+    expression: gen <= cap

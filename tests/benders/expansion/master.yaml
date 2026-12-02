@@ -1,0 +1,44 @@
+version: 0
+dimensions:
+  feasibility_cut:
+    dtype: int
+    description: the feasibility cuts
+  optimality_cut:
+    dtype: int
+    description: the optimality cuts
+  tech: { dtype: str }
+parameters:
+  cap_feasibility_slope:
+    dims: [feasibility_cut, tech]
+    description: the slope of each feasibility cut in 'cap'
+  cap_optimality_slope:
+    dims: [optimality_cut, tech]
+    description: the slope of each optimality cut in 'cap'
+  feasibility_constant:
+    dims: [feasibility_cut]
+    description: the constant of each feasibility cut
+  invest_cost: { dims: [tech] }
+  optimality_constant:
+    dims: [optimality_cut]
+    description: the constant of each optimality cut
+  recourse_lower:
+    dims: []
+    description: a lower bound on the objective of the subproblem
+variables:
+  cap:
+    dims: [tech]
+    bounds: { lower: 0.0 }
+  recourse:
+    dims: []
+    bounds: { lower: recourse_lower }
+    description: the objective of the subproblem, as the cuts bound it
+objective:
+  sense: minimize
+  expression: sum(invest_cost * cap) + recourse
+constraints:
+  feasibility_cuts:
+    dims: [feasibility_cut]
+    expression: sum(cap_feasibility_slope * cap, over=tech) <= feasibility_constant
+  optimality_cuts:
+    dims: [optimality_cut]
+    expression: recourse >= optimality_constant + sum(cap_optimality_slope * cap, over=tech)

@@ -53,6 +53,13 @@ path = ["tests/expand/**/*.yaml"]
 SPDX-FileCopyrightText = "mathspec Contributors"
 SPDX-License-Identifier = "MIT"
 
+# The Benders splits are printed verbatim on the docs pages as the source,
+# master and subproblem of `benders()`, so an in-file header would render there too.
+[[annotations]]
+path = ["tests/benders/**/*.yaml", "tests/benders/**/*.txt"]
+SPDX-FileCopyrightText = "mathspec Contributors"
+SPDX-License-Identifier = "MIT"
+
 [[annotations]]
 path = ["pixi.lock"]
 SPDX-FileCopyrightText = "mathspec contributors"

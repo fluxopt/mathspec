@@ -266,6 +266,9 @@ LanguageError: benders: the objective term 'sum((invest_cost * cap) + (cost * ge
 
 !!! info "See also"
 
+    - [See what a spec splits into for Benders decomposition](../howto/see-a-benders-split.md),
+      for a split printed as YAML and as math
+
     - [`benders`](api.md#mathspec.benders) and
       [`BendersSplit`](spec.md#mathspec.spec.BendersSplit), for the signatures
     - [Composing specs](composition.md), for `merge` and `rename`

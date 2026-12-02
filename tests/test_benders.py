@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import re
 from copy import deepcopy
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -62,6 +63,19 @@ def _with(**sections: object) -> dict[str, object]:
         else:
             spec[section] = value
     return spec
+
+
+#: One directory per split: a `source.yaml`, its `first_stage.txt`, and the `master.yaml` and `sub.yaml` it
+#: splits into, read and checked by hand. `docs/howto/see-a-benders-split.md` prints them.
+CASES = Path(__file__).parent / 'benders'
+
+
+@pytest.mark.parametrize('case', sorted(CASES.iterdir()), ids=lambda case: case.name)
+def test_a_spec_splits_into_the_files_written_beside_it(case: Path):
+    """Both files load and print through the same code, so each spec is compared whole: every entry, bound and row."""
+    split = benders(case / 'source.yaml', (case / 'first_stage.txt').read_text().split())
+    assert split.master.to_yaml() == to_spec(case / 'master.yaml').to_yaml()
+    assert split.sub.to_yaml() == to_spec(case / 'sub.yaml').to_yaml()
 
 
 @pytest.fixture(scope='module')

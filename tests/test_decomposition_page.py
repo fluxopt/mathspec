@@ -18,14 +18,35 @@ import io
 import re
 from pathlib import Path
 
-PAGE = Path(__file__).resolve().parents[1] / 'docs' / 'reference' / 'decomposition.md'
+DOCS = Path(__file__).resolve().parents[1] / 'docs'
+PAGE = DOCS / 'reference' / 'decomposition.md'
+HOWTO = DOCS / 'howto' / 'see-a-benders-split.md'
 
 _FENCE = re.compile(r'^```(?P<lang>yaml|python|text)(?P<info>[^\n]*)\n(?P<code>.*?)^```$', re.DOTALL | re.MULTILINE)
 
 
-def _fences() -> list[tuple[str, str, str]]:
-    """Every fenced ``yaml``, ``python`` and ``text`` block, as ``(lang, info, code)``, in page order."""
-    return [(m['lang'], m['info'], m['code']) for m in _FENCE.finditer(PAGE.read_text())]
+def _fences(page: Path = PAGE) -> list[tuple[str, str, str]]:
+    """Every fenced ``yaml``, ``python`` and ``text`` block at the left margin, as ``(lang, info, code)``, in page order.
+
+    A block inside a tab is indented, and a generator writes it, so it is not read here.
+    """
+    return [(m['lang'], m['info'], m['code']) for m in _FENCE.finditer(page.read_text())]
+
+
+def _checked(fences: list[tuple[str, str, str]]) -> int:
+    """Run every Python block in order, compare each to the ``text`` block after it, and count the comparisons."""
+    namespace: dict[str, object] = {}
+    checked = 0
+    for (lang, _, code), following in zip(fences, [*fences[1:], ('', '', '')], strict=True):
+        if lang != 'python':
+            continue
+        printed = _printed(code, namespace)
+        if following[0] == 'text':
+            assert printed.rstrip('\n') == following[2].rstrip('\n'), (
+                f'the page shows other output than this block prints:\n{code}'
+            )
+            checked += 1
+    return checked
 
 
 def _printed(code: str, namespace: dict[str, object]) -> str:
@@ -47,18 +68,15 @@ def test_every_block_on_the_page_prints_what_the_page_shows(tmp_path, monkeypatc
     info, code = sources[0]
     (tmp_path / re.search(r'title="([^"]+)"', info)[1]).write_text(code)
 
-    namespace: dict[str, object] = {}
-    checked = 0
-    for (lang, _, code), following in zip(fences, [*fences[1:], ('', '', '')], strict=True):
-        if lang != 'python':
-            continue
-        printed = _printed(code, namespace)
-        if following[0] == 'text':
-            assert printed.rstrip('\n') == following[2].rstrip('\n'), (
-                f'the page shows other output than this block prints:\n{code}'
-            )
-            checked += 1
-    assert checked == 4, 'the subproblem, the master and two refusals are each checked against the page'
+    assert _checked(fences) == 4, 'the subproblem, the master and two refusals are each checked against the page'
+
+
+def test_the_howto_runs_on_the_spec_its_source_tab_shows(tmp_path, monkeypatch):
+    """The tabs are generated from `tests/benders/where-and-assumptions/`, so the how-to runs on that source."""
+    monkeypatch.chdir(tmp_path)
+    case = Path(__file__).parent / 'benders' / 'where-and-assumptions'
+    (tmp_path / 'source.yaml').write_text((case / 'source.yaml').read_text())
+    assert _checked(_fences(HOWTO)) == 1, 'the check of the split is compared against the page'
 
 
 def _names_in_table(heading: str) -> list[str]:
