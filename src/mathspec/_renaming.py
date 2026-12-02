@@ -209,8 +209,8 @@ def _in_text(value: object, names: Mapping[str, str]) -> object:
 
 
 def _names_in(text: str) -> set[str]:
-    """The name tokens of *text*, as the rename reads them."""
-    return {match['name'] for match in _TOKEN.finditer(text) if match['name']}
+    """The name tokens of *text*, as the rename reads them: the keyword of a call, such as ``over=``, is not one."""
+    return {match['name'] for match in _TOKEN.finditer(text) if match['name'] and not _KEYWORD.match(text, match.end())}
 
 
 def _token(match: re.Match[str], text: str, names: Mapping[str, str]) -> str:

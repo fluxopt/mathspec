@@ -64,6 +64,17 @@ To learn the language from the start, follow the
 
 </div>
 
+## Split a spec for Benders decomposition
+
+<div class="grid cards" markdown>
+
+<!-- prettier-ignore -->
+- **[See what a spec splits into for Benders decomposition](see-a-benders-split.md)**
+    as a master and a subproblem, in YAML and as math, before any data is
+    attached.
+
+</div>
+
 !!! info "See also"
 
     - [Tutorials](../tutorials/index.md), for a first spec built step by step.

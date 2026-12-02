@@ -75,6 +75,18 @@ lists the steps.
       show_root_toc_entry: true
       heading_level: 3
 
+## `benders`
+
+[Splitting a spec for Benders decomposition](decomposition.md) describes what
+goes into each spec, the names `benders` adds, and every refusal. `benders`
+returns a [`BendersSplit`](spec.md#mathspec.spec.BendersSplit).
+
+::: mathspec.benders
+    options:
+      show_root_heading: true
+      show_root_toc_entry: true
+      heading_level: 3
+
 ## The typesetting API
 
 

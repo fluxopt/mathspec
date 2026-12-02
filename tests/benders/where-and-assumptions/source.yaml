@@ -1,0 +1,28 @@
+description: Capacity chosen once, where a technology can be built, and dispatched in every snapshot.
+dimensions:
+  tech: { dtype: str }
+  snapshot: { dtype: int }
+  site: { dtype: str }
+parameters:
+  invest_cost: { dims: [tech] }
+  cost: { dims: [tech] }
+  demand: { dims: [snapshot] }
+  cap_max: { dims: [tech], description: the most a tech can build }
+  site_area: { dims: [site] }
+conditions:
+  buildable: { condition: cap_max > 0 }
+variables:
+  cap: { dims: [tech], where: buildable, bounds: { lower: 0, upper: cap_max } }
+  gen: { dims: [tech, snapshot], bounds: { lower: 0 } }
+expressions:
+  invest: { expression: sum(invest_cost * cap) }
+constraints:
+  within_cap: { dims: [tech, snapshot], expression: gen <= cap }
+  balance: { dims: [snapshot], expression: "sum(gen, over=tech) == demand" }
+  budget: { dims: [], expression: "sum(cap) <= 100" }
+assumptions:
+  demand_positive: { holds: demand >= 0 }
+  area_positive: { holds: site_area > 0 }
+objective:
+  sense: minimize
+  expression: invest + sum(cost * gen)

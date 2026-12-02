@@ -1,0 +1,16 @@
+dimensions:
+  tech: { dtype: str }
+  snapshot: { dtype: int }
+parameters:
+  invest_cost: { dims: [tech] }
+  cost: { dims: [tech] }
+  demand: { dims: [snapshot] }
+variables:
+  cap: { dims: [tech], bounds: { lower: 0 } }
+  gen: { dims: [tech, snapshot], bounds: { lower: 0 } }
+constraints:
+  within_cap: { dims: [tech, snapshot], expression: gen <= cap }
+  balance: { dims: [snapshot], expression: "sum(gen, over=tech) == demand" }
+objective:
+  sense: minimize
+  expression: sum(invest_cost * cap) + sum(cost * gen)
