@@ -14,7 +14,8 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from functools import cached_property
 from typing import TYPE_CHECKING, Annotated, ClassVar, Literal, Self, TypeVar, cast, get_args, override
 
@@ -59,6 +60,8 @@ if TYPE_CHECKING:
 __all__ = [
     'BUILTIN_NAMES',
     'AssumptionSpec',
+    'BendersCuts',
+    'BendersSplit',
     'BoundsSpec',
     'ConditionSpec',
     'ConstraintSpec',
@@ -1414,3 +1417,105 @@ def _formulations(asked: tuple[str, ...]) -> tuple[Formulation, ...]:
         msg = f'{unknown[0]!r} is not a formulation. Expand {spelled}, or pass none of them for every one.'
         raise ValueError(msg)
     return tuple(kind for kind in FORMULATIONS if not asked or kind in asked)
+
+
+_RECOURSE = 'recourse'
+_RECOURSE_LOWER = 'recourse_lower'
+
+
+def _fixed(v: str) -> str:
+    """The name of the parameter that fixes *v* in the subproblem."""
+    return f'{v}_fixed'
+
+
+def _fixing(v: str) -> str:
+    """The name of the constraint that fixes *v* in the subproblem."""
+    return f'{v}_fixing'
+
+
+def _cuts(kind: str, first: Iterable[str]) -> BendersCuts:
+    """The names of the entries of one kind of cut, ``optimality`` or ``feasibility``."""
+    return BendersCuts(
+        dimension=f'{kind}_cut',
+        constant=f'{kind}_constant',
+        slopes={v: f'{v}_{kind}_slope' for v in sorted(first)},
+        constraint=f'{kind}_cuts',
+    )
+
+
+@dataclass(frozen=True)
+class BendersCuts:
+    """The entries of the master that one kind of cut fills, by the names [`benders`][mathspec.benders] gave them.
+
+    Each cut is a member of [`dimension`][], so a tool adds a cut by adding a
+    member and its rows of data, and the master spec does not change.
+    """
+
+    dimension: str
+    """The dimension whose members are the cuts. Its dtype is ``int``, and its members come with the data."""
+    constant: str
+    """The parameter over [`dimension`][] that holds the constant of each cut."""
+    slopes: Mapping[str, str]
+    """For each first-stage variable, the parameter over [`dimension`][] and the variable's dimensions that holds the
+    slope of each cut.
+    """
+    constraint: str
+    """The constraint over [`dimension`][] that states the cuts."""
+
+
+@dataclass(frozen=True)
+class BendersSplit:
+    """A spec as two specs, the master and the subproblem, with the name of every entry the split added.
+
+    Both specs load, print and take data like any other spec. A tool that
+    runs the decomposition reads every name it writes data to from here, so
+    it never spells a name itself.
+    """
+
+    master: Spec
+    """The first-stage variables with their bounds and domains, the constraints that read only them, the objective
+    terms that read only them, and the recourse variable with both kinds of cut.
+    """
+    sub: Spec
+    """The source spec without what only the master states. Each first-stage variable is free, and a fixing constraint
+    holds it to the value of its fixed parameter.
+    """
+    first_stage: tuple[str, ...]
+    """The first-stage variables, sorted by name."""
+
+    @property
+    def fixed(self) -> Mapping[str, str]:
+        """For each first-stage variable, the parameter of the subproblem that holds the value the master proposes."""
+        return {v: _fixed(v) for v in self.first_stage}
+
+    @property
+    def fixing(self) -> Mapping[str, str]:
+        """For each first-stage variable, the constraint of the subproblem that holds it to its fixed parameter.
+
+        Its dual is the slope of an optimality cut, and its share of a dual
+        ray is the slope of a feasibility cut.
+        """
+        return {v: _fixing(v) for v in self.first_stage}
+
+    @property
+    def recourse(self) -> str:
+        """The scalar variable of the master that stands in for the objective of the subproblem."""
+        return _RECOURSE
+
+    @property
+    def recourse_lower(self) -> str:
+        """The scalar parameter of the master that bounds [`recourse`][] from below.
+
+        Without that bound, a master with no cuts is unbounded.
+        """
+        return _RECOURSE_LOWER
+
+    @property
+    def optimality(self) -> BendersCuts:
+        """The optimality cuts: ``recourse >= constant + sum(slope * v)`` over the first-stage variables ``v``."""
+        return _cuts('optimality', self.first_stage)
+
+    @property
+    def feasibility(self) -> BendersCuts:
+        """The feasibility cuts: ``sum(slope * v) <= constant`` over the first-stage variables ``v``."""
+        return _cuts('feasibility', self.first_stage)

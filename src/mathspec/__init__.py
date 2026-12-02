@@ -21,6 +21,7 @@ package-private, because a consumer reads a program instead.
 
 from mathspec import errors, program, spec
 from mathspec._advising import advice
+from mathspec._benders import benders
 from mathspec._composition import merge, override
 from mathspec._renaming import rename
 from mathspec._typesetting import (
@@ -38,6 +39,7 @@ __all__ = [
     'FormatName',
     'SymbolTable',
     'advice',
+    'benders',
     'errors',
     'merge',
     'override',

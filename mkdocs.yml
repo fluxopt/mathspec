@@ -64,6 +64,7 @@ nav:
           - Errors and advice: reference/language/errors.md
       - Every construct, as math: reference/notation.md
       - Composing specs: reference/composition.md
+      - Splitting a spec for Benders decomposition: reference/decomposition.md
       - Typeset output: reference/typeset.md
       - Command line: reference/cli.md
       - Python API: reference/api.md

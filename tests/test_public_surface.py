@@ -37,6 +37,8 @@ SURFACE = frozenset(
         'typeset', 'typeset_line', 'to_latex', 'to_typst', 'to_markdown', 'FormatName', 'SymbolTable',
         # the three file-level verbs: peers composed, patches laid over a base, and names changed
         'merge', 'override', 'rename',
+        # one spec as the two of a Benders decomposition
+        'benders',
     }
 )  # fmt: skip
 

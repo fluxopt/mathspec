@@ -54,6 +54,9 @@ optimisation model ([a spec](glossary.md#spec)).
 - **[Composing specs](composition.md)** describes the rules that
     [`merge`](api.md#mathspec.merge) and [`override`](api.md#mathspec.override)
     follow when they build one spec from several files.
+- **[Splitting a spec for Benders decomposition](decomposition.md)** describes
+    how [`benders`](api.md#mathspec.benders) splits one spec into a master and
+    a subproblem, and what it refuses.
 - **[Typeset output](typeset.md)** describes the document that mathspec prints
     in each output format, LaTeX, Typst and Markdown.
 - **[Command line](cli.md)** lists every command of `python -m mathspec`, its
