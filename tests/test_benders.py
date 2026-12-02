@@ -163,6 +163,27 @@ def test_a_macro_argument_does_not_keep_the_parameter_it_shares_a_name_with():
     assert 'cost' not in benders(spec, ['cap']).master.parameters
 
 
+def test_an_assumption_that_reads_both_stages_is_in_neither_spec():
+    """It reads `invest_cost`, which only the master reads, and `cost`, which only the subproblem reads."""
+    spec = _with(assumptions={'dearer_to_build': {'holds': 'invest_cost > cost'}})
+    split = benders(spec, ['cap'])
+    assert 'dearer_to_build' not in split.master.assumptions, 'the master does not read cost'
+    assert 'dearer_to_build' not in split.sub.assumptions, 'the subproblem does not read invest_cost'
+
+
+def test_a_keyword_at_a_call_does_not_keep_the_parameter_it_shares_a_name_with():
+    """`cost=` names the macro's keyword, not the parameter `cost`, which only the subproblem reads.
+
+    The split read every name token of an entry, the keyword of a call
+    included, so the master asked for `cost`'s data and never read it.
+    """
+    spec = _with(
+        macros={'spend': {'args': ['v'], 'kwargs': ['cost'], 'template': 'sum(cost * v)'}},
+        objective={'expression': 'spend(cap, cost=invest_cost) + sum(cost * gen)'},
+    )
+    assert 'cost' not in benders(spec, ['cap']).master.parameters
+
+
 def test_the_split_is_the_same_every_time(split):
     again = benders(EXPANSION, ['cap'])
     assert again.master.to_yaml() == split.master.to_yaml()
@@ -302,7 +323,7 @@ def test_an_sos_set_over_a_first_stage_variable_goes_to_the_master():
 
 
 def test_a_piecewise_entry_in_the_subproblem_is_refused():
-    spec = to_spec('examples/piecewise_lp.yaml')
+    spec = to_spec(Path(__file__).resolve().parents[1] / 'examples' / 'piecewise_lp.yaml')
     with pytest.raises(LanguageError, match="the piecewise entry 'cost_curve' reads the variable"):
         benders(spec, ['dispatch'])
 

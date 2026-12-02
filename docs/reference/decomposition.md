@@ -37,7 +37,7 @@ that `first_stage` names.
 | a constraint that reads first-stage variables only                            | the constraint                                        | nothing                                                                          |
 | any other constraint                                                          | nothing                                               | the constraint                                                                   |
 | a term of the objective that reads first-stage variables only, or no variable | the term                                              | nothing                                                                          |
-| a term of the objective that reads no first-stage variable                    | nothing                                               | the term                                                                         |
+| a term of the objective that reads variables, none of them first-stage        | nothing                                               | the term                                                                         |
 | a `piecewise:` or `sos:` entry over first-stage variables                     | the entry                                             | nothing                                                                          |
 | a dimension, relation, parameter, condition, named expression or macro        | the entry, where the master uses it                   | the entry, where the subproblem uses it                                          |
 | an assumption                                                                 | the assumption, where the master has every name in it | the assumption, where the subproblem has every name in it                        |
@@ -47,13 +47,18 @@ A term of the objective is one operand of a `+` or `-` at the top level of
 terms are `sum(invest_cost * cap)` and `sum(cost * gen)`. Both specs minimise.
 Where every term of the objective goes to the master, the objective of the
 subproblem is `0`. Where the source spec has no objective, the subproblem has
-none.
+none, and the master minimises `recourse` alone.
 
 A spec keeps a dimension, relation, parameter, condition, named expression or
 macro where one of its entries spells the name in an expression, `dims:`,
-`where:`, bound or relation side. A description is not read, so a name in a
-description keeps nothing. A name that only a macro argument shares with an
-entry also keeps that entry, and an engine then asks for its data.
+`where:`, bound or relation side. A description, an argument of a macro
+template and the keyword of a call, such as `over=` or a macro's `cost=`, are
+not read, so a name in one of them keeps nothing.
+
+An assumption that names entries of both stages, such as `invest_cost > cost`
+where only the master reads `invest_cost` and only the subproblem reads `cost`,
+is in neither spec, so no engine checks it on either. A tool that runs the
+decomposition checks it on the source spec's data.
 
 ## An example
 
