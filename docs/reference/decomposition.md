@@ -176,6 +176,21 @@ a cut by adding a member and its rows of data, and the master spec stays the
 same. `recourse_lower` is data too: without a lower bound, a master with no
 cuts is unbounded.
 
+## What a tool attaches to each spec
+
+Each spec declares the data it reads and nothing else, so a tool attaches to
+each the part of the source spec's data that it declares, and the data below.
+
+| Spec           | Data a tool attaches, beside the source data the spec declares                                                                 |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| the subproblem | `cap_fixed`, the capacity the master proposes                                                                                  |
+| the master     | `recourse_lower`, a lower bound on the subproblem objective, and the members and rows of each cut dimension, which start empty |
+
+A tool then solves the master, fixes `cap_fixed` to its answer, solves the
+subproblem and adds a cut from it to the master as data, until the bounds
+meet. specsolve runs this loop with
+[`decomposition=`](https://specsolve.readthedocs.io/en/latest/howto/decompose/).
+
 ## The names `benders` adds
 
 `benders` returns a [`BendersSplit`](spec.md#mathspec.spec.BendersSplit), which
@@ -228,16 +243,25 @@ refusal.
 A constraint that multiplies a first-stage variable by another variable stays
 in the subproblem, so `benders` refuses it as a product of two variables.
 
-Here `first_stage` is `['capp']`:
+Here `first_stage` names a variable that `expansion.yaml` does not declare:
 
-```text
-benders: first_stage names 'capp', which is not a variable. Did you mean 'cap'?
+```python
+ms.benders('expansion.yaml', ['capp'])
 ```
 
-Here the objective is `sum(invest_cost * cap + cost * gen)`:
+```text
+LanguageError: benders: first_stage names 'capp', which is not a variable. Did you mean 'cap'?
+```
+
+Here one term of the objective reads `cap` and `gen` together:
+
+```python
+mixed = ms.override('expansion.yaml', [{'objective': {'expression': 'sum(invest_cost * cap + cost * gen)'}}])
+ms.benders(mixed, ['cap'])
+```
 
 ```text
-benders: the objective term 'sum((invest_cost * cap) + (cost * gen))' reads the first-stage variable 'cap' and the variable 'gen'. Write them as two sums, one over each.
+LanguageError: benders: the objective term 'sum((invest_cost * cap) + (cost * gen))' reads the first-stage variable 'cap' and the variable 'gen'. Write them as two sums, one over each.
 ```
 
 !!! info "See also"
