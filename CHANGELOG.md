@@ -21,6 +21,7 @@ it releases that version ([RELEASING.md](https://github.com/energy-models/mathsp
 - fix(language): no entry is named count or position ([#1063](https://github.com/energy-models/mathspec/pull/1063))
 - fix(language): a number is not written against a name ([#1064](https://github.com/energy-models/mathspec/pull/1064))
 - perf(language): overlapping cases are told apart sooner ([#14](https://github.com/fluxopt/mathspec/pull/14))
+- perf(language): a named expression is walked once ([#15](https://github.com/fluxopt/mathspec/pull/15))
 
 ## 0.5.0a1 (2026-11-20)
 
