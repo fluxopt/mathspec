@@ -23,6 +23,7 @@ it releases that version ([RELEASING.md](https://github.com/energy-models/mathsp
 - perf(language): overlapping cases are told apart sooner ([#14](https://github.com/fluxopt/mathspec/pull/14))
 - perf(language): a named expression is walked once ([#15](https://github.com/fluxopt/mathspec/pull/15))
 - perf(language): a file without macros skips expansion ([#16](https://github.com/fluxopt/mathspec/pull/16))
+- perf(language): divisor and dim checks make fewer masks ([#17](https://github.com/fluxopt/mathspec/pull/17))
 
 ## 0.5.0a1 (2026-11-20)
 
