@@ -21,8 +21,11 @@ from tests import fixtures
 
 ROOT = Path(__file__).resolve().parent.parent
 
-#: `spec` and `patch` make the model, `where` is a condition resolved against it, and the rest is the refusal.
-WORDS = frozenset({'why', 'spec', 'patch', 'where', 'expression', 'dims', 'says', 'unsaid', 'message', 'raises'})
+#: `spec` and `patch` make the model, `where` and `expression` are resolved against it, `dims` are what the expression
+#: is over, `rewrite` is the patch the refusal suggests, which loads, and the rest is the refusal.
+WORDS = frozenset(
+    {'why', 'spec', 'patch', 'where', 'expression', 'dims', 'says', 'unsaid', 'message', 'raises', 'rewrite'}
+)
 REFUSAL = frozenset({'says', 'unsaid', 'message', 'raises'})
 
 
@@ -80,3 +83,5 @@ def test_a_verdict(module: str, entry: dict[str, Any]):
         assert fragment in message, message
     for fragment in _listed(entry.get('unsaid')):
         assert fragment not in message, message
+    if 'rewrite' in entry:
+        to_spec(fixtures.varied(model, **entry['rewrite']))

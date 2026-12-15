@@ -492,15 +492,6 @@ def test_a_walked_block_round_trips_through_yaml():
     assert to_spec(raw_of(spec.to_yaml())).piecewise['coupling'] == spec.piecewise['coupling']
 
 
-#: A flow in a period has one generator, so a walk through `leg` reads a curve at each listed pair.
-LEG = {
-    'dimensions.period': {'dtype': 'int'},
-    'dimensions.leg': {'over': ['flow', 'period'], 'missing': 'refused'},
-    'mappings.leg.generator': {'dim': 'generator'},
-    'parameters.bp_leg': {'dims': ['leg', 'bp']},
-}
-
-
 def _walk(**written: object) -> dict[str, object]:
     """The `power` link with *written* in place of its walk keys, and `None` dropping one."""
     link = {'expression': 'power', 'values': 'bp_power', 'by': 'flow[generator]'}
@@ -508,47 +499,15 @@ def _walk(**written: object) -> dict[str, object]:
     return {'piecewise.coupling.links.power': {k: v for k, v in link.items() if v is not None}}
 
 
-#: A mapping onto the breakpoint dim that a walk can name.
-SLOT = {'mappings.flow.slot': {'dim': 'bp'}}
-
-
 @pytest.mark.parametrize(
     ('model', 'refused', 'match', 'rewrite'),
     [
-        pytest.param(
-            WALKED,
-            SLOT | _walk(by='flow[slot]'),
-            r"by: flow looks the curve up at 'bp', the breakpoint dimension",
-            _walk(by='flow[generator]'),
-            id='a-walk-naming-a-column-over-the-breakpoint-dim',
-        ),
-        pytest.param(
-            WALKED,
-            {'parameters.bp_power.dims': ['generator', 'bp']},
-            r"by: flow\[generator\] sets that row, so declare 'bp_power' over dimensions of \['flow', ",
-            {'parameters.bp_power.dims': ['flow', 'bp']},
-            id='walked-values-over-the-curves-dims',
-        ),
-        pytest.param(
-            WALKED,
-            {'variables.u': {'dims': ['flow', 'snapshot'], 'domain': 'binary'}, 'piecewise.coupling.activity': 'u'},
-            r"activity 'u' is over \['flow'\], which is not in dims: \['generator', 'snapshot'\]",
-            {'variables.u.dims': ['generator', 'snapshot']},
-            id='a-gate-over-a-dim-a-walk-adds',
-        ),
         pytest.param(
             raw_of(NONCONVEX_YAML),
             {'variables.u': {'dims': ['snapshot', 'bp'], 'domain': 'binary'}, 'piecewise.cost_curve.activity': 'u'},
             r"activity 'u' is over \['bp'\], which is not in dims: \['snapshot'\]",
             {'variables.u.dims': ['snapshot']},
             id='a-gate-over-the-breakpoint-dim',
-        ),
-        pytest.param(
-            WALKED,
-            LEG | _walk(by='leg[generator]', expression='sum(power, over=flow)'),
-            r"link 'power' expression is not over \['leg'\], which by: leg\[generator\] adds",
-            _walk(by='leg[generator]', expression='at(power, by=leg[flow])', values='bp_leg'),
-            id='a-walk-adding-a-dim-the-expression-lacks',
         ),
     ],
 )

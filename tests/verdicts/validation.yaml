@@ -1093,3 +1093,40 @@ verdicts:
   a-zero-filled-shift-looked-up-in-a-divisor-is-refused:
     patch: { parameters.d: { dims: [h] }, constraints.cap: { dims: [g], expression: "p / (at(shift(d, along=h, offset=1, edge=0), by=g[h])) <= 1" } }
     says: ["the divisor is 0 where shift(along=h, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
+  a-lookup-at-one-member-of-an-operand-over-both:
+    spec: _PLACED
+    patch: { expressions.e: "at(sold, by=placement[zone, period])" }
+    says: [is over 'placement' and its member 'generator', "at(sold, by=placement[period, zone, generator])"]
+    unsaid: "..."
+    rewrite: { expressions.e: "at(sold, by=placement[period, zone, generator])" }
+  a-sum-of-an-operand-over-one-member-only:
+    spec: _PLACED
+    patch: { expressions.e: "sum(size, over=generator, by=placement[zone])" }
+    says: [the operand is over 'generator' and not over 'period', "sum(at(size, by=placement[generator]), over=placement, by=placement[zone])"]
+    unsaid: "..."
+    rewrite: { expressions.e: "sum(at(size, by=placement[generator]), over=placement, by=placement[zone])" }
+  a-sum-grouped-by-the-whole-key-of-the-members:
+    spec: _PLACED
+    patch: { expressions.e: "sum(price, over=zone, by=placement[generator])" }
+    says: ["hold the whole key ['generator', 'period']", "at(price, by=placement[period, zone])"]
+    unsaid: "..."
+    rewrite: { expressions.e: "at(price, by=placement[period, zone])" }
+  a-sum-grouped-by-every-member:
+    spec: _PLACED
+    patch: { expressions.e: "sum(sold, over=zone, by=placement[generator, period])" }
+    says: ["hold the whole key ['generator', 'period']", "at(sold, by=placement[generator, period, zone])"]
+    unsaid: "..."
+    rewrite: { expressions.e: "at(sold, by=placement[generator, period, zone])" }
+  a-lookup-that-lands-on-the-dimension-beside-the-members:
+    spec: _PLACED
+    patch: { expressions.e: "p + at(limit, by=placement[zone])" }
+    says:
+      ["p is over 'generator' and 'period', the members of 'placement', and at(limit, by=placement[zone]) is over 'placement'", "at(at(limit, by=placement[zone]), by=placement[generator, period])"]
+    unsaid: "..."
+    rewrite: { expressions.e: "at(at(limit, by=placement[zone]), by=placement[generator, period])" }
+  a-sum-over-the-dimension-of-an-operand-over-the-members:
+    spec: _PLACED
+    patch: { expressions.e: "sum(p + 2 * p, over=placement)" }
+    says: ["The operand is over 'generator' and 'period', the members of 'placement'", "sum(p + (2 * p), over=[generator, period])"]
+    unsaid: "..."
+    rewrite: { expressions.e: "sum(p + (2 * p), over=[generator, period])" }

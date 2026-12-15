@@ -587,3 +587,142 @@ verdicts:
     patch: { constraints.k.expression: "p <= sum_back(p, along=t, window=-2)" }
     says: "at least 1"
     raises: SchemaError
+  an-entry-over-the-members:
+    spec: PAIRED
+    patch: { constraints.probe: { dims: [connection, assignment], expression: flow + on <= 1 } }
+    says: "dims: [period, port, unit], and spread each operand onto them: at(<operand>, by=assignment[period, unit]) and at(<operand>, by=connection[port, unit])"
+    rewrite: { constraints.probe: { dims: [period, port, unit], expression: "at(flow, by=connection[port, unit]) + at(on, by=assignment[period, unit]) <= 1" } }
+  an-alias-of-the-shared-member:
+    spec: PAIRED
+    patch: { variables.x: { dims: [connection, assignment] } }
+    says: "connection_unit: {alias: unit} and connection: {over: [connection_unit, port]}"
+    rewrite: { dimensions.connection_unit: { alias: unit }, dimensions.connection: { over: [connection_unit, port] }, variables.x: { dims: [connection, assignment] } }
+  a-variable-over-the-members-with-a-mapping-for-each:
+    spec: PAIRED
+    patch: { variables.x: { dims: [connection, assignment] } }
+    says: "with where: assignment[period, unit] AND connection[port, unit]"
+    rewrite:
+      {
+        dimensions.plugged: { over: [port, unit], missing: absent },
+        dimensions.busy: { over: [period, unit], missing: absent },
+        variables.x: { dims: [period, port, unit], where: "plugged[port, unit] AND busy[period, unit]" },
+      }
+  an-alias-of-the-shared-member-beside-the-member:
+    spec: PAIRED
+    patch: { variables.x: { dims: [connection, assignment, unit] } }
+    says: If every pair is meant, leave 'unit' out, and let connection list its own alias
+    rewrite: { dimensions.connection_unit: { alias: unit }, dimensions.connection: { over: [connection_unit, port] }, variables.x: { dims: [connection, assignment] } }
+  three-that-share-a-member-over-the-members:
+    spec: PAIRED
+    patch: { dimensions.depot: { over: [unit, bus] }, variables.stock: { dims: [depot] }, constraints.probe: { dims: [connection, assignment, depot], expression: flow + on + stock <= 1 } }
+    says: "dims: [bus, period, port, unit], and spread each operand onto them: at(<operand>, by=assignment[period, unit]), at(<operand>, by=connection[port, unit]) and at(<operand>, by=depot[bus, unit])"
+    rewrite:
+      {
+        dimensions.depot: { over: [unit, bus] },
+        variables.stock: { dims: [depot] },
+        constraints.probe: { dims: [bus, period, port, unit], expression: "at(flow, by=connection[port, unit]) + at(on, by=assignment[period, unit]) + at(stock, by=depot[bus, unit]) <= 1" },
+      }
+  three-that-share-a-member-each-with-an-alias:
+    spec: PAIRED
+    patch: { dimensions.depot: { over: [unit, bus] }, variables.stock: { dims: [depot] }, variables.x: { dims: [connection, assignment, depot] } }
+    says: "connection_unit: {alias: unit}, connection: {over: [connection_unit, port]}, depot_unit: {alias: unit} and depot: {over: [bus, depot_unit]}"
+    rewrite:
+      {
+        dimensions.connection_unit: { alias: unit },
+        dimensions.connection: { over: [connection_unit, port] },
+        dimensions.depot_unit: { alias: unit },
+        dimensions.depot: { over: [bus, depot_unit] },
+        variables.x: { dims: [connection, assignment, depot] },
+      }
+  a-shared-member-that-is-an-alias:
+    spec: PAIRED
+    patch:
+      {
+        dimensions.from_unit: { alias: unit },
+        dimensions.assignment: { over: [from_unit, period] },
+        dimensions.connection: { over: [from_unit, port] },
+        variables.x: { dims: [connection, assignment] },
+      }
+    says: "connection_from_unit: {alias: unit}"
+    rewrite:
+      {
+        dimensions.from_unit: { alias: unit },
+        dimensions.connection_from_unit: { alias: unit },
+        dimensions.assignment: { over: [from_unit, period] },
+        dimensions.connection: { over: [connection_from_unit, port] },
+        variables.x: { dims: [connection, assignment] },
+      }
+  a-dimension-beside-its-member: { spec: PAIRED, patch: { variables.x: { dims: [connection, unit] } }, says: "Drop 'unit' from dims:", rewrite: { variables.x: { dims: [connection] } } }
+  an-alias-twice-under-over:
+    spec: PAIRED
+    patch: { dimensions.from_unit: { alias: unit }, dimensions.pair: { over: [from_unit, from_unit] } }
+    says: "from_from_unit: {alias: unit}, and list both: over: [from_from_unit, from_unit]"
+    rewrite: { dimensions.from_unit: { alias: unit }, dimensions.from_from_unit: { alias: unit }, dimensions.pair: { over: [from_from_unit, from_unit] } }
+  a-mapping-through-an-alias:
+    spec: PAIRED
+    patch: { dimensions.from_unit: { alias: unit }, dimensions.pair: { over: { src: from_unit, dst: from_unit } } }
+    says: "src: {alias: unit}, dst: {alias: unit}, and list the names: over: [src, dst]"
+    rewrite: { dimensions.src: { alias: unit }, dimensions.dst: { alias: unit }, dimensions.pair: { over: [src, dst] } }
+  a-mapping-that-repeats-no-dimension:
+    spec: PAIRED
+    patch: { dimensions.pair: { over: { unit: unit, port: port } } }
+    says: "not a mapping. List the dimensions: over: [unit, port]."
+    rewrite: { dimensions.pair: { over: [unit, port] } }
+  an-alias-of-a-dimension-with-members-is-told-to-repeat-its-members:
+    spec: PAIRED
+    patch: { dimensions.c2: { alias: connection } }
+    says: "Declare 'c2' with the same members instead: c2: {over: [port, unit]}."
+    rewrite: { dimensions.c2: { over: [port, unit] } }
+  a-curve-along-a-member:
+    spec: PAIRED
+    patch:
+      {
+        parameters.xs: { dims: [period] },
+        parameters.ys: { dims: [period] },
+        variables.y: { dims: [assignment] },
+        piecewise.curve: { dims: [assignment], along: period, links: { x: ["on", xs], y: [y, ys] } },
+      }
+    says: "Step along an alias of it, curve_period: {alias: period}, and declare the breakpoints over 'curve_period'."
+    rewrite:
+      {
+        parameters.xs: { dims: [curve_period] },
+        parameters.ys: { dims: [curve_period] },
+        variables.y: { dims: [assignment] },
+        piecewise.curve: { dims: [assignment], along: curve_period, links: { x: ["on", xs], y: [y, ys] } },
+        dimensions.curve_period: { alias: period },
+      }
+  a-join-that-adds-a-member-beside-its-dimension:
+    spec: PAIRED
+    patch: { expressions.e: "sum(f, over=snapshot, by=snapshot[unit])" }
+    says: Sum 'connection' out of the operand first
+    rewrite: { expressions.e: "sum(sum(f, over=connection), over=snapshot, by=snapshot[unit])" }
+  two-operands-that-share-a-member:
+    spec: PAIRED
+    patch: { objective: { sense: minimize, expression: sum(flow * on) } }
+    says: "Spread each operand onto its members: at(on, by=assignment[period, unit]) and at(flow, by=connection[port, unit])."
+    rewrite: { objective: { sense: minimize, expression: "sum(at(flow, by=connection[port, unit]) * at(on, by=assignment[period, unit]))" } }
+  an-operand-over-the-dimension-in-an-entry-over-the-members:
+    spec: PAIRED
+    patch: { constraints.probe: { dims: [unit, port], expression: flow >= 0 } }
+    says: "Spread the operand onto its members: at(flow, by=connection[port, unit])."
+    rewrite: { constraints.probe: { dims: [unit, port], expression: "at(flow, by=connection[port, unit]) >= 0" } }
+  an-operand-over-the-dimension-meets-one-over-the-members:
+    spec: PAIRED
+    patch: { variables.w: { dims: [unit, port] }, constraints.probe: { dims: [unit, port], expression: w <= flow } }
+    says: The entry is over the members, so write at(flow, by=connection[port, unit]).
+    rewrite: { variables.w: { dims: [unit, port] }, constraints.probe: { dims: [unit, port], expression: "w <= at(flow, by=connection[port, unit])" } }
+  a-where-over-the-dimension-on-an-entry-over-the-members:
+    spec: PAIRED
+    patch: { parameters.open: { dims: [connection], dtype: bool }, variables.w: { dims: [unit, port], where: open } }
+    says: "Spread the operand onto its members: at(open, by=connection[port, unit])."
+    rewrite: { parameters.open: { dims: [connection], dtype: bool }, variables.w: { dims: [unit, port], where: "at(open, by=connection[port, unit])" } }
+  a-spread-that-leaves-a-member-out:
+    spec: PAIRED
+    patch: { constraints.probe: { dims: [unit, port], expression: "at(flow, by=connection[unit]) >= 0" } }
+    says: "List every member to spread the operand onto them: at(flow, by=connection[port, unit])."
+    rewrite: { constraints.probe: { dims: [unit, port], expression: "at(flow, by=connection[port, unit]) >= 0" } }
+  a-spread-that-leaves-a-member-out-summed:
+    spec: PAIRED
+    patch: { constraints.probe: { dims: [unit], expression: "at(flow, by=connection[unit]) >= 0" } }
+    says: To add up over ['port'], write sum(flow, over=connection, by=connection[unit]).
+    rewrite: { constraints.probe: { dims: [unit], expression: "sum(flow, over=connection, by=connection[unit]) >= 0" } }

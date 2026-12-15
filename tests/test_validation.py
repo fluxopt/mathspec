@@ -1054,56 +1054,6 @@ _PLACED: dict[str, Any] = {
 }
 
 
-@pytest.mark.parametrize(
-    ('refused', 'said', 'rewrite'),
-    [
-        pytest.param(
-            'at(sold, by=placement[zone, period])',
-            "is over 'placement' and its member 'generator'",
-            'at(sold, by=placement[period, zone, generator])',
-            id='a-lookup-at-one-member-of-an-operand-over-both',
-        ),
-        pytest.param(
-            'sum(size, over=generator, by=placement[zone])',
-            "the operand is over 'generator' and not over 'period'",
-            'sum(at(size, by=placement[generator]), over=placement, by=placement[zone])',
-            id='a-sum-of-an-operand-over-one-member-only',
-        ),
-        pytest.param(
-            'sum(price, over=zone, by=placement[generator])',
-            "hold the whole key ['generator', 'period']",
-            'at(price, by=placement[period, zone])',
-            id='a-sum-grouped-by-the-whole-key-of-the-members',
-        ),
-        pytest.param(
-            'sum(sold, over=zone, by=placement[generator, period])',
-            "hold the whole key ['generator', 'period']",
-            'at(sold, by=placement[generator, period, zone])',
-            id='a-sum-grouped-by-every-member',
-        ),
-        pytest.param(
-            'p + at(limit, by=placement[zone])',
-            "p is over 'generator' and 'period', the members of 'placement', and at(limit, by=placement[zone]) is "
-            "over 'placement'",
-            'at(at(limit, by=placement[zone]), by=placement[generator, period])',
-            id='a-lookup-that-lands-on-the-dimension-beside-the-members',
-        ),
-        pytest.param(
-            'sum(p + 2 * p, over=placement)',
-            "The operand is over 'generator' and 'period', the members of 'placement'",
-            'sum(p + (2 * p), over=[generator, period])',
-            id='a-sum-over-the-dimension-of-an-operand-over-the-members',
-        ),
-    ],
-)
-def test_a_refusal_through_a_dimension_with_members_names_a_rewrite_that_loads(refused, said, rewrite):
-    message = _refusal(_PLACED, **{'expressions.e': refused})
-    assert said in message
-    assert rewrite in message, 'the refusal prints the rewrite with the operand the file wrote'
-    assert '...' not in message, 'a rewrite holds no placeholder for an operand'
-    assert 'e' in to_spec(varied(_PLACED, **{'expressions.e': rewrite})).program.expressions
-
-
 SPEC = spec_of(SMALL_MODEL)
 
 
