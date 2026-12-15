@@ -13,27 +13,20 @@ import pytest
 import yaml
 
 import mathspec.spec as spec_module
-from mathspec import merge, override, to_markdown, to_spec
+from mathspec import advice, merge, override, rename, to_markdown, to_spec, typeset
+from mathspec._typesetting import FORMATS
 from mathspec.errors import LanguageError, SchemaError
-from tests.fixtures import DISPATCH_MODEL, varied
+from tests.fixtures import BALANCE, DISPATCH_MODEL, section, varied
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-#: The coupling surface a component library agrees on: one flow per port, and
-#: one balance per bus. The two fragments below read `flow` under `given:`, so
-#: each is a spec on its own as well as a piece of the composition.
-SURFACE = {
-    'dimensions': {'snapshot': {'dtype': 'int'}, 'port': {'dtype': 'str'}, 'bus': {'dtype': 'str'}},
-    'mappings': {'port': {'bus': {'dim': 'bus'}}},
-    'variables': {'flow': {'dims': ['snapshot', 'port']}},
-    'constraints': {'balance': {'dims': ['snapshot', 'bus'], 'expression': 'sum(flow, over=port, by=port[bus]) == 0'}},
-}
 
 SUPPLY = {
+    'description': 'A fleet of generators, each on one port.',
     'dimensions': {'snapshot': {'dtype': 'int'}, 'port': {'dtype': 'str'}, 'generator': {'dtype': 'str'}},
     'mappings': {'generator': {'port': {'dim': 'port'}}},
-    'given': {'variables': {'flow': {'dims': ['snapshot', 'port']}}},
+    'given': {'variables': {'flow': {'dims': ['snapshot', 'port'], 'description': 'what a port puts into its bus'}}},
     'parameters': {'gen_cost': {'dims': ['generator']}, 'gen_p_max': {'dims': ['generator']}},
     'variables': {'gen_p': {'dims': ['snapshot', 'generator'], 'bounds': {'lower': 0, 'upper': 'gen_p_max'}}},
     'constraints': {
@@ -44,6 +37,14 @@ SUPPLY = {
     },
     'objective': {'sense': 'minimize', 'expression': 'sum(gen_p * gen_cost)'},
 }
+
+SURFACE = {
+    'dimensions': {'snapshot': {'dtype': 'int'}, 'port': {'dtype': 'str'}, 'bus': {'dtype': 'str'}},
+    'mappings': {'port': {'bus': {'dim': 'bus'}}},
+    'variables': {'flow': {'dims': ['snapshot', 'port'], 'bounds': {'lower': -1000, 'upper': 1000}}},
+    'constraints': {'balance': {'dims': ['snapshot', 'bus'], 'expression': 'sum(flow, over=port, by=port[bus]) == 0'}},
+}
+
 
 DEMAND = {
     'dimensions': {'snapshot': {'dtype': 'int'}, 'port': {'dtype': 'str'}, 'demand': {'dtype': 'str'}},
@@ -561,3 +562,642 @@ def test_a_patch_creates_a_given_entry_of_every_kind(kind, entry):
     laid = override(GIVEN_BASE, [{'given': {kind: {'r': entry}}}])
     assert getattr(laid.given, kind)['r'].dims == ('g',), 'the patch creates the entry with the frame it wrote'
     assert sorted(laid.given.variables) == ['p'], 'the kinds the patch did not name are still there'
+
+
+# ---------------------------------------------------------------------------
+# What a file reads and does not build: a parameter, a column, a named expression, and a row family.
+# ---------------------------------------------------------------------------
+
+
+#: One component file: it pins the flow at its own port, and the column it
+#: pins belongs to another fragment.
+
+#: The fragment that introduces `flow`, with the bounds and the balance that go with it.
+
+
+def test_given_holds_five_kinds_and_refuses_a_sixth():
+    """The section is closed, so a kind nobody has admitted yet is the schema's own refusal."""
+    with pytest.raises(LanguageError) as raised:
+        to_spec({**SUPPLY, 'given': {'macros': {'twice': {'params': ['x'], 'template': '2 * x'}}}})
+    assert 'Valid keys: conditions, constraints, expressions, parameters, variables' in str(raised.value), (
+        'the refusal names what the section takes'
+    )
+
+
+def test_a_given_name_is_held_to_the_name_rule():
+    """`_names_are_names` walks the top-level mappings, and `given:` nests its two one level down."""
+    with pytest.raises(LanguageError, match=r"given: variables: 'no-flow' is not a name"):
+        to_spec({**SUPPLY, 'given': {'variables': {'no-flow': {'dims': ['snapshot', 'port']}}}})
+
+
+def test_a_fragment_round_trips_through_its_own_data():
+    spec = to_spec(SUPPLY)
+    assert to_spec(spec.to_dict()) == spec
+
+
+@pytest.mark.parametrize('fmt', sorted(FORMATS))
+def test_a_fragment_prints_as_math_in_every_format(fmt):
+    assert typeset(SUPPLY, fmt), f'{fmt} rendered nothing'
+
+
+def test_the_given_column_prints_under_its_own_heading():
+    printed = to_markdown(SUPPLY)
+    assert '#### Given' in printed, 'the legend says which symbols the file does not introduce'
+    assert '`flow`' in section(printed, 'Given')
+
+
+def test_what_a_program_reads_is_frozen_like_what_it_builds():
+    program = to_spec(SUPPLY).program
+    with pytest.raises(TypeError, match='does not support item assignment'):
+        program.given.variables['p'] = program.given.variables['flow']
+
+
+def test_a_name_both_introduced_and_given_in_one_file_is_refused():
+    both = {**SUPPLY, 'variables': {**SUPPLY['variables'], 'flow': {'dims': ['snapshot', 'port']}}}
+    with pytest.raises(LanguageError, match=r"Given variable 'flow' collides with the variable"):
+        to_spec(both)
+
+
+def test_merging_folds_the_given_entry_into_the_one_that_introduces_it():
+    spec = merge([SURFACE, SUPPLY])
+    assert not spec.given, 'the expectation is spent once the column is in the composition'
+    assert sorted(spec.variables) == ['flow', 'gen_p']
+    assert spec.variables['flow'].bounds.lower == -1000, "the introducer's entry is the one that survives"
+    assert sorted(to_spec(spec).program.variables) == ['flow', 'gen_p'], 'a composed library lowers like any spec'
+
+
+#: A unit count one file introduces as an integer column over an integer
+#: parameter, and another reads by its frame alone.
+UNITS = {
+    'dimensions': {'generator': {'dtype': 'str'}},
+    'parameters': {'units_max': {'dims': ['generator'], 'dtype': 'int'}},
+    'variables': {'units': {'dims': ['generator'], 'domain': 'integer', 'bounds': {'lower': 0, 'upper': 'units_max'}}},
+}
+
+
+#: A fragment that reads `flow` over `port` alone, and loads so: it only
+#: declares what it reads.
+PORTS_ONLY = {
+    'dimensions': {'snapshot': {'dtype': 'int'}, 'port': {'dtype': 'str'}},
+    'given': {'variables': {'flow': {'dims': ['port']}}},
+}
+
+
+@pytest.mark.parametrize(
+    'misread',
+    [
+        pytest.param(PORTS_ONLY, id='another-frame'),
+        pytest.param(
+            {**SUPPLY, 'given': {'variables': {'flow': {'dims': ['snapshot', 'port'], 'domain': 'binary'}}}},
+            id='another-domain',
+        ),
+    ],
+)
+def test_a_given_entry_that_disagrees_with_the_introducer_is_refused(misread):
+    with pytest.raises(LanguageError, match=r'Restate the dims as .* declares them, or leave the field out') as raised:
+        merge([SURFACE, misread])
+    message = str(raised.value)
+    assert "'#2'" in message and "'#1'" in message, 'both sides of a disagreement are named'
+
+
+def test_two_fragments_must_read_one_column_the_same_way():
+    with pytest.raises(LanguageError, match=r'say different things about the given variable'):
+        merge([SUPPLY, PORTS_ONLY])
+
+
+@pytest.mark.parametrize(
+    ('given', 'says'),
+    [
+        pytest.param(
+            {'variables': {**SUPPLY['given']['variables'], 'gen_p': {'dims': ['snapshot', 'generator']}}},
+            "Given variable 'gen_p' collides with the variable",
+            id='a-column-it-builds',
+        ),
+        pytest.param(
+            {**SUPPLY['given'], 'constraints': {'gen_injects': {'dims': ['snapshot', 'generator']}}},
+            "Given constraint 'gen_injects' is also declared under 'constraints:'",
+            id='a-row-family-it-builds',
+        ),
+    ],
+)
+def test_a_fragment_that_reads_what_it_builds_is_refused(given, says):
+    """`to_spec` refuses such a file, so a composition refuses it too rather than folding the reading away."""
+    with pytest.raises(LanguageError, match=r"fragment '#2' does not load on its own") as raised:
+        merge([SURFACE, {**SUPPLY, 'given': given}])
+    assert says in str(raised.value), "the fragment's own refusal names the name it reads twice"
+
+
+#: A layer over a model this language never sees: it reads a column and the
+#: dual of a row family, and adds one constraint of its own.
+LAYER = {
+    'description': 'A carbon cap laid over a model that already exists.',
+    'dimensions': {'snapshot': {'dtype': 'int'}, 'bus': {'dtype': 'str'}},
+    'given': {
+        'variables': {'p': {'dims': ['snapshot', 'bus']}},
+        'constraints': {'balance': {'dims': ['snapshot', 'bus'], 'description': 'the host clears each bus'}},
+    },
+    'parameters': {'rate': {'dims': ['bus']}},
+    'constraints': {'cap': {'dims': [], 'expression': 'sum(p * rate) <= 100'}},
+    'expressions': {'price': {'expression': 'dual(balance)'}},
+}
+
+
+def test_the_dual_takes_its_frame_from_the_given_entry():
+    """Without the frame the reported expression has no dims, and nothing downstream could shape it."""
+    assert to_markdown(LAYER).count(r'\lambda_{\mathrm{balance},b,t}') == 1, 'the dual prints once, over its frame'
+
+
+def test_a_given_row_family_prints_under_the_given_heading():
+    given = section(to_markdown(LAYER), 'Given')
+    assert '`balance`' in given
+    assert 'reads the dual of' in given, 'the legend says what the file may do with it'
+
+
+def test_a_row_family_both_built_and_given_is_refused():
+    both = {**LAYER, 'constraints': {**LAYER['constraints'], 'balance': {'dims': [], 'expression': 'sum(p) >= 0'}}}
+    with pytest.raises(
+        LanguageError,
+        match=r"Given constraint 'balance' is also declared under 'constraints:'. Delete one of the two\.",
+    ):
+        to_spec(both)
+
+
+def test_a_dual_naming_nothing_says_where_to_declare_it():
+    mistyped = {**LAYER, 'expressions': {'price': {'expression': 'dual(balnce)'}}}
+    with pytest.raises(LanguageError) as raised:
+        to_spec(mistyped)
+    message = str(raised.value)
+    assert "'constraints:'" in message and "'given: constraints:'" in message, (
+        'the message names both places the row family could be declared'
+    )
+
+
+def test_merging_folds_a_row_family_into_the_file_that_builds_it():
+    builder = {
+        'dimensions': {'snapshot': {'dtype': 'int'}, 'bus': {'dtype': 'str'}},
+        'variables': {'p': {'dims': ['snapshot', 'bus'], 'bounds': {'lower': 0}}},
+        'constraints': {'balance': {'dims': ['snapshot', 'bus'], 'expression': 'p >= 0'}},
+    }
+    composed = merge([builder, LAYER])
+    assert not composed.given
+    program = composed.program
+    assert sorted(program.constraints) == ['balance', 'cap']
+    assert not program.given.constraints, 'nothing is left for a host model to provide'
+
+
+def test_the_advice_names_every_entry_a_consumer_has_to_bind():
+    subjects = {note.subject for note in advice(LAYER) if note.kind == 'given'}
+    assert subjects == {'p', 'balance'}, 'both the column and the row family are named'
+
+
+#: `port` is named by nothing but the given column's frame, and `bus` by
+#: nothing but the given row family's, so each is in use only through an
+#: entry this file does not build.
+REACHED_ONLY_BY_A_GIVEN_FRAME = {
+    'dimensions': {'g': {'dtype': 'str'}, 'port': {'dtype': 'str'}, 'bus': {'dtype': 'str'}},
+    'given': {'variables': {'flow': {'dims': ['port']}}, 'constraints': {'balance': {'dims': ['bus']}}},
+    'variables': {'p': {'dims': ['g'], 'bounds': {'lower': 0, 'upper': 1}}},
+    'constraints': {'tie': {'dims': ['g'], 'expression': 'p >= sum(flow, over=port)'}},
+    'expressions': {'price': {'expression': 'dual(balance)'}},
+}
+
+
+def test_a_dimension_only_a_given_entry_indexes_is_in_use():
+    """The never-an-axis pass reads the frames a build emits, and these two are in neither."""
+    unreached = {note.subject for note in advice(REACHED_ONLY_BY_A_GIVEN_FRAME) if note.kind == 'never-an-axis'}
+    assert not unreached, 'a dimension a given column or row family is indexed by is used'
+
+
+# ---------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+
+#: A cost file: it reads the fleet's output and its price, and declares
+#: neither. The price is data the fleet file declares.
+PRICED = {
+    'dimensions': {'snapshot': {'dtype': 'int'}, 'generator': {'dtype': 'str'}},
+    'given': {
+        'parameters': {
+            'gen_cost': {'dims': ['generator'], 'description': 'what one unit of output costs'},
+            'gen_on': {'dims': ['generator'], 'dtype': 'bool'},
+        },
+        'variables': {'gen_p': {'dims': ['snapshot', 'generator']}},
+    },
+    'parameters': {'weight': {'dims': ['snapshot']}},
+    'objective': {'sense': 'minimize', 'expression': 'sum(gen_p * gen_cost * weight)'},
+    'constraints': {
+        'off_units_idle': {'dims': ['snapshot', 'generator'], 'where': 'not gen_on', 'expression': 'gen_p <= 0'}
+    },
+}
+
+
+def test_a_fragment_reads_a_parameter_it_does_not_declare():
+    spec = to_spec(PRICED)
+    assert sorted(spec.given.parameters) == ['gen_cost', 'gen_on']
+    assert sorted(spec.parameters) == ['weight'], 'the data it declares is its own, and the price is not'
+
+
+def test_a_given_parameter_prints_under_the_given_heading():
+    given = section(to_markdown(PRICED), 'Given')
+    assert '`gen_cost`' in given and '`gen_on`' in given
+
+
+def test_a_parameter_both_declared_and_given_in_one_file_is_refused():
+    both = {**PRICED, 'parameters': {**PRICED['parameters'], 'gen_cost': {'dims': ['generator']}}}
+    with pytest.raises(LanguageError, match=r"Given parameter 'gen_cost' collides with the parameter"):
+        to_spec(both)
+
+
+#: The fleet file, which declares the data `PRICED` reads.
+FLEET = {
+    'dimensions': {'snapshot': {'dtype': 'int'}, 'generator': {'dtype': 'str'}},
+    'parameters': {
+        'gen_cost': {'dims': ['generator']},
+        'gen_on': {'dims': ['generator'], 'dtype': 'bool'},
+        'gen_p_max': {'dims': ['generator']},
+    },
+    'variables': {'gen_p': {'dims': ['snapshot', 'generator'], 'bounds': {'lower': 0, 'upper': 'gen_p_max'}}},
+}
+
+
+def test_merging_folds_a_given_parameter_into_the_entry():
+    composed = merge([FLEET, PRICED])
+    assert not composed.given, 'every reading is spent once the fleet is in the composition'
+    assert sorted(composed.parameters) == ['gen_cost', 'gen_on', 'gen_p_max', 'weight']
+
+
+@pytest.mark.parametrize(
+    'misread',
+    [
+        pytest.param({'dims': ['snapshot', 'generator']}, id='another-frame'),
+        pytest.param({'dims': ['generator'], 'dtype': 'int'}, id='another-dtype'),
+    ],
+)
+def test_a_given_parameter_that_disagrees_with_the_entry_is_refused(misread):
+    cost = {**PRICED, 'given': {**PRICED['given'], 'parameters': {**PRICED['given']['parameters'], 'gen_on': misread}}}
+    with pytest.raises(LanguageError, match=r"reads the given parameter 'gen_on' as"):
+        merge([FLEET, cost])
+
+
+def test_a_given_parameter_nothing_declares_stays_for_the_data_to_bind():
+    composed = merge([PRICED, {'dimensions': {'snapshot': {'dtype': 'int'}}}])
+    assert sorted(composed.program.given.parameters) == ['gen_cost', 'gen_on']
+
+
+def test_the_advice_names_a_given_parameter_as_data_a_consumer_binds():
+    notes = {note.subject: note.text for note in advice(PRICED) if note.kind == 'given'}
+    assert 'gen_cost' in notes and 'parameter' in notes['gen_cost']
+
+
+# ---------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+
+#: A component file that defines the injection.
+INJECTOR = {
+    'dimensions': {'snapshot': {'dtype': 'int'}, 'bus': {'dtype': 'str'}, 'generator': {'dtype': 'str'}},
+    'mappings': {'generator': {'bus': {'dim': 'bus'}}},
+    'parameters': {'load': {'dims': ['snapshot', 'bus']}},
+    'variables': {'gen_p': {'dims': ['snapshot', 'generator'], 'bounds': {'lower': 0}}},
+    'expressions': {'injection': {'expression': 'sum(gen_p, over=generator, by=generator[bus]) - load'}},
+    'objective': {'sense': 'minimize', 'expression': 'sum(gen_p)'},
+}
+
+
+def test_a_given_expression_prints_under_the_given_heading():
+    given = section(to_markdown(BALANCE), 'Given')
+    assert '`injection`' in given
+    assert 'an expression another file defines' in given, 'the legend says what kind of thing the file reads'
+
+
+@pytest.mark.parametrize('fmt', sorted(FORMATS))
+def test_a_fragment_reading_an_expression_prints_in_every_format(fmt):
+    assert typeset(BALANCE, fmt), f'{fmt} rendered nothing'
+
+
+def test_a_given_expression_is_no_mask():
+    """A mask is built before any variable exists, and a given expression may read variables."""
+    masked = {**BALANCE, 'constraints': {'balance': {**BALANCE['constraints']['balance'], 'where': 'injection > 0'}}}
+    with pytest.raises(LanguageError, match='before variables exist'):
+        to_spec(masked)
+
+
+def test_a_definition_over_a_dimension_the_reader_does_not_state_is_refused():
+    """The reader's frame bounds what it reads, so a body carrying more is a disagreement `merge` names."""
+    narrow = {**BALANCE, 'given': {'expressions': {'injection': {'dims': ['bus']}}}}
+    narrow = {**narrow, 'constraints': {'balance': {'dims': ['bus'], 'expression': 'injection == 0'}}}
+    with pytest.raises(
+        LanguageError,
+        match=r"'#1' reads the given expression 'injection' as .*'#2' introduces it over \['bus', 'snapshot'\]",
+    ):
+        merge([narrow, INJECTOR])
+
+
+#: An injector whose output does not vary by snapshot: its injection is over `bus` alone.
+FLAT_INJECTOR = {
+    'dimensions': {'bus': {'dtype': 'str'}, 'generator': {'dtype': 'str'}},
+    'mappings': {'generator': {'bus': {'dim': 'bus'}}},
+    'variables': {'gen_p': {'dims': ['generator'], 'bounds': {'lower': 0}}},
+    'expressions': {'injection': {'expression': 'sum(gen_p, over=generator, by=generator[bus])'}},
+    'objective': {'sense': 'minimize', 'expression': 'sum(gen_p)'},
+}
+
+
+def test_the_composed_load_refuses_a_row_a_narrower_definition_repeats():
+    """With nothing else carrying `snapshot`, the row would repeat per snapshot, which the composed spec refuses."""
+    with pytest.raises(LanguageError, match='which its dims: declares'):
+        merge([BALANCE, FLAT_INJECTOR])
+
+
+def test_a_given_expression_a_sibling_introduces_as_a_variable_is_refused():
+    as_column = {
+        **INJECTOR,
+        'expressions': {},
+        'variables': {**INJECTOR['variables'], 'injection': {'dims': ['snapshot', 'bus']}},
+    }
+    with pytest.raises(
+        LanguageError,
+        match=r"reads 'injection' as a given expression, where '#2' introduces it under 'variables:'",
+    ):
+        merge([BALANCE, as_column])
+
+
+# ---------------------------------------------------------------------------
+# `rename`: one fragment written over placeholder names, serving several classes.
+# ---------------------------------------------------------------------------
+
+
+#: One class written over placeholder names: the `unit` dimension and the
+#: `unit_` entries. Every place a name can stand appears once.
+UNIT = {
+    'dimensions': {'snapshot': {'dtype': 'int', 'ordered': True}, 'unit': {'dtype': 'str'}, 'bus': {'dtype': 'str'}},
+    'mappings': {'unit': {'bus': {'dim': 'bus'}, 'bus0': {'dim': 'bus'}}},
+    'given': {'expressions': {'total_cost': {'dims': []}}},
+    'parameters': {
+        'unit_p_max': {'dims': ['unit'], 'description': 'the most a unit_p reaches'},
+        'unit_cost': {'dims': ['snapshot', 'unit'], 'dtype': 'float'},
+    },
+    'conditions': {'unit_on': {'condition': 'unit_p_max > 0'}},
+    'variables': {
+        'unit_p': {'dims': ['snapshot', 'unit'], 'where': 'unit_on', 'bounds': {'lower': 0, 'upper': 'unit_p_max'}},
+    },
+    'expressions': {
+        'unit_spend': {'expression': 'sum(unit_p * unit_cost)', 'adds_to': 'total_cost'},
+        'unit_previous': {
+            'dims': ['snapshot', 'unit'],
+            'cases': {'unit_p': {'when': 'position(snapshot) == 0', 'expression': 0}},
+            'otherwise': 'shift(unit_p, along=snapshot, offset=1)',
+        },
+        'unit_at_bus': 'sum(unit_p, over=unit, by=unit[bus])',
+        'unit_at_end': 'sum(unit_p, over=unit, by=unit[bus0])',
+    },
+    'constraints': {
+        'unit_ramp': {
+            'dims': ['snapshot', 'unit'],
+            'expression': 'unit_p - unit_previous\n<= unit_twice(unit_p_max)',
+        },
+    },
+    'assumptions': {'unit_bounded': {'holds': 'unit_p_max < 1000', 'where': 'unit_on'}},
+    'macros': {
+        'unit_twice': {'args': ['unit_p'], 'template': '2 * unit_p'},
+        'unit_scaled': {'args': ['x'], 'template': 'x * unit_cost'},
+    },
+}
+
+#: The placeholder names, as a class takes them.
+PLACEHOLDERS = (
+    *(name for section in ('parameters', 'conditions', 'variables', 'expressions') for name in UNIT[section]),
+    'unit_ramp',
+    'unit_bounded',
+    'unit_twice',
+    'unit_scaled',
+)
+
+
+def _as(prefix: str, dim: str) -> dict[str, str]:
+    """The map that gives the placeholder class the names of one class."""
+    return {'unit': dim} | {name: f'{prefix}{name.removeprefix("unit")}' for name in PLACEHOLDERS}
+
+
+AS_GENERATOR = _as('Generator', 'generator')
+AS_LINK = _as('Link', 'link')
+
+#: The objective the classes add their cost to.
+COST = {
+    'given': {'expressions': {'total_cost': {'dims': []}}},
+    'objective': {'sense': 'minimize', 'expression': 'total_cost'},
+}
+
+
+@pytest.mark.parametrize(
+    ('where', 'expected'),
+    [
+        pytest.param(lambda s: list(s['dimensions']), ['bus', 'generator', 'snapshot'], id='dimension'),
+        pytest.param(lambda s: s['mappings']['generator']['bus'], {'dim': 'bus'}, id='mapping-under-its-subject'),
+        pytest.param(
+            lambda s: s['mappings']['generator']['bus0'], {'dim': 'bus'}, id='mapping-named-after-no-dimension'
+        ),
+        pytest.param(lambda s: s['parameters']['Generator_cost']['dims'], ['generator', 'snapshot'], id='dims'),
+        pytest.param(lambda s: s['variables']['Generator_p']['where'], 'Generator_on', id='where'),
+        pytest.param(lambda s: s['variables']['Generator_p']['bounds']['upper'], 'Generator_p_max', id='bound'),
+        pytest.param(lambda s: s['expressions']['Generator_spend']['adds_to'], 'total_cost', id='kept-adds-to'),
+        pytest.param(lambda s: s['macros']['Generator_scaled']['template'], 'x * Generator_cost', id='macro-template'),
+        pytest.param(
+            lambda s: s['expressions']['Generator_previous']['otherwise'],
+            'shift(Generator_p, along=snapshot, offset=1)',
+            id='call',
+        ),
+        pytest.param(
+            lambda s: s['expressions']['Generator_at_bus'],
+            'sum(Generator_p, over=generator, by=generator[bus])',
+            id='one-line-expression',
+        ),
+        pytest.param(
+            lambda s: s['expressions']['Generator_at_end'],
+            'sum(Generator_p, over=generator, by=generator[bus0])',
+            id='mapping-not-renamed',
+        ),
+        pytest.param(
+            lambda s: s['constraints']['Generator_ramp']['expression'],
+            'Generator_p - Generator_previous\n<= Generator_twice(Generator_p_max)',
+            id='layout-kept',
+        ),
+        pytest.param(
+            lambda s: s['assumptions']['Generator_bounded']['holds'], 'Generator_p_max < 1000', id='assumption'
+        ),
+        pytest.param(
+            lambda s: s['parameters']['Generator_p_max']['description'], 'the most a unit_p reaches', id='description'
+        ),
+        pytest.param(lambda s: list(s['expressions']['Generator_previous']['cases']), ['unit_p'], id='case-label'),
+        pytest.param(
+            lambda s: s['macros']['Generator_twice'],
+            {'args': ['unit_p'], 'template': '2 * unit_p'},
+            id='macro-formal',
+        ),
+    ],
+)
+def test_a_name_is_renamed_wherever_the_spec_writes_it(where, expected):
+    assert where(rename(UNIT, AS_GENERATOR).to_dict()) == expected
+
+
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        pytest.param('sum(p_max * p)', 'sum(p_max * cap)', id='longer-name'),
+        pytest.param(
+            'shift(p, along=t, offset=offset, edge=0)', 'shift(cap, along=t, offset=lag, edge=0)', id='keyword'
+        ),
+        pytest.param('sum(p, over=t) * 1e6', 'sum(cap, over=t) * 1e6', id='exponent'),
+    ],
+)
+def test_a_token_that_only_looks_like_a_renamed_name_stays(text, expected):
+    """`p_max` holds `p`, `offset=` is the keyword of `shift`, and the `e6` of `1e6` is an exponent."""
+    spec = {
+        'dimensions': {'t': {'dtype': 'int', 'ordered': True}},
+        'parameters': {'p_max': {'dims': ['t']}, 'offset': {'dims': [], 'dtype': 'int'}, 'e6': {'dims': []}},
+        'variables': {'p': {'dims': ['t']}},
+        'expressions': {'x': text},
+    }
+    renamed = rename(spec, {'p': 'cap', 'offset': 'lag', 'e6': 'scale'})
+    assert renamed.to_dict()['expressions']['x'] == expected
+
+
+def test_a_quoted_label_spelt_like_a_renamed_name_stays():
+    """A label is data: `'gas'` names a coordinate, not the dimension `gas`."""
+    spec = {
+        'dimensions': {'gas': {'dtype': 'str'}, 'tech': {'dtype': 'str'}},
+        'mappings': {'tech': {'gas': {'dim': 'gas'}}},
+        'conditions': {'fossil': {'condition': "tech[gas] == 'gas'"}},
+    }
+    renamed = rename(spec, {'gas': 'fuel'})
+    assert renamed.conditions['fossil'].condition == "tech[fuel] == 'gas'"
+
+
+def test_a_fixed_choice_spelt_like_a_renamed_name_stays():
+    """`domain: integer` is one of the words the schema offers, not the parameter `integer`."""
+    spec = {
+        'dimensions': {'t': {'dtype': 'int'}},
+        'parameters': {'integer': {'dims': ['t']}},
+        'variables': {'n': {'dims': ['t'], 'domain': 'integer', 'bounds': {'upper': 'integer'}}},
+    }
+    renamed = rename(spec, {'integer': 'n_max'})
+    assert (renamed.variables['n'].domain, renamed.variables['n'].bounds.upper) == ('integer', 'n_max')
+
+
+def test_one_fragment_serves_two_classes_in_one_merge():
+    composed = merge([COST, rename(UNIT, AS_GENERATOR), rename(UNIT, AS_LINK)])
+    assert sorted(composed.variables) == ['Generator_p', 'Link_p'], 'each class builds its own column'
+    assert composed.expressions['total_cost'].expression == 'Generator_spend + Link_spend', (
+        'each class adds its own term to the sum the objective reads'
+    )
+
+
+def test_renaming_back_returns_the_canonical_form():
+    inverse = {new: old for old, new in AS_GENERATOR.items()}
+    assert rename(rename(UNIT, AS_GENERATOR), inverse).to_yaml(canonical=True) == to_spec(UNIT).to_yaml(canonical=True)
+
+
+SWAP = {'unit_p_max': 'unit_cost', 'unit_cost': 'unit_p_max'}
+
+
+def test_names_that_are_neither_a_map_nor_a_function_are_refused():
+    with pytest.raises(TypeError, match='rename takes a mapping or a function as names, not str'):
+        rename(UNIT, 'unit_p')
+
+
+@pytest.mark.parametrize(
+    ('names', 'message'),
+    [
+        pytest.param(
+            {'unit_pmax': 'Generator_p_max'},
+            r"rename cannot change 'unit_pmax', which the spec neither declares nor lists under 'given:'\. "
+            r"Did you mean 'unit_p_max'\?",
+            id='a-name-the-spec-lacks',
+        ),
+        pytest.param(
+            {'unit_cost': 'unit_p_max'},
+            r"rename gives the parameter 'unit_cost' the name 'unit_p_max', which the parameter 'unit_p_max' "
+            r'already has\. Rename that one too',
+            id='a-name-the-spec-keeps',
+        ),
+        pytest.param(
+            {'unit_cost': 'Generator_cost', 'unit_p_max': 'Generator_cost'},
+            r"rename gives 'unit_cost' and 'unit_p_max' the one name 'Generator_cost'\.",
+            id='two-names-on-one',
+        ),
+        pytest.param({'unit_p': 'sum'}, r'sum', id='a-name-the-language-keeps'),
+        pytest.param(
+            {'unit_cost': 'x'},
+            r"rename gives the parameter 'unit_cost' the name 'x', which is an argument of the macro 'unit_scaled', "
+            r"whose template uses 'unit_cost'\. Choose another name\.",
+            id='an-argument-of-a-macro-that-uses-the-name',
+        ),
+        pytest.param(
+            {'unit_cost': 'bus0'},
+            r"rename changes 'unit_cost' to 'bus0', and 'bus0' is also a mapping of 'unit'\. "
+            r'Give the mapping another name in the file, or choose another name\.',
+            id='a-new-name-that-is-a-mapping',
+        ),
+        pytest.param(
+            {'unit_cost': 'unit_p_max'}.get,
+            r"rename gives the parameter 'unit_cost' the name 'unit_p_max', which the parameter 'unit_p_max' already",
+            id='a-function-onto-a-name-the-spec-keeps',
+        ),
+        pytest.param(
+            lambda name: 'unit_p_max' if name in ('unit_cost', 'unit_p_max') else None,
+            r"rename gives the parameter 'unit_cost' the name 'unit_p_max', which the parameter 'unit_p_max' already",
+            id='a-function-that-keeps-the-name-it-gives',
+        ),
+        pytest.param(
+            lambda name: 'Generator_cost' if name in SWAP else None,
+            r"rename gives 'unit_cost' and 'unit_p_max' the one name 'Generator_cost'\.",
+            id='a-function-with-two-names-on-one',
+        ),
+    ],
+)
+def test_a_map_the_spec_cannot_take_is_refused(names, message):
+    with pytest.raises(LanguageError, match=message):
+        rename(UNIT, names)
+
+
+def test_a_name_that_is_also_a_column_of_a_mapping_is_refused():
+    """`line[bus0]` selects a column, and a rename of the parameter `bus0` would change it too."""
+    spec = {
+        'dimensions': {'line': {'dtype': 'str'}, 'bus': {'dtype': 'str'}},
+        'mappings': {'line': {'bus0': {'dim': 'bus'}, 'bus1': {'dim': 'bus'}}},
+        'parameters': {'bus0': {'dims': ['bus']}},
+        'variables': {'flow': {'dims': ['line']}},
+        'expressions': {'sent': 'sum(flow, over=line, by=line[bus0])'},
+    }
+    with pytest.raises(LanguageError, match=r"'bus0' is also a mapping of 'line'"):
+        rename(spec, {'bus0': 'price'})
+
+
+@pytest.mark.parametrize(
+    ('dimensions', 'mappings', 'parameter', 'names', 'by'),
+    [
+        pytest.param(
+            {'g': {}, 'h': {'one_of': ['north', 'south']}, 'north': {}},
+            {'g': {'h': {'dim': 'h'}}},
+            {'dims': ['g'], 'missing': {'by': 'g[h]', 'fill': {'north': 0}, 'otherwise': 'absent'}},
+            {'g': 'unit', 'h': 'zone', 'north': 'n'},
+            'unit[zone]',
+            id='a-mapping-named-after-its-dimension',
+        ),
+        pytest.param(
+            {'g': {}, 'b': {'one_of': ['north', 'south']}, 'pair': {'over': ['g', 'b']}},
+            {},
+            {'dims': ['pair'], 'missing': {'by': 'pair[b]', 'fill': {'north': 0}, 'otherwise': 'absent'}},
+            {'pair': 'site', 'b': 'zone'},
+            'site[zone]',
+            id='a-member',
+        ),
+    ],
+)
+def test_a_missing_row_read_by_a_column_follows_the_rename(dimensions, mappings, parameter, names, by):
+    """`by:` names a mapping and its column, and `fill:` names labels of the data."""
+    spec = {'dimensions': dimensions, 'mappings': mappings, 'parameters': {'c': parameter}}
+    renamed = rename(spec, names)
+    assert renamed.to_dict()['parameters']['c']['missing'] == {
+        'by': by,
+        'fill': {'north': 0.0},
+        'otherwise': 'absent',
+    }, 'the mapping and its column are renamed, and the label stays'

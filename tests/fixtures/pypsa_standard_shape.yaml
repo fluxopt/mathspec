@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 
 # The shape of the standard PyPSA model, frozen before examples/pypsa.yaml
-# became the unified superset. tests/test_pypsa_collapses.py asserts the
+# became the unified superset. tests/test_pypsa_references.py asserts the
 # superset, fed one scenario and all-active periods, reduces to exactly this.
 
 constraints:

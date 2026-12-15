@@ -10,13 +10,15 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from mathspec._typesetting import FORMATS, to_latex, typeset, typeset_line
-from mathspec._typesetting.format import OPERATOR_NAMES
-from mathspec._typesetting.symbols import _derive_name_symbol
-from mathspec._validation import to_spec
-from mathspec.errors import LanguageError
+from mathspec import to_latex, to_spec, typeset, typeset_line
+from mathspec._typesetting import FORMATS, to_markdown, to_typst, typeset_symbols
+from mathspec._typesetting.format import OPERATOR_NAMES, number
+from mathspec._typesetting.symbols import _derive_name_symbol, chosen_expressions
+from mathspec.errors import LanguageError, SchemaError
 from tests.fixtures import DISPATCH_MODEL, EXAMPLES, OPERATOR_PROBES, varied
-from tests.typesetting.fixtures import EVERY_FORMAT, LATEX
+from tests.fixtures import DISPATCH_MODEL as DISPATCH
+from tests.typesetting import golden
+from tests.typesetting.fixtures import EVERY_FORMAT, LATEX, TYPST_SYMBOLS
 
 if TYPE_CHECKING:
     from mathspec._typesetting import FormatName
@@ -603,3 +605,407 @@ def test_a_set_is_labelled_by_the_entry_that_declares_it(name: FormatName, fmt: 
 
     assert 'pick' in text, 'the set carries the key it was declared under'
     assert 'p sos' not in text
+
+
+# ---------------------------------------------------------------------------
+# A cased expression is the one named expression that prints: once, as a definition, and its uses name it.
+# ---------------------------------------------------------------------------
+
+
+#: One region and the fallback. `opening` is a column and `otherwise` a scalar,
+#: so the cases alone would not give a quantity its shape — the `dims` does.
+BY_REGION = {
+    'dims': ['snapshot', 'generator'],
+    'cases': {'opening': {'when': 'position(snapshot) == 0', 'expression': 'p_max'}},
+    'otherwise': 0,
+}
+
+#: The dispatch model, with a quantity defined by region and a constraint using it.
+CASED = varied(
+    DISPATCH,
+    **{
+        'expressions.headroom': BY_REGION,
+        'constraints.spare': {'dims': ['snapshot', 'generator'], 'expression': 'p <= headroom'},
+    },
+)
+
+#: One cased expression reached only through another's case. `opening_cost` has
+#: no variable of its own — its route to one runs through `headroom`.
+_NESTED = varied(
+    CASED,
+    **{
+        'expressions.headroom.cases.opening.expression': 'p',
+        'expressions.opening_cost.dims': ['snapshot', 'generator'],
+        'expressions.opening_cost.cases': {
+            'opening': {'when': 'position(snapshot) == 0', 'expression': 'headroom * cost'},
+        },
+        'expressions.opening_cost.otherwise': 0,
+        'constraints.spare.expression': 'p <= opening_cost',
+    },
+)
+
+
+@EVERY_FORMAT
+def test_a_cased_expression_is_the_exception_that_keeps_its_name(name: FormatName, fmt: Format):
+    """The other way round — the block inlined at each use — is what the AST does and the wrong thing to print: a block three arms tall puts whatever follows it beside its middle row."""
+    rendered = typeset(CASED, name, legend=False)
+    indexed = fmt.subscript(fmt.upright('headroom'), ['g', 't'])
+    assert rendered.count(indexed) == 2, (
+        'one use and one definition, no more — counted indexed, because Typst spells a row label and an upright '
+        'symbol the same way and only the symbol carries the dims'
+    )
+    titles = ('Variable domains', 'Definitions', 'Objective', 'Subject to')
+    assert sorted(titles, key=rendered.find) == list(titles), (
+        'the definition has a section of its own, after the domains and before the objective'
+    )
+
+
+def test_a_variable_reached_through_another_cased_expression_still_prints_chosen():
+    """The given/chosen cut follows the whole chain, not one link of it."""
+    assert chosen_expressions(to_spec(_NESTED).program) == {'headroom', 'opening_cost'}, (
+        'the chain is followed to its end, so both are chosen'
+    )
+
+
+def test_the_table_may_rename_a_named_expression_cased_or_plain():
+    """Both print under their own name, so both are the table's to spell."""
+    tex = to_latex(CASED, symbols={'notation': 'latex', 'names': {'headroom': r'\bar h'}}, legend=False)
+    assert r'\bar h_{g,t}' in tex
+
+    plain = varied(DISPATCH, **{'expressions.supply': 'sum(p, over=generator)'})
+    tex = to_latex(plain, symbols={'notation': 'latex', 'names': {'supply': 's'}}, legend=False)
+    assert 's_{t} & =' in tex, 'the definition prints under the spelling the table gave'
+
+
+# ---------------------------------------------------------------------------
+# One entry typesets to the bare line the whole-model render prints for it.
+# ---------------------------------------------------------------------------
+
+
+#: A variable-carrying reduction, a scalar reduction, a data-only body, and a
+#: constraint reading the first — the shapes a line has to read.
+PLAIN = varied(
+    DISPATCH,
+    **{
+        'expressions.spend': 'sum(p * cost, over=generator)',
+        'expressions.total': 'sum(p)',
+        'expressions.priced': 'cost * 2',
+        'constraints.budgeted': {'dims': ['snapshot'], 'where': 'load > 0', 'expression': 'spend <= 10'},
+    },
+)
+
+
+@pytest.mark.parametrize(
+    ('model', 'name', 'expected'),
+    [
+        pytest.param(
+            PLAIN,
+            'spend',
+            r'\mathit{spend}_{t} = \sum_{g \in \mathcal{G}} p_{g,t} \cdot \mathrm{cost}_{g} \qquad \forall\, t \in \mathcal{T}',
+            id='a-plain-expression-a-variable-reaches-so-the-symbol-is-italic',
+        ),
+        pytest.param(
+            PLAIN,
+            'total',
+            r'\mathit{total} = \sum_{g \in \mathcal{G},\ t \in \mathcal{T}} p_{g,t}',
+            id='a-scalar-expression-no-subscript-no-quantifier',
+        ),
+        pytest.param(
+            PLAIN,
+            'priced',
+            r'\mathrm{priced}_{g} = \mathrm{cost}_{g} \cdot 2 \qquad \forall\, g \in \mathcal{G}',
+            id='a-data-only-expression-so-the-symbol-is-upright',
+        ),
+        pytest.param(
+            CASED,
+            'headroom',
+            r'\mathrm{headroom}_{g,t} = \begin{cases} \mathrm{p}^{\mathrm{max}}_{g} & '
+            r'\text{if } \mathrm{pos}(t) = 0 \\ 0 & \text{otherwise} \end{cases} \qquad \forall\, g \in \mathcal{G},\ t \in \mathcal{T}',
+            id='a-cased-expression-keeps-its-cases-layout',
+        ),
+        pytest.param(
+            PLAIN,
+            'budgeted',
+            r'\sum_{g \in \mathcal{G}} p_{g,t} \cdot \mathrm{cost}_{g} \le 10 \qquad '
+            r'\forall\, t \in \mathcal{T} \,:\, \mathrm{load}_{t} > 0',
+            id='a-constraint-with-its-mask-on-the-quantifier-and-its-expression-inlined',
+        ),
+        pytest.param(
+            PLAIN,
+            'p',
+            r'0 \le p_{g,t} \le \mathrm{p}^{\mathrm{max}}_{g} \qquad \forall\, g \in \mathcal{G},\ t \in \mathcal{T}',
+            id='a-variable-prints-its-domain',
+        ),
+    ],
+)
+def test_an_entry_prints_the_line_the_whole_model_render_prints(model: dict, name: str, expected: str):
+    """The frame comes from the declared `dims` of a cased expression, a constraint or a variable, and from the body's own dims of a plain expression; the given/chosen cut a variable inside it decides."""
+    assert typeset_line(model, name, 'latex') == expected
+
+
+@EVERY_FORMAT
+def test_the_line_is_bare_math_with_its_quantifier(name: FormatName, fmt: Format):
+    """No label, no delimiters, no number: the caller lays it out."""
+    line = typeset_line(PLAIN, 'budgeted', name)
+    assert fmt.operators['forall'] in line and fmt.operators['such_that'] in line, 'quantifier and mask'
+    assert 'budgeted' not in line, 'the label is the name the caller already holds'
+    assert not line.startswith(('$', '\\begin')), 'math only, for a math context the caller controls'
+
+
+def test_a_line_on_its_own_inlines_the_expressions_it_uses_unless_told_otherwise():
+    """No Definitions section stands beside one line, so `budgeted` reads `spend` by body by default and by symbol on request."""
+    by_symbol = typeset_line(PLAIN, 'budgeted', 'latex', inline_expressions=False)
+    by_body = typeset_line(PLAIN, 'budgeted', 'latex')
+    assert by_symbol.startswith(r'\mathit{spend}_{t} \le 10')
+    assert by_body.startswith(r'\sum_{g \in \mathcal{G}} p_{g,t} \cdot \mathrm{cost}_{g} \le 10')
+    assert typeset_line(PLAIN, 'spend', 'latex', inline_expressions=True).startswith(r'\mathit{spend}_{t} ='), (
+        'asked for by name, a plain expression prints its definition whether or not its uses inline it'
+    )
+
+
+def test_a_symbol_table_renames_an_expression_either_way():
+    table = {'notation': 'latex', 'names': {'headroom': r'\bar h'}}
+    assert typeset_line(CASED, 'headroom', 'latex', symbols=table).startswith(r'\bar h_{g,t} =')
+    table = {'notation': 'latex', 'names': {'spend': 'S'}}
+    assert typeset_line(PLAIN, 'spend', 'latex', symbols=table).startswith('S_{t} =')
+
+
+def test_a_body_naming_another_expression_inlines_it_on_its_own_and_names_it_in_the_document():
+    """On its own, `double_spend` is complete only with `spend` substituted; in the document both are defined, each once, so a use prints the symbol."""
+    model = varied(PLAIN, **{'expressions.double_spend': 'spend * 2'})
+    assert typeset_line(model, 'double_spend', 'latex') == (
+        r'\mathit{double\_spend}_{t} = \left( \sum_{g \in \mathcal{G}} p_{g,t} \cdot \mathrm{cost}_{g} \right) '
+        r'\cdot 2 \qquad \forall\, t \in \mathcal{T}'
+    )
+    assert typeset_line(model, 'double_spend', 'latex', inline_expressions=False) == (
+        r'\mathit{double\_spend}_{t} = \mathit{spend}_{t} \cdot 2 \qquad \forall\, t \in \mathcal{T}'
+    )
+
+
+#: A row that adds a named term that opens with a minus.
+NEGATED_TERM = varied(
+    PLAIN,
+    **{
+        'expressions.drawn': '-spend + total',
+        'constraints.net': {'dims': ['snapshot'], 'expression': 'spend + drawn == 0'},
+    },
+)
+
+
+def test_a_substituted_term_that_opens_with_a_minus_prints_as_a_subtraction():
+    """`spend + drawn`, with `drawn: -spend + total`, printed `spend + -spend + total` once substituted."""
+    assert typeset_line(NEGATED_TERM, 'net', 'latex') == (
+        r'\sum_{g \in \mathcal{G}} p_{g,t} \cdot \mathrm{cost}_{g} '
+        r'- \left( \sum_{g \in \mathcal{G}} p_{g,t} \cdot \mathrm{cost}_{g} \right) '
+        r"+ \sum_{g \in \mathcal{G},\ t' \in \mathcal{T}} p_{g,t'} = 0 \qquad \forall\, t \in \mathcal{T}"
+    )
+
+
+def test_a_special_ordered_set_prints_the_line_the_document_prints_for_it():
+    """The document printed a set as its own row under Subject to, and asking for it by name was refused (#848)."""
+    spec = to_spec(EXAMPLES / 'sos.yaml').expand('piecewise')
+    line = typeset_line(spec, 'cost_curve', 'latex')
+    assert line == (
+        r'\left( \mathit{cost\_curve\_lam}_{b,g,t} \right)_{b \in \mathcal{B}} \in \mathrm{SOS}2 '
+        r'\qquad \forall\, g \in \mathcal{G},\ t \in \mathcal{T}'
+    )
+
+
+#: A column and a row family this file reads, each named by something that prints.
+GIVEN = varied(
+    PLAIN,
+    **{
+        'given.variables.flow': {'dims': ['snapshot']},
+        'given.constraints.clearing': {'dims': ['snapshot']},
+        'expressions.price': 'dual(clearing)',
+        'expressions.drawn': 'flow * 2',
+    },
+)
+
+
+@pytest.mark.parametrize(
+    ('model', 'name', 'match'),
+    [
+        pytest.param(
+            PLAIN,
+            'spent',
+            r"'spent' is not a named expression, condition, constraint, special ordered set, curve, assumption or variable.*spend",
+            id='a-near-miss',
+        ),
+        pytest.param(PLAIN, 'objective', r"'objective' is not a named expression", id='the-objective-has-no-name'),
+        pytest.param(GIVEN, 'flow', r"'flow' is a given variable.*no line of its own.*legend", id='a-given-variable'),
+        pytest.param(
+            GIVEN, 'clearing', r"'clearing' is a given constraint.*no line of its own.*legend", id='a-given-constraint'
+        ),
+    ],
+)
+def test_a_name_that_prints_no_line_of_its_own_is_refused(model: dict[str, Any], name: str, match: str):
+    with pytest.raises(SchemaError, match=match):
+        typeset_line(model, name, 'latex')
+
+
+def test_a_name_shared_by_a_constraint_and_a_variable_is_refused_rather_than_guessed():
+    """Constraints sit outside the flat namespace, so the model admits the pair; one line prints one of them."""
+    model = varied(PLAIN, **{'constraints.p': {'dims': ['snapshot', 'generator'], 'expression': 'p <= 1'}})
+    with pytest.raises(SchemaError, match="'p' is declared twice, as constraint and as variable"):
+        typeset_line(model, 'p', 'latex')
+
+
+def test_a_format_nobody_spells_is_refused():
+    with pytest.raises(ValueError, match="'docx' is not a format this package prints"):
+        typeset_line(PLAIN, 'spend', 'docx')  # pyrefly: ignore[bad-argument-type]  # the refusal under test
+
+
+# ---------------------------------------------------------------------------
+# The symbol table.
+# ---------------------------------------------------------------------------
+
+
+DEFAULTED = varied(
+    DISPATCH_MODEL,
+    **{
+        'dimensions.bus': {'dtype': 'str'},
+        'mappings.generator.bus': {'dim': 'bus', 'missing': 'absent'},
+        'parameters.p_max.missing': 1000,
+        'parameters.cost.missing': 1,
+        'parameters.load.missing': 0,
+        'parameters.floor': {'dims': [], 'missing': -1},
+        'parameters.online': {'dims': ['generator'], 'dtype': 'bool', 'missing': True},
+        'parameters.p_set': {'dims': ['generator'], 'missing': 'absent'},
+        'parameters.ramp': {'dims': ['generator']},
+    },
+)
+
+
+@EVERY_FORMAT
+def test_the_legend_prints_what_a_missing_row_means(name: FormatName, fmt: Format):
+    """The legend printed a value and left out a reading, so `absent`, `0` and a partial map looked complete."""
+    out = typeset(DEFAULTED, name)
+    for shown in (
+        fmt.math(number(1000, fmt)),
+        fmt.math(number(-1, fmt)),
+        fmt.math('1'),
+        fmt.mono('true'),
+        fmt.math(number(0, fmt)),
+        fmt.mono('absent'),
+    ):
+        assert f'{shown} where the data has no row' in out
+    absent = f'{fmt.mono("generator[bus]")} is {fmt.mono("absent")} where the data gives no label'
+    assert absent in out, 'a mapping that may give no label says so beside its subject'
+    assert out.count('where the data has no row') == 6, (
+        'six parameters say what a missing row means; `ramp` keeps the default, refused, and says nothing'
+    )
+    assert out.count('where the data gives no label') == 2, (
+        'the mapping says it under its subject and under its dimension'
+    )
+
+
+#: The dispatch model with a masked variable of each reading.
+MASKED = varied(
+    DISPATCH_MODEL,
+    **{
+        'parameters.on': {'dims': ['generator'], 'dtype': 'bool', 'missing': False},
+        'variables.spill': {'dims': ['snapshot', 'generator'], 'where': 'on', 'missing': 0},
+        'variables.store': {'dims': ['snapshot', 'generator'], 'where': 'on'},
+    },
+)
+
+
+#: The dispatch model with a curve on it, so one model has two readings and one
+#: table has to spell both.
+CURVED = varied(
+    DISPATCH_MODEL,
+    **{
+        'dimensions.bp': {'dtype': 'int', 'ordered': True},
+        'parameters.bp_x': {'dims': ['generator', 'bp']},
+        'parameters.bp_y': {'dims': ['generator', 'bp']},
+        'variables.op_cost': {'dims': ['snapshot', 'generator'], 'bounds': {'lower': 0}},
+        'piecewise.curve': {
+            'along': 'bp',
+            'dims': ['snapshot', 'generator'],
+            'links': {'p': ['p', 'bp_x'], 'op_cost': ['op_cost', 'bp_y']},
+        },
+    },
+)
+
+
+def test_one_table_spells_the_entries_a_file_states_and_the_rows_they_state():
+    """The weights are named after the entry, which no equation can carry, and the table that renames them has to render the file they came from too."""
+    spec = to_spec(CURVED)
+    table = {'notation': 'latex', 'names': {'curve_lam': r'\lambda'}}
+
+    assert r'\lambda' not in to_latex(spec, symbols=table, legend=False), 'no weight stands where the curve prints'
+    assert r'\lambda_{b,g,t}' in to_latex(spec.expand(), symbols=table, legend=False)
+
+
+def test_a_misspelled_name_is_still_a_typo_where_a_formulation_could_have_emitted_it():
+    with pytest.raises(SchemaError, match="Did you mean 'curve_lam'"):
+        to_latex(CURVED, symbols={'notation': 'latex', 'names': {'curve_laam': 'x'}})
+
+
+@pytest.mark.parametrize(
+    ('symbols', 'match'),
+    [
+        pytest.param({'names': {'p_maxx': 'x'}}, "Did you mean 'p_max'", id='a-misspelled-name'),
+        pytest.param(
+            {'dimensions': {'generatr': {'index': 'g'}}},
+            "Did you mean 'generator'",
+            id='a-misspelled-dimension',
+        ),
+        pytest.param({'symbols': {'p': 'x'}}, 'unknown section', id='an-unknown-section'),
+        pytest.param(
+            {'descriptions': {'p': 'the output'}},
+            r"unknown section\(s\) \['descriptions'\]",
+            id='a-table-still-carrying-descriptions',
+        ),
+        pytest.param({'dimensions': {'generator': {'letter': 'g'}}}, 'unknown key', id='an-unknown-key'),
+        pytest.param({'dimensions': ['generator']}, 'dimensions: must be a mapping', id='a-section-that-is-a-list'),
+        pytest.param({'names': 'p_max'}, 'names: must be a mapping', id='a-section-that-is-a-string'),
+    ],
+)
+def test_an_entry_naming_nothing_is_an_error_with_the_near_miss(symbols, match):
+    """A silent typo means a symbol that never applies and a reader who never finds out — so it fails, and says what it probably meant."""
+    with pytest.raises(SchemaError, match=match):
+        to_latex(DISPATCH_MODEL, symbols={'notation': 'latex', **symbols})
+
+
+@pytest.mark.parametrize(
+    ('render', 'symbols', 'match'),
+    [
+        pytest.param(
+            to_typst,
+            {'notation': 'latex', 'names': {'p_max': r'\bar p'}},
+            'written in latex, but this render is typst',
+            id='a-latex-table-into-typst',
+        ),
+        pytest.param(to_latex, TYPST_SYMBOLS, 'written in typst, but this render is latex', id='typst-table-latex'),
+        pytest.param(
+            to_markdown, TYPST_SYMBOLS, 'written in typst, but this render is latex', id='typst-table-markdown'
+        ),
+        pytest.param(to_latex, {'names': {'p': 'x'}}, "'notation:' is missing", id='a-table-that-does-not-say'),
+        pytest.param(
+            to_latex,
+            {'notation': 'latx', 'names': {'p': 'x'}},
+            "unknown notation 'latx'. Valid notations",
+            id='a-notation-outside-the-vocabulary',
+        ),
+    ],
+)
+def test_a_table_in_the_wrong_notation_refuses(render, symbols, match):
+    """#321 was this failing silently — LaTeX passed into a Typst document, breaking three tools later; now it stops at the call, naming both notations."""
+    with pytest.raises(SchemaError, match=match):
+        render(DISPATCH_MODEL, symbols=symbols)
+
+
+def test_an_empty_override_is_used_not_fallen_through():
+    tex = to_latex(DISPATCH_MODEL, symbols={'notation': 'latex', 'names': {'p_max': ''}})
+    assert r'p^{\mathrm{max}}' not in tex, 'an entry in the table is used verbatim, even empty — never re-derived'
+
+
+@EVERY_FORMAT
+def test_typeset_symbols_returns_the_symbols_the_document_prints(name: FormatName, fmt: Format):
+    """A tool that lays out its own legend reads each symbol as `typeset` prints it."""
+    symbols = typeset_symbols(golden.MODEL, name)
+    printed = typeset(golden.MODEL, name)
+    returned = [*symbols.name.values(), *symbols.index.values(), *symbols.set.values()]
+    assert [s for s in returned if s not in printed] == [], 'every returned symbol appears in the typeset document'

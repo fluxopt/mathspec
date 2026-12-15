@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import re
+from pathlib import Path
 from typing import get_args
 
 import pytest
@@ -14,9 +15,10 @@ import pytest
 from mathspec import to_spec, typeset_line
 from mathspec._piecewise import Emitted, assumptions_of, expand_piecewise
 from mathspec.errors import LanguageError, SchemaError
-from mathspec.program import Assumption, VariableReference, assumption_message
+from mathspec.program import Assumption, Join, Translate, VariableReference, WindowSum, assumption_message, walk
 from mathspec.spec import Curvature
-from tests.fixtures import DISPATCH_MODEL, expanded, raw_of, spec_of, varied
+from tests.fixtures import DISPATCH_MODEL, EXAMPLES, SMALL_MODEL, expanded, raw_of, spec_of, varied
+from tools.render_tex import models
 
 #: Larger than a minimal probe on purpose: a curve that exercises adjacency
 #: binaries and links is not something a smaller one can stand in for.
@@ -1581,3 +1583,134 @@ def test_an_incremental_gate_over_dims_a_walk_keeps_is_read_as_written():
     """The gate was read through the link's mapping whatever it carried, so a status over `snapshot` alone loaded and then failed to expand: the lookup had no `generator` to join on."""
     spec = spec_of(INCREMENTAL, **{'variables.status': {'dims': ['snapshot'], 'domain': 'binary'}})
     assert spec.expand().constraints['coupling_power'].expression.startswith('(power) == bp_power * (status) + ')
+
+
+# ---------------------------------------------------------------------------
+# `sos:` as a formulation: what a set is written out as, and what it may not lose.
+# ---------------------------------------------------------------------------
+
+
+#: A set over a bounded member, which is the smallest model `expand('sos')` acts on.
+PICKED = varied(
+    SMALL_MODEL,
+    **{
+        'parameters.floor': {'dims': ['g']},
+        'parameters.ch': {'dims': ['h']},
+        'variables.p.bounds': {'lower': 0, 'upper': 10},
+        'constraints': {'used': {'dims': ['g'], 'expression': 'p <= c'}},
+        'sos': {'pick': {'variable': 'p', 'along': 'g', 'type': 1}},
+    },
+)
+
+#: The curve of `examples/sos.yaml`, as a dict a test can vary.
+CURVE = {
+    'dimensions': {'snapshot': {'dtype': 'int'}, 'bp': {'dtype': 'int', 'ordered': True}},
+    'parameters': {'load': {'dims': ['snapshot']}, 'bp_x': {'dims': ['bp']}, 'bp_y': {'dims': ['bp']}},
+    'variables': {
+        'p': {'dims': ['snapshot'], 'bounds': {'lower': 0, 'upper': 100}},
+        'op_cost': {'dims': ['snapshot'], 'bounds': {'lower': 0}},
+    },
+    'piecewise': {
+        'cost_curve': {
+            'along': 'bp',
+            'dims': ['snapshot'],
+            'method': 'sos2',
+            'links': {'p': ['p', 'bp_x'], 'op_cost': ['op_cost', 'bp_y']},
+        }
+    },
+    'constraints': {'balance': {'dims': ['snapshot'], 'expression': 'p == load'}},
+    'objective': {'sense': 'minimize', 'expression': 'sum(op_cost, over=snapshot)'},
+}
+
+
+def test_a_bound_looked_up_through_an_absent_mapping_is_absent_where_the_mapping_has_no_row():
+    """`missing: absent` on `g[h]` leaves `at(ch, by=g[h])` with no value at a member `g[h]` has no row for."""
+    spec = spec_of(varied(PICKED, **{'mappings.g.h.missing': 'absent', 'variables.p.bounds.upper': 'at(ch, by=g[h])'}))
+    upper = spec.program.variables['p'].upper
+
+    assert isinstance(upper, Join) and upper.columns.table.partial == ('h',), 'the bound reads the mapping as declared'
+    assert spec.expand('sos').constraints['pick_nonzero'].expression == 'p <= at(ch, by=g[h]) * (pick_seg)'
+
+
+def test_a_set_carries_no_coefficient_of_its_own():
+    """`bound:` replaced the member's upper bound in the linking row."""
+    with pytest.raises(SchemaError, match="unknown key 'bound' in a sos entry"):
+        spec_of(varied(PICKED, **{'sos.pick.bound': 500}))
+
+
+def test_a_coefficient_of_one_is_left_out_of_the_row_rather_than_printed():
+    """A binary carries no `bounds:`, and its upper bound is 1 all the same — which multiplies nothing."""
+    spec = spec_of(varied(PICKED, **{'variables.p': {'dims': ['g'], 'domain': 'binary'}}))
+
+    assert spec.expand('sos').constraints['pick_nonzero'].expression == 'p <= (pick_seg)'
+
+
+def test_a_member_whose_neighbour_is_masked_keeps_its_adjacency_row():
+    """The row read the binary of the segment before a member through `shift`, and an absent input to `shift` takes the row with it (#993)."""
+    spec = spec_of(varied(PICKED, **{'variables.p.where': 'flag', 'sos.pick.type': 2}))
+    row = spec.expand('sos').program.constraints['pick_adjacency']
+
+    shifted = [node for node in walk(row.rhs) if isinstance(node, Translate)]
+    windows = [node for node in walk(row.rhs) if isinstance(node, WindowSum)]
+    assert not shifted, 'no read of a binary through shift, whose absent input drops the row'
+    assert [(w.operand, w.along, w.width) for w in windows] == [(VariableReference('pick_seg', dims=('g',)), 'g', 2)], (
+        'one window over the segment of the member and the one before it'
+    )
+
+
+# ---------------------------------------------------------------------------
+# `Spec.expand`: what it takes, what comes back, and what data still attaches to it.
+# ---------------------------------------------------------------------------
+
+
+#: One directory per rule: a `before.yaml`, and the `after.yaml` it expands to,
+#: written by hand. A name ending in `-piecewise` or `-sos` asks for that kind
+#: alone, and any other name asks for both.
+PAIRS = Path(__file__).parent / 'expand'
+
+
+#: Every model the repository ships, which is what the sources invariant is
+#: asserted over — the same corpus the LaTeX gate renders.
+MODELS = models()
+
+
+@pytest.mark.parametrize('case', sorted(PAIRS.iterdir()), ids=lambda case: case.name)
+def test_a_model_expands_to_the_file_written_beside_it(case: Path):
+    """Both files load and print through the same code, so `after.yaml` may leave a default out and still be compared whole: every name, bound, row and assumption."""
+    kinds = [kind for kind in ('piecewise', 'sos') if case.name.endswith(f'-{kind}')]
+    expanded = to_spec(case / 'before.yaml').expand(*kinds)
+
+    assert expanded.to_yaml() == to_spec(case / 'after.yaml').to_yaml()
+
+
+@pytest.mark.parametrize(
+    'kinds',
+    [
+        pytest.param(('reformulate',), id='a-verb-rather-than-a-kind'),
+        pytest.param(('piecewise', 'sos1'), id='one-known-and-one-not'),
+    ],
+)
+def test_a_kind_this_language_does_not_have_is_refused_naming_both(kinds):
+    with pytest.raises(ValueError, match=re.escape("is not a formulation. Expand 'piecewise' and 'sos'")):
+        spec_of(CURVE).expand(*kinds)
+
+
+#: The two methods a curve is exact for only under a condition on its numbers,
+#: which is the contract an expansion must not drop.
+ASSUMED = [
+    pytest.param(EXAMPLES / 'piecewise_lp.yaml', id='lp'),
+    pytest.param(EXAMPLES / 'piecewise.yaml', id='convex'),
+]
+
+
+@pytest.mark.parametrize('model', ASSUMED)
+def test_what_a_curve_assumes_of_its_numbers_rides_on_the_expansion_too(model):
+    """`lp` and `convex` are exact only for a curve of the right shape, which no load decides."""
+    spec = spec_of(model)
+    stated = spec.expand('piecewise').program.assumptions
+    written_out = spec.expand().program.assumptions
+
+    assert {'cost_curve_increasing', 'cost_curve_curvature'} <= set(stated), (
+        'the breakpoints increase and the curve bends one way, both checked where the data is'
+    )
+    assert written_out == stated, 'and the expansion carries every condition the entry came with'

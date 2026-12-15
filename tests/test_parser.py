@@ -4,14 +4,23 @@
 
 """The grammar and its parser, which reads an expression string and a where string alike."""
 
+from __future__ import annotations
+
+import dataclasses
+import itertools
 import operator
+import os
+import re
+from collections import Counter
+from collections.abc import Iterator, Mapping
 from dataclasses import FrozenInstanceError
+from random import Random
 
 import pytest
 
 from mathspec import to_spec
-from mathspec._grammar import parse
-from mathspec._operators import OPERATOR_NAMES
+from mathspec._grammar import NAME, RESERVED, _parser, parse
+from mathspec._operators import AMOUNTS, BUILTINS, OPERATOR_NAMES
 from mathspec._syntax import (
     AndNode,
     BinaryOperatorNode,
@@ -30,6 +39,8 @@ from mathspec._syntax import (
 from mathspec.errors import SchemaError
 from mathspec.program import And, ParameterDefined, _conjuncts
 from mathspec.spec import is_name
+from tests.grammar.generate import TOKEN, example_strings, nested_shapes, strings
+from tests.grammar.oracle import Grammar, Refused, oracle
 
 
 def test_the_five_words_are_words_in_every_string():
@@ -439,3 +450,159 @@ def test_a_label_prints_as_text_that_reads_back_as_the_label(label):
 def test_parentheses_cost_no_depth():
     """Sixty redundant parentheses were refused as nesting past 100 levels, when pyparsing ran out of stack (#1041)."""
     assert parse('(' * 5000 + 'x' + ')' * 5000) == NameNode('x'), 'five thousand parentheses around a name are the name'
+
+
+# ---------------------------------------------------------------------------
+# The grammar reads every string the frozen pyparsing grammars read, as the tree they built (#1041, #1040, #1054).
+# ---------------------------------------------------------------------------
+
+
+ROUNDS = int(os.environ.get('MATHSPEC_GRAMMAR_FUZZ', '1'))
+
+CHUNKS = 16
+
+PER_CHUNK = 400
+
+GRAMMARS: tuple[Grammar, ...] = ('expression', 'condition')
+
+NAME_FIELDS = frozenset({'name', 'table', 'columns', 'names'})
+
+NUMBER = re.compile(r'[0-9]+\.?[0-9]*(?:[eE][+-]?[0-9]+)?')
+
+WORD = re.compile(NAME)
+
+
+def package(text: str) -> object:
+    """What the package's parser makes of *text*, past its memo, in the oracle's terms."""
+    try:
+        return parse.__wrapped__(text)
+    except SchemaError as error:
+        return Refused('too deep' if 'levels the language admits' in str(error) else 'syntax')
+
+
+def shape(node: object) -> object:
+    """*node* as nested tuples of type names and values, so a keyword's order and a number's type count too."""
+    if isinstance(node, Refused):
+        return ('refused', 'too deep' if node.why == 'out of stack' else node.why)
+    if dataclasses.is_dataclass(node) and not isinstance(node, type):
+        return (type(node).__name__, *(shape(getattr(node, field.name)) for field in dataclasses.fields(node)))
+    if isinstance(node, Mapping):
+        return tuple((key, shape(value)) for key, value in node.items())
+    if isinstance(node, tuple):
+        return tuple(shape(item) for item in node)
+    return (type(node).__name__, repr(node))
+
+
+def names_in(node: object) -> Iterator[str]:
+    """Every name *node* holds: of an entry, a callee, a keyword, a dimension table or a column."""
+    if isinstance(node, Mapping):
+        for key, value in node.items():
+            yield key
+            yield from names_in(value)
+    elif isinstance(node, tuple):
+        for item in node:
+            yield from names_in(item)
+    elif dataclasses.is_dataclass(node) and not isinstance(node, type):
+        for field in dataclasses.fields(node):
+            value = getattr(node, field.name)
+            if field.name in NAME_FIELDS and isinstance(value, str):
+                yield value
+            elif field.name in NAME_FIELDS and isinstance(value, tuple):
+                yield from value
+            else:
+                yield from names_in(value)
+
+
+def rearranged(grammar: Grammar, text: str) -> bool:
+    """Whether the package read *text*, which the oracle refuses, out of tokens the oracle knows."""
+    tokens = _parser().lex(text)
+    return isinstance(oracle(grammar, ' '.join(text[token.start_pos : token.end_pos] for token in tokens)), Refused)
+
+
+def against_a_name(text: str) -> bool:
+    """Whether *text* writes a number directly before a name, by the generator's own tokens."""
+    tokens = TOKEN.findall(text)
+    return any(NUMBER.fullmatch(left) and WORD.fullmatch(right) for left, right in itertools.pairwise(tokens))
+
+
+def excused(grammar: Grammar, text: str, old: object, new: object) -> bool:
+    """Whether the two part in one of the ways the module docstring names."""
+    if isinstance(old, Refused) and old.why == 'out of stack':
+        return True
+    if old == Refused('syntax') and not isinstance(new, Refused):
+        return rearranged(grammar, text)
+    if isinstance(old, Refused) or new == Refused('too deep'):
+        return False
+    if new == Refused('syntax') and against_a_name(text):
+        return True
+    return any(name.upper() in {word.upper() for word in RESERVED} for name in names_in(old))
+
+
+def disagreement(grammar: Grammar, text: str) -> str | None:
+    """Where the package and the oracle part on *text*, outside the excused differences, as a line to print."""
+    old, new = oracle(grammar, text), package(text)
+    if shape(old) == shape(new) or excused(grammar, text, old, new):
+        return None
+    return f'{grammar} {text!r}\n    oracle:  {old!r}\n    package: {new!r}'
+
+
+def _report(found: list[str]) -> str:
+    shown = '\n'.join(found[:12])
+    return f'{len(found)} strings read differently, the first {min(len(found), 12)}:\n{shown}'
+
+
+def test_every_string_in_the_examples_reads_as_the_oracle_reads_it():
+    found = [line for text in example_strings() for grammar in GRAMMARS if (line := disagreement(grammar, text))]
+    assert not found, _report(found)
+
+
+@pytest.mark.parametrize('chunk', range(CHUNKS))
+def test_written_and_mutated_strings_read_as_the_oracle_reads_them(chunk):
+    found = []
+    for round_ in range(ROUNDS):
+        for grammar, text in strings(Random(f'{round_}:{chunk}'), PER_CHUNK):
+            if line := disagreement(grammar, text):
+                found.append(line)
+    assert not found, _report(found)
+
+
+@pytest.mark.parametrize('grammar', GRAMMARS)
+def test_each_way_of_nesting_stops_where_the_oracle_stops(grammar):
+    """The seeded strings land on the cap itself too rarely to pin it, so each shape is read at either side of it."""
+    found = [
+        line for n in range(98, 103) for text in nested_shapes(grammar, n) if (line := disagreement(grammar, text))
+    ]
+    assert not found, _report(found)
+
+
+def test_the_strings_reach_both_trees_and_refusals():
+    """A fuzzer whose strings all fail to parse compares only refusals; one whose strings all parse never sees one."""
+    tally: Counter[tuple[Grammar, bool]] = Counter()
+    for grammar, text in strings(Random('reach'), PER_CHUNK):
+        tally[grammar, isinstance(oracle(grammar, text), Refused)] += 1
+    for grammar in GRAMMARS:
+        trees, refusals = tally[grammar, False], tally[grammar, True]
+        assert trees >= PER_CHUNK // 4, f'{grammar}: {trees} of {PER_CHUNK} strings parse, under a quarter'
+        assert refusals >= PER_CHUNK // 4, f'{grammar}: {refusals} of {PER_CHUNK} strings are refused, under a quarter'
+
+
+def test_the_examples_give_the_fuzzer_real_strings():
+    """The corpus is read off the YAML without the parser, so a broken walk would leave it with prose alone."""
+    parsed = Counter(
+        grammar for text in example_strings() for grammar in GRAMMARS if not isinstance(oracle(grammar, text), Refused)
+    )
+    assert parsed['expression'] >= 300, f'{parsed["expression"]} example strings parse as expressions, under 300'
+    assert parsed['condition'] >= 300, f'{parsed["condition"]} example strings parse as conditions, under 300'
+
+
+# ---------------------------------------------------------------------------
+# The closed operator set, and every table keyed by it.
+# ---------------------------------------------------------------------------
+
+
+def test_the_amount_words_cover_every_operator_taking_an_amount():
+    """An operator added to `BUILTINS` alone fails as a `KeyError` inside resolution (#401)."""
+    keys = frozenset(name for name, builtin in BUILTINS.items() if builtin.required_value_kwargs)
+    assert frozenset(AMOUNTS) == keys, (
+        f'missing rows: {sorted(keys - set(AMOUNTS))}; stray rows: {sorted(set(AMOUNTS) - keys)}'
+    )
