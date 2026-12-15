@@ -481,10 +481,6 @@ def _demand(target: str = 'injection', body: object = '-load', dims: list[str] =
     }
 
 
-# ---------------------------------------------------------------------------
-# ---------------------------------------------------------------------------
-
-
 def test_a_term_round_trips_with_what_it_adds_to():
     written = to_spec(DEMAND).to_dict()['expressions']['demand_injection']
     assert written == {'expression': '-load', 'adds_to': 'injection'}, 'a term is written as a mapping to carry it'
@@ -566,10 +562,6 @@ def test_the_advice_says_the_file_adds_a_term():
     assert note.subject == 'injection'
     assert 'adds a term to it' in note.text
     assert 'merge()' in note.text, 'merge completes it, not a host model'
-
-
-# ---------------------------------------------------------------------------
-# ---------------------------------------------------------------------------
 
 
 def test_merging_adds_the_terms_by_name_in_the_order_given_and_keeps_them():
@@ -865,10 +857,6 @@ def test_a_patch_changes_a_term_s_body_and_keeps_what_it_adds_to(body):
     doubled = override(DEMAND, [{'expressions': {'demand_injection': body}}])
     assert doubled.expressions['demand_injection'].expression == '-2 * load'
     assert doubled.expressions['demand_injection'].adds_to == 'injection'
-
-
-# ---------------------------------------------------------------------------
-# ---------------------------------------------------------------------------
 
 
 def test_the_legend_names_the_term_the_file_adds():

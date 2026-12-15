@@ -65,10 +65,6 @@ def test_the_model_description_opens_the_document(name: FormatName, fmt: Format,
     assert 'least-cost dispatch' not in typeset(DISPATCH_MODEL, name), 'a model without one prints no empty paragraph'
 
 
-# ---------------------------------------------------------------------------
-# ---------------------------------------------------------------------------
-
-
 #: Every character the three formats have to escape, in prose a
 #: modeller would plausibly write: the underscore in a coordinate's name is
 #: what #827 hit, on a description `examples/ports/pypsa_ac_dc.yaml` carried.

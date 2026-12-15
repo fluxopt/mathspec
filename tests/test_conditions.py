@@ -136,10 +136,6 @@ def test_cases_split_by_a_named_condition_are_proved_apart_through_its_condition
     assert to_spec(varied(SMALL_MODEL, **{'conditions.a': 'flag', 'expressions.e': apart}))
 
 
-# ---------------------------------------------------------------------------
-# ---------------------------------------------------------------------------
-
-
 def test_a_fragment_reads_another_file_s_named_condition_as_boolean_data():
     """#803's ramp read `active == 1` under `given: expressions:`, which a where may not read."""
     program = to_spec(RAMPING).program
@@ -194,10 +190,6 @@ def test_two_fragments_that_define_one_named_condition_collide():
     other = {'dimensions': DIMS, 'parameters': {'retired': {'dims': ['generator'], 'dtype': 'bool'}}}
     with pytest.raises(LanguageError, match=r"fragments '#1' and '#2' both declare the condition 'stands'"):
         merge([CORE, {**other, 'conditions': {'stands': 'NOT retired'}}])
-
-
-# ---------------------------------------------------------------------------
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize('fmt', sorted(FORMATS))

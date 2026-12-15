@@ -40,9 +40,6 @@ from mathspec.program import ComparisonOperator, ConstraintSense
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
-# ---------------------------------------------------------------------------
-# ---------------------------------------------------------------------------
-
 
 _WHITESPACE = {'t': '\t', 'n': '\n', 'f': '\f', 'r': '\r'}
 
@@ -147,9 +144,6 @@ def _make_power(tokens: pp.ParseResults) -> ParsedNode:
 
 ARITHMETIC, _GRAMMAR, COLUMNS = _build_grammar('\\')
 
-# ---------------------------------------------------------------------------
-# ---------------------------------------------------------------------------
-
 
 def _condition_call(tokens: pp.ParseResults) -> FunctionCallNode:
     """The call node, with a keyword given twice refused as the arithmetic grammar refuses it."""
@@ -235,8 +229,6 @@ _CONDITION_GRAMMAR = _build_condition_grammar()
 _GRAMMAR.parse_with_tabs()
 _CONDITION_GRAMMAR.parse_with_tabs()
 
-# ---------------------------------------------------------------------------
-# ---------------------------------------------------------------------------
 
 Grammar = Literal['expression', 'condition']
 

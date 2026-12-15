@@ -168,10 +168,6 @@ def test_a_dual_prints_the_constraint_symbol_not_a_same_named_variable(name: For
     )
 
 
-# ---------------------------------------------------------------------------
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.parametrize(
     ('name', 'expected'),
     [
@@ -201,10 +197,6 @@ def test_a_given_quantity_is_upright(name: str, expected: str):
     assert _derive_name_symbol(name, frozenset({'p', 'soc'}), LATEX, upright=True) == expected
 
 
-# ---------------------------------------------------------------------------
-# ---------------------------------------------------------------------------
-
-
 def summations(text: str, fmt: Format) -> int:
     """How many summations *text* opens, derived from the format's own spelling."""
     return text.count(fmt.summation('DOMAIN', 'BODY').split('DOMAIN')[0])
@@ -214,10 +206,6 @@ def summations(text: str, fmt: Format) -> int:
 @EVERY_FORMAT
 def test_every_operator_probe_renders(path, name: FormatName, fmt: Format):
     assert typeset(path, name).strip(), f'{path.name} rendered empty as {name}'
-
-
-# ---------------------------------------------------------------------------
-# ---------------------------------------------------------------------------
 
 
 #: Two dimension tables a call can leave a column unread. A sum between the two
@@ -257,14 +245,6 @@ def test_a_value_column_the_call_consumes_is_a_condition_like_a_produced_one():
         r'\sum_{g \in \mathcal{G},\ b \in \mathcal{B} \,:\, '
         r'\mathrm{bus}(g) = b \wedge \mathrm{technology}(g) = e}'
     ) in row, 'both columns the call touches are read, the key column first'
-
-
-# ---------------------------------------------------------------------------
-# ---------------------------------------------------------------------------
-
-
-# ---------------------------------------------------------------------------
-# ---------------------------------------------------------------------------
 
 
 #: Two frames over generators, a mapping onto buses and a boolean mask — what the

@@ -708,9 +708,6 @@ def test_a_dimension_only_a_given_entry_indexes_is_in_use():
     assert not unreached, 'a dimension a given column or row family is indexed by is used'
 
 
-# ---------------------------------------------------------------------------
-# ---------------------------------------------------------------------------
-
 #: A cost file: it reads the fleet's output and its price, and declares
 #: neither. The price is data the fleet file declares.
 PRICED = {
@@ -781,9 +778,6 @@ def test_the_advice_names_a_given_parameter_as_data_a_consumer_binds():
     notes = {note.subject: note.text for note in advice(PRICED) if note.kind == 'given'}
     assert 'gen_cost' in notes and 'parameter' in notes['gen_cost']
 
-
-# ---------------------------------------------------------------------------
-# ---------------------------------------------------------------------------
 
 #: A component file that defines the injection.
 INJECTOR = {

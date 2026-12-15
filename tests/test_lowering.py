@@ -103,10 +103,6 @@ def dispatch_program(dispatch_spec) -> Program:
     return dispatch_spec.program
 
 
-# ---------------------------------------------------------------------------
-# ---------------------------------------------------------------------------
-
-
 def test_program_structure(dispatch_program):
     assert list(dispatch_program.parameters) == ['capacity', 'cost', 'load'], 'keyed by name, sorted by name'
     ((vname, v),) = dispatch_program.variables.items()

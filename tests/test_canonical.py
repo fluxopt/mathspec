@@ -301,9 +301,6 @@ def test_diff_exits_2_when_either_file_is_refused(tmp_path, capsys, broken):
     assert captured.out == '', 'and no diff on stdout'
 
 
-# ---------------------------------------------------------------------------
-# ---------------------------------------------------------------------------
-
 #: The leaves a generated tree draws from. Two names that share a prefix and one
 #: that sorts last make an ordering mistake visible.
 LEAVES = ['a', 'b', 'c', 'd', 'long_name']

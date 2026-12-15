@@ -2,6 +2,19 @@
 #
 # SPDX-License-Identifier: MIT
 
+models:
+  edges: &edges
+    dimensions:
+      t: { dtype: int, ordered: true }
+      g: { dtype: str, ordered: true }
+    parameters:
+      cap: { dims: [g] }
+      lead: { dims: [g], dtype: int }
+    variables:
+      p: { dims: [t, g], bounds: { lower: 0, upper: 1 } }
+    constraints:
+      k: { dims: [t, g], expression: p <= 1 }
+
 verdicts:
   an-expression-not-over-its-dims:
     spec: DISPATCH_MODEL
@@ -395,3 +408,182 @@ verdicts:
     expression: shift(cost, along=generator, offset=1, edge='wrap', within=gen_zone[zone])
     raises: DimensionError
     says: within=gen_zone[zone]) joins on ['snapshot']
+  stray-dim-in-a-constraint:
+    spec: BASE
+    patch: { constraints.stray: { dims: [snapshot], expression: p <= p_max } }
+    says: "carries dims ['generator'] that are not in its dims:"
+    raises: DimensionError
+  dims-dim-the-equation-never-uses:
+    spec: BASE
+    patch: { constraints.unused: { dims: [snapshot, generator, bus], expression: p <= p_max } }
+    says: does not carry ['bus']
+    raises: DimensionError
+  where-dim-outside-the-frame:
+    spec: BASE
+    patch: { variables.cap: { dims: [generator], where: load > 0 } }
+    says: where-parameter 'load' reads dims ['bus', 'snapshot']
+    raises: DimensionError
+  where-comparison-on-a-dim-outside-the-frame: { spec: BASE, patch: { variables.cap: { dims: [generator], where: snapshot > 0 } }, says: where-dimension 'snapshot', raises: DimensionError }
+  two-dim-faults:
+    spec: BASE
+    patch:
+      {
+        constraints.over_bus: { dims: [], expression: "sum(sum(p, over=bus), over=generator) <= 1" },
+        constraints.along_bus: { dims: [generator], expression: "shift(cost, along=snapshot, offset=1, edge='wrap') <= 1" },
+      }
+    says: [sum(over=bus), shift(along=snapshot)]
+    raises: DimensionError
+  and-a-name-nothing-declares:
+    spec: BASE
+    patch:
+      {
+        constraints.over_bus: { dims: [], expression: "sum(sum(p, over=bus), over=generator) <= 1" },
+        constraints.along_bus: { dims: [generator], expression: "shift(cost, along=snapshot, offset=1, edge='wrap') <= 1" },
+        constraints.typo: { dims: [], expression: sum(nothing) <= 1 },
+      }
+    says: [sum(over=bus), shift(along=snapshot), "'nothing'"]
+    raises: SchemaError
+  a-condition-read-through-a-dim-it-lacks:
+    spec: BASE
+    patch: { constraints.read: { dims: [generator], where: "at(cost > 0, by=generator[bus])", expression: "sum(p, over=snapshot) <= 1" } }
+    says: ["joins on ['bus'], which the condition does not carry"]
+    raises: DimensionError
+  a-partial-list:
+    spec: SPREAD
+    patch: { constraints.probe: { dims: [unit, snapshot], expression: "at(flow, by=connection[unit]) >= 0" } }
+    says: ["at(by=connection[unit]) lists ['unit'] of the members ['port', 'unit'] of 'connection'", "at(flow, by=connection[port, unit])", "sum(flow, over=connection, by=connection[unit])"]
+    raises: DimensionError
+  a-partial-list-in-a-condition:
+    spec: SPREAD
+    patch: { variables.w.where: "at(open, by=connection[port])" }
+    says: ["Variable 'w': at(by=connection[port]) lists ['port'] of the members ['port', 'unit']", "at(<operand>, by=connection[port, unit])"]
+    raises: DimensionError
+  an-operand-over-every-member-meets-the-dimension:
+    spec: SPREAD
+    patch: { constraints.probe: { dims: [unit, port, snapshot], expression: w <= flow } }
+    says: ["w is over 'port' and 'unit', the members of 'connection', and flow is over 'connection'", "The entry is over the members, so write at(flow, by=connection[port, unit])"]
+    raises: DimensionError
+  a-constraint-over-the-members-reads-the-dimension:
+    spec: SPREAD
+    patch: { constraints.probe: { dims: [unit, port, snapshot], expression: flow >= 0 } }
+    says: ["carries dims ['connection'] that are not in its dims", "at(flow, by=connection[port, unit])"]
+    raises: DimensionError
+  a-named-expression-over-the-members-reads-the-dimension:
+    spec: SPREAD
+    patch: { expressions.e: { dims: [unit, port, snapshot], expression: 2 * flow } }
+    says: ["the body carries dims ['connection']", "at(flow, by=connection[port, unit])"]
+    raises: DimensionError
+  a-bound-over-the-dimension:
+    spec: SPREAD
+    patch: { variables.w.bounds.upper: limit }
+    says: ["parameter 'limit' has dims ['connection'] outside", "at(limit, by=connection[port, unit])"]
+    raises: DimensionError
+  a-where-over-the-dimension:
+    spec: SPREAD
+    patch: { variables.w.where: open }
+    says: ["reads dims ['connection'] outside the declared dims", "at(open, by=connection[port, unit])"]
+    raises: DimensionError
+  a-piecewise-link-that-walks-every-member:
+    spec: SPREAD
+    patch:
+      {
+        parameters.xs: { dims: [period] },
+        parameters.ys: { dims: [period] },
+        variables.a: { dims: [unit, port] },
+        variables.b: { dims: [connection] },
+        piecewise.curve: { dims: [connection], along: period, links: { x: { expression: a, values: xs, by: "connection[unit, port]" }, y: [b, ys] } },
+      }
+    says: ["piecewise 'curve' link 'x': by: connection[unit, port] names members of 'connection'", "at(<expression>, by=connection[unit, port])"]
+    raises: DimensionError
+  a-piecewise-link-that-walks-one-member:
+    spec: SPREAD
+    patch:
+      {
+        parameters.xs: { dims: [period] },
+        parameters.ys: { dims: [period] },
+        variables.a: { dims: [unit] },
+        variables.b: { dims: [connection] },
+        piecewise.curve: { dims: [connection], along: period, links: { x: { expression: a, values: xs, by: "connection[unit]" }, y: [b, ys] } },
+      }
+    says: ["piecewise 'curve' link 'x': by: connection[unit] names members of 'connection'", "at(<expression>, by=connection[unit])"]
+    raises: DimensionError
+  a-piecewise-link-that-walks-the-key:
+    spec: SPREAD
+    patch:
+      {
+        parameters.xs: { dims: [period] },
+        parameters.ys: { dims: [period] },
+        variables.a: { dims: [connection] },
+        variables.b: { dims: [connection] },
+        piecewise.curve: { dims: [connection], along: period, links: { x: { expression: a, values: xs, by: "connection[connection]" }, y: [b, ys] } },
+      }
+    says: ["at(by=connection[connection]) names ['connection'], a key column of 'connection'"]
+    raises: SchemaError
+  a-mapping-keyed-by-the-dimension-is-no-spread:
+    spec: SPREAD
+    patch: { constraints.probe: { dims: [bus, snapshot], expression: "at(flow, by=connection[bus]) >= 0" } }
+    says: ["at(by=connection[bus]) joins on ['bus']", use sum() instead]
+    raises: DimensionError
+  a-shift-along-the-dimension:
+    spec: SPREAD
+    patch: { constraints.probe: { dims: [unit, port, snapshot], expression: "shift(at(flow, by=connection[unit, port]), along=connection, offset=1, edge='wrap') >= 0" } }
+    says: [shift(along=connection) reads the order of 'connection']
+    raises: SchemaError
+  bound-parameter-dim-outside-dims:
+    spec: BASE
+    patch: { variables.cap: { dims: [generator], bounds: { lower: 0, upper: load } } }
+    says: bounds.upper parameter 'load' has dims ['bus', 'snapshot']
+    raises: DimensionError
+  bound-parameter-dim-outside-dims-on-a-binary:
+    spec: BASE
+    patch: { variables.cap: { dims: [generator], domain: binary, bounds: { upper: load } } }
+    says: bounds.upper parameter 'load' has dims ['bus', 'snapshot']
+    raises: DimensionError
+  a-shift-over-data-with-no-edge:
+    why: "A file accepted by one door and refused by the next is the bug these close (#193)."
+    spec: *edges
+    patch: { constraints.k.expression: "p <= shift(cap, along=g, offset=1)" }
+    says: "leaves the vacated positions with no value"
+    raises: SchemaError
+  a-named-offset-with-no-edge:
+    why: "A file accepted by one door and refused by the next is the bug these close (#193)."
+    spec: *edges
+    patch: { constraints.k.expression: "p <= shift(p, along=t, offset=lead)" }
+    says: "a named offset cannot leave its vacated positions absent yet"
+    raises: SchemaError
+  a-nonzero-edge-over-a-variable:
+    why: "A file accepted by one door and refused by the next is the bug these close (#193)."
+    spec: *edges
+    patch: { constraints.k.expression: "p <= shift(p, along=t, offset=1, edge=2)" }
+    says: "over a variable only edge=0 is allowed"
+    raises: SchemaError
+  a-numeric-edge-on-a-window:
+    why: "A file accepted by one door and refused by the next is the bug these close (#193)."
+    spec: *edges
+    patch: { constraints.k.expression: "p <= sum_back(p, along=t, window=2, edge=0)" }
+    says: "takes 'wrap' or nothing"
+    raises: SchemaError
+  a-fractional-amount:
+    why: "A file accepted by one door and refused by the next is the bug these close (#193)."
+    spec: *edges
+    patch: { constraints.k.expression: "p <= shift(p, along=t, offset=1.5, edge='wrap')" }
+    says: "must be a whole number"
+    raises: SchemaError
+  a-zero-window:
+    why: "A negative literal once slipped past the load-time test (#222)."
+    spec: *edges
+    patch: { constraints.k.expression: "p <= sum_back(p, along=t, window=0)" }
+    says: "at least 1"
+    raises: SchemaError
+  a-fractional-window:
+    why: "A negative literal once slipped past the load-time test (#222)."
+    spec: *edges
+    patch: { constraints.k.expression: "p <= sum_back(p, along=t, window=1.5)" }
+    says: "at least 1"
+    raises: SchemaError
+  a-negative-window:
+    why: "A negative literal once slipped past the load-time test (#222)."
+    spec: *edges
+    patch: { constraints.k.expression: "p <= sum_back(p, along=t, window=-2)" }
+    says: "at least 1"
+    raises: SchemaError

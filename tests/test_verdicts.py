@@ -71,6 +71,8 @@ def test_a_verdict(module: str, entry: dict[str, Any]):
         assert sorted(resolved.dims) == sorted(entry['dims']), 'the expression is over the dims it reads, and no other'
     if not refused:
         return
+    if 'raises' in entry:
+        assert type(caught.value).__name__ == entry['raises'], f'{entry["raises"]}, the class of what is wrong'
     message = str(caught.value)
     if 'message' in entry:
         assert message == entry['message']

@@ -363,10 +363,6 @@ def test_a_tree_too_deep_to_walk_is_refused_with_its_rewrite(text):
     assert 'name a part of it under expressions: or conditions:' in message, 'and the rewrite that avoids it'
 
 
-# ---------------------------------------------------------------------------
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.parametrize(
     ('text', 'printed'),
     [
@@ -385,10 +381,6 @@ def test_a_tree_too_deep_to_walk_is_refused_with_its_rewrite(text):
 )
 def test_a_node_prints_as_the_file_writes_it(text, printed):
     assert str(parse(text)) == printed, 'the spelling is the one a file could be written with'
-
-
-# ---------------------------------------------------------------------------
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(

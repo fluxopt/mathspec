@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping
 from dataclasses import fields, is_dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, ClassVar, cast, get_args
+from typing import TYPE_CHECKING, Any, cast, get_args
 
 import pytest
 
@@ -17,7 +17,7 @@ from mathspec import merge, override, rename, to_spec, typeset
 from mathspec._advising import advice
 from mathspec._dimensions import DimensionError, _check_condition_dims, sorted_dims
 from mathspec._resolution import Namespace
-from mathspec.errors import LanguageError, SchemaError
+from mathspec.errors import LanguageError
 from mathspec.program import (
     Cases,
     Constant,
@@ -116,10 +116,6 @@ def namespace() -> Namespace:
     return Namespace(_spec())
 
 
-# ---------------------------------------------------------------------------
-# ---------------------------------------------------------------------------
-
-
 def _dims_with(expr: str, **overrides) -> frozenset[str]:
     s = _spec(**overrides)
     return frozenset(expression_of(expr, Namespace(s), 't').dims)
@@ -171,110 +167,6 @@ def test_an_outer_product_is_legal_and_carries_both_dim_sets():
     )
 
 
-# ---------------------------------------------------------------------------
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    ('patch', 'match'),
-    [
-        pytest.param(
-            {'constraints.stray': {'dims': ['snapshot'], 'expression': 'p <= p_max'}},
-            r"carries dims \['generator'\] that are not in its dims:",
-            id='stray-dim-in-a-constraint',
-        ),
-        pytest.param(
-            {'constraints.unused': {'dims': ['snapshot', 'generator', 'bus'], 'expression': 'p <= p_max'}},
-            r"does not carry \['bus'\]",
-            id='dims-dim-the-equation-never-uses',
-        ),
-        pytest.param(
-            {'variables.cap': {'dims': ['generator'], 'where': 'load > 0'}},
-            r"where-parameter 'load' reads dims \['bus', 'snapshot'\]",
-            id='where-dim-outside-the-frame',
-        ),
-        pytest.param(
-            {'variables.cap': {'dims': ['generator'], 'where': 'snapshot > 0'}},
-            "where-dimension 'snapshot'",
-            id='where-comparison-on-a-dim-outside-the-frame',
-        ),
-        pytest.param(
-            {'variables.cap': {'dims': ['generator'], 'bounds': {'lower': 0, 'upper': 'load'}}},
-            r"bounds.upper parameter 'load' has dims \['bus', 'snapshot'\]",
-            id='bound-parameter-dim-outside-dims',
-        ),
-        pytest.param(
-            {'variables.cap': {'dims': ['generator'], 'domain': 'binary', 'bounds': {'upper': 'load'}}},
-            r"bounds.upper parameter 'load' has dims \['bus', 'snapshot'\]",
-            id='bound-parameter-dim-outside-dims-on-a-binary',
-        ),
-    ],
-)
-def test_an_ill_dimensioned_entry_is_rejected(patch, match):
-    with pytest.raises(DimensionError, match=match):
-        _spec(**patch)
-
-
-class TestTheEdgeRulesAreDecidedAtLoad:
-    """A file accepted by one door and refused by the next is the bug these close (#193)."""
-
-    BASE: ClassVar[dict[str, Any]] = {
-        'dimensions': {'t': {'dtype': 'int', 'ordered': True}, 'g': {'dtype': 'str', 'ordered': True}},
-        'parameters': {'cap': {'dims': ['g']}, 'lead': {'dims': ['g'], 'dtype': 'int'}},
-        'variables': {'p': {'dims': ['t', 'g'], 'bounds': {'lower': 0, 'upper': 1}}},
-        'constraints': {'k': {'dims': ['t', 'g'], 'expression': 'p <= 1'}},
-    }
-
-    def _refused(self, expression: str) -> str:
-        """The message `to_spec` refuses *expression* with — a `SchemaError`, since every rule here is resolution's."""
-        raw = varied(self.BASE, **{'constraints.k.expression': expression})
-        with pytest.raises(SchemaError) as caught:
-            to_spec(raw)
-        return str(caught.value)
-
-    @pytest.mark.parametrize(
-        ('expression', 'fragment'),
-        [
-            pytest.param(
-                'p <= shift(cap, along=g, offset=1)',
-                'leaves the vacated positions with no value',
-                id='a-shift-over-data-with-no-edge',
-            ),
-            pytest.param(
-                'p <= shift(p, along=t, offset=lead)',
-                'a named offset cannot leave its vacated positions absent yet',
-                id='a-named-offset-with-no-edge',
-            ),
-            pytest.param(
-                'p <= shift(p, along=t, offset=1, edge=2)',
-                'over a variable only edge=0 is allowed',
-                id='a-nonzero-edge-over-a-variable',
-            ),
-            pytest.param(
-                'p <= sum_back(p, along=t, window=2, edge=0)',
-                "takes 'wrap' or nothing",
-                id='a-numeric-edge-on-a-window',
-            ),
-            pytest.param(
-                "p <= shift(p, along=t, offset=1.5, edge='wrap')",
-                'must be a whole number',
-                id='a-fractional-amount',
-            ),
-        ],
-    )
-    def test_an_edge_rule_is_refused_by_to_spec(self, expression, fragment):
-        assert fragment in self._refused(expression)
-
-    @pytest.mark.parametrize('width', ['0', '1.5', '-2'], ids=['zero', 'fractional', 'negative'])
-    def test_a_literal_width_below_one_is_refused_by_to_spec(self, width):
-        """A negative literal once slipped past the load-time test (#222)."""
-        assert 'at least 1' in self._refused(f'p <= sum_back(p, along=t, window={width})')
-
-
-# ---------------------------------------------------------------------------
-# ---------------------------------------------------------------------------
-
-
 def test_a_condition_that_admits_every_row_has_no_leaves_left_to_read(namespace):
     assert where_of('True', namespace, 'test') is None, 'folded away, not a condition over nothing'
 
@@ -294,18 +186,11 @@ def test_names_read_takes_both_sides_of_a_column_pair():
     assert Mask(where).names_read == {'from_bus', 'to_bus'}, 'a column pair names both maps it compares'
 
 
-# ---------------------------------------------------------------------------
-# ---------------------------------------------------------------------------
-
-
 def test_a_body_outside_its_declared_frame_is_refused():
     wide = varied(DISPATCH_MODEL, **{'expressions.limit': {'dims': ['generator'], 'expression': 'p * p_max'}})
     with pytest.raises(DimensionError, match=r"the body carries dims \['snapshot'\] outside the dims: \['generator'\]"):
         to_spec(wide)
 
-
-# ---------------------------------------------------------------------------
-# ---------------------------------------------------------------------------
 
 #: Every spec in the repository, before and after each expansion pair.
 EVERY_SPEC = [
@@ -370,47 +255,6 @@ def test_every_expression_node_states_its_dims_sorted_by_name(path):
                 f'{type(node).__name__} in {path.name} states {node.dims}, and the rules give {sorted(derived)}, '
                 f'sorted by name'
             )
-
-
-#: Two operator faults, each in an entry of its own.
-TWO_DIM_FAULTS = {
-    'constraints.over_bus': {'dims': [], 'expression': 'sum(sum(p, over=bus), over=generator) <= 1'},
-    'constraints.along_bus': {
-        'dims': ['generator'],
-        'expression': "shift(cost, along=snapshot, offset=1, edge='wrap') <= 1",
-    },
-}
-
-
-@pytest.mark.parametrize(
-    ('patch', 'error', 'listed'),
-    [
-        pytest.param(TWO_DIM_FAULTS, DimensionError, ['sum(over=bus)', 'shift(along=snapshot)'], id='two-dim-faults'),
-        pytest.param(
-            {**TWO_DIM_FAULTS, 'constraints.typo': {'dims': [], 'expression': 'sum(nothing) <= 1'}},
-            SchemaError,
-            ['sum(over=bus)', 'shift(along=snapshot)', "'nothing'"],
-            id='and-a-name-nothing-declares',
-        ),
-        pytest.param(
-            {
-                'constraints.read': {
-                    'dims': ['generator'],
-                    'where': 'at(cost > 0, by=generator[bus])',
-                    'expression': 'sum(p, over=snapshot) <= 1',
-                }
-            },
-            DimensionError,
-            ["joins on ['bus'], which the condition does not carry"],
-            id='a-condition-read-through-a-dim-it-lacks',
-        ),
-    ],
-)
-def test_every_fault_resolution_meets_is_listed_under_the_class_of_what_is_wrong(patch, error, listed):
-    with pytest.raises(error) as raised:
-        _spec(**patch)
-    missing = [text for text in listed if text not in str(raised.value)]
-    assert not missing, f'every fault is listed, not the first: {missing} are absent'
 
 
 def _dims_tuples(root: object) -> Iterator[tuple[str, tuple[str, ...]]]:
@@ -1102,110 +946,6 @@ def test_a_spread_loads_in_a_constraint(expression, frame):
 def test_a_spread_loads_in_an_entry_that_is_no_constraint(patch, read, dims):
     """Rule 6 of #1011: a spread reads as a lookup does in every entry, and the rewrite a refused `by:` suggests loads."""
     assert read(to_spec(varied(SPREAD, **patch)).program).dims == dims, 'the entry is over the dims the reads bring'
-
-
-@pytest.mark.parametrize(
-    ('patch', 'error', 'fragments'),
-    [
-        pytest.param(
-            _constraint('at(flow, by=connection[unit]) >= 0', ['unit', 'snapshot']),
-            DimensionError,
-            (
-                "at(by=connection[unit]) lists ['unit'] of the members ['port', 'unit'] of 'connection'",
-                'at(flow, by=connection[port, unit])',
-                'sum(flow, over=connection, by=connection[unit])',
-            ),
-            id='a-partial-list',
-        ),
-        pytest.param(
-            {'variables.w.where': 'at(open, by=connection[port])'},
-            DimensionError,
-            (
-                "Variable 'w': at(by=connection[port]) lists ['port'] of the members ['port', 'unit']",
-                'at(<operand>, by=connection[port, unit])',
-            ),
-            id='a-partial-list-in-a-condition',
-        ),
-        pytest.param(
-            _constraint('w <= flow', ['unit', 'port', 'snapshot']),
-            DimensionError,
-            (
-                "w is over 'port' and 'unit', the members of 'connection', and flow is over 'connection'",
-                'The entry is over the members, so write at(flow, by=connection[port, unit])',
-            ),
-            id='an-operand-over-every-member-meets-the-dimension',
-        ),
-        pytest.param(
-            _constraint('flow >= 0', ['unit', 'port', 'snapshot']),
-            DimensionError,
-            ("carries dims ['connection'] that are not in its dims", 'at(flow, by=connection[port, unit])'),
-            id='a-constraint-over-the-members-reads-the-dimension',
-        ),
-        pytest.param(
-            {'expressions.e': {'dims': ['unit', 'port', 'snapshot'], 'expression': '2 * flow'}},
-            DimensionError,
-            ("the body carries dims ['connection']", 'at(flow, by=connection[port, unit])'),
-            id='a-named-expression-over-the-members-reads-the-dimension',
-        ),
-        pytest.param(
-            {'variables.w.bounds.upper': 'limit'},
-            DimensionError,
-            ("parameter 'limit' has dims ['connection'] outside", 'at(limit, by=connection[port, unit])'),
-            id='a-bound-over-the-dimension',
-        ),
-        pytest.param(
-            {'variables.w.where': 'open'},
-            DimensionError,
-            ("reads dims ['connection'] outside the declared dims", 'at(open, by=connection[port, unit])'),
-            id='a-where-over-the-dimension',
-        ),
-        pytest.param(
-            _curve('a', ['unit', 'port'], 'connection[unit, port]'),
-            DimensionError,
-            (
-                "piecewise 'curve' link 'x': by: connection[unit, port] names members of 'connection'",
-                'at(<expression>, by=connection[unit, port])',
-            ),
-            id='a-piecewise-link-that-walks-every-member',
-        ),
-        pytest.param(
-            _curve('a', ['unit'], 'connection[unit]'),
-            DimensionError,
-            (
-                "piecewise 'curve' link 'x': by: connection[unit] names members of 'connection'",
-                'at(<expression>, by=connection[unit])',
-            ),
-            id='a-piecewise-link-that-walks-one-member',
-        ),
-        pytest.param(
-            _curve('a', ['connection'], 'connection[connection]'),
-            SchemaError,
-            ("at(by=connection[connection]) names ['connection'], a key column of 'connection'",),
-            id='a-piecewise-link-that-walks-the-key',
-        ),
-        pytest.param(
-            _constraint('at(flow, by=connection[bus]) >= 0', ['bus', 'snapshot']),
-            DimensionError,
-            ("at(by=connection[bus]) joins on ['bus']", 'use sum() instead'),
-            id='a-mapping-keyed-by-the-dimension-is-no-spread',
-        ),
-        pytest.param(
-            _constraint(
-                "shift(at(flow, by=connection[unit, port]), along=connection, offset=1, edge='wrap') >= 0",
-                ['unit', 'port', 'snapshot'],
-            ),
-            SchemaError,
-            ("shift(along=connection) reads the order of 'connection'",),
-            id='a-shift-along-the-dimension',
-        ),
-    ],
-)
-def test_a_spread_that_does_not_load_is_refused_with_the_rewrite(patch, error, fragments):
-    with pytest.raises(LanguageError) as caught:
-        to_spec(varied(SPREAD, **patch))
-    assert type(caught.value) is error, f'{error.__name__}, the class a dim rule or the language raises here'
-    for fragment in fragments:
-        assert fragment in str(caught.value), f'the refusal says {fragment!r}'
 
 
 @pytest.mark.parametrize(
