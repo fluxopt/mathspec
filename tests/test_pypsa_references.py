@@ -2,11 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""What the PyPSA references pin the spec files to, without any engine.
-
-Everything here asserts over the committed spec files, reference scripts and
-`references.json` alone.
-"""
+"""What the PyPSA references pin the spec files to, without any engine."""
 
 from __future__ import annotations
 
@@ -54,12 +50,7 @@ LINOPY_SUFFIX = {
 
 
 def _piecewise_names(model: Spec) -> tuple[set[str], set[str]]:
-    """The rows and the columns the expansion of *model*'s `piecewise:` entries writes, by the names linopy gives them.
-
-    linopy names them after PyPSA's auxiliary variable, the backticked opening
-    of the entry's description. A pinned link's row is its `_link` and a
-    bounded one's its `_output_link`, whether or not a gate reads the curve.
-    """
+    """The rows and the columns the expansion of *model*'s `piecewise:` entries writes, by the names linopy gives them."""
     names = {}
     for name, entry in model.piecewise.items():
         aux = _stands_for(name, entry.description)
@@ -111,13 +102,7 @@ def test_every_rung_script_adds_to_the_spine(rung: str):
 
 @pytest.mark.parametrize('rung', RUNGS)
 def test_no_rung_fetches_the_network_it_records(rung: str):
-    """`reference.py` reads the model under review off the script, which needs the data in it.
-
-    `pypsa.examples.*` downloads a netCDF instead: the network becomes a binary
-    nobody reading this repository can see, the recorded objective becomes an
-    oracle for whatever that host last served, and the reference run fails when
-    it does not answer — which it did, with a 500, on 2026-08-27.
-    """
+    """`reference.py` reads the model under review off the script, which needs the data in it."""
     text = (REFERENCES / f'{rung}.py').read_text()
     assert 'pypsa.examples' not in text, (
         'a rung states its network rather than downloading one — write out the n.add calls that build it'
@@ -218,11 +203,7 @@ def _admits(mask: Mask, component: str, unit: dict[str, bool | float]) -> bool:
 
 @pytest.mark.parametrize('component', ['Generator', 'Link', 'Process'])
 def test_a_fixed_modular_committable_unit_gets_only_its_per_module_commitment_rows(component: str):
-    """PyPSA/PyPSA#1901: the file built `com-p-*` and `maint-status-*` for rung 8's `array`, which PyPSA master does not.
-
-    Those rows scale `p_nom` by a status that counts modules, which held rungs
-    25 and 26 above PyPSA's objective.
-    """
+    """PyPSA/PyPSA#1901: the file built `com-p-*` and `maint-status-*` for rung 8's `array`, which PyPSA master does not."""
     unit = {'committable': True, 'p_nom_extendable': False, 'p_nom_mod': 5.0, 'maintainable': True, 'active': True}
     families = ('com_p_', 'com_mod_p_', 'maint_status_', 'maint_modstatus_')
     admitted = {
@@ -251,11 +232,7 @@ def test_a_fixed_modular_committable_unit_gets_only_its_per_module_commitment_ro
     ],
 )
 def test_the_cvar_entries_stand_exactly_where_a_risk_preference_is_set(section: str, name: str):
-    """PyPSA builds the CVaR columns and rows, and refuses a quadratic cost, under any risk preference (`optimize.py:497`, `:506-513`).
-
-    The file built the columns always, and the rows and the refusal only where
-    `omega > 0`, so a risk preference with `omega = 0` got neither. Rung 70.
-    """
+    """PyPSA builds the CVaR columns and rows, and refuses a quadratic cost, under any risk preference (`optimize.py:497`, `:506-513`)."""
     mask = getattr(BASE.program, section)[name].where
     assert mask is not None, 'the entry stands only where a risk preference is set'
     grid = _Grid({}, {((), id(atom)): _subject_of(atom) for atom in mask.atoms}, {})
@@ -269,11 +246,7 @@ def test_the_cvar_entries_stand_exactly_where_a_risk_preference_is_set(section: 
 
 @pytest.mark.parametrize('component', ['Link', 'Process'])
 def test_a_delayed_port_assumes_one_generators_weighting_over_the_horizon(component: str):
-    """PyPSA lags a delayed port by elapsed time in `generators` weighting (`multiports.py:100-133`), the file by whole snapshots.
-
-    The two agree only under one weighting value, and nothing refused another,
-    so the file diverged from PyPSA without a word (#783).
-    """
+    """PyPSA lags a delayed port by elapsed time in `generators` weighting (`multiports.py:100-133`), the file by whole snapshots (#783)."""
     assumed = BASE.assumptions[f'{component}_output_delay_under_uniform_weighting']
     mask = BASE.program.assumptions[f'{component}_output_delay_under_uniform_weighting'].where
     grid = _Grid({}, {((), id(atom)): _subject_of(atom) for atom in mask.atoms}, {})
@@ -301,13 +274,7 @@ def test_a_delayed_port_assumes_one_generators_weighting_over_the_horizon(compon
     ],
 )
 def test_a_build_stands_only_for_an_extendable_unit_that_is_active(component: str, attr: str):
-    """PyPSA builds `{c}-{attr}`, `{c}-n_mod` and their rows over `c.extendables` and `c.active_assets` (`variables.py:359`, `:387`, `constraints.py:949`, `:1967`).
-
-    `c.active_assets` is the `active` flag alone, without build year and
-    lifetime. The file built the build column and its bound rows for a
-    Generator, Link or Process that is not active (#883, rung 63), and it
-    counted no modules for a unit that is active but stands in no snapshot.
-    """
+    """PyPSA builds `{c}-{attr}`, `{c}-n_mod` and their rows over `c.extendables` and `c.active_assets` (`variables.py:359`, `:387`, `constraints.py:949`, `:1967`) (#883)."""
     entries = {
         'variables': [f'{component}_{attr}_ext', f'{component}_n_mod'],
         'constraints': [

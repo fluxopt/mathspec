@@ -76,10 +76,7 @@ BALANCE: dict[str, Any] = {
 
 
 def varied(base: dict[str, Any], **patch: Any) -> dict[str, Any]:
-    """A deep copy of ``base`` with dotted paths replaced, missing parents created.
-
-    ``varied(DISPATCH_MODEL, **{'variables.p.where': 'p_max > 0'})``.
-    """
+    """A deep copy of ``base`` with dotted paths replaced, missing parents created."""
     raw = copy.deepcopy(base)
     for dotted, value in patch.items():
         node = raw
@@ -91,11 +88,7 @@ def varied(base: dict[str, Any], **patch: Any) -> dict[str, Any]:
 
 
 def sets_reversed(data: Any) -> Any:
-    """*data* with every list or mapping that names a set reversed, at any depth.
-
-    Each ``dims:``, ``one_of:`` and ``kwargs:`` list, and each mapping's
-    ``key`` and ``values``.
-    """
+    """*data* with every list or mapping that names a set reversed, at any depth."""
     if isinstance(data, list):
         return [sets_reversed(item) for item in data]
     if not isinstance(data, dict):
@@ -132,21 +125,14 @@ def _reversed(value: Any) -> Any:
 
 
 def section(markdown: str, title: str) -> str:
-    """The body under ``#### title``, up to the next heading of that level.
-
-    A split on the title alone carried every section after it, so a name
-    printed under the wrong heading still passed.
-    """
+    """The body under ``#### title``, up to the next heading of that level."""
     _, found, after = markdown.partition(f'#### {title}\n')
     assert found, f'no section {title!r} printed'
     return after.split('\n#### ', 1)[0]
 
 
 def spec_of(source: str | Path | dict[str, Any], **patch: Any) -> Spec:
-    """A ``Spec`` from a YAML path, YAML text, or a raw dict, ``**patch`` applied by :func:`varied`.
-
-    ``Path`` means a file, ``str`` means the YAML itself.
-    """
+    """A ``Spec`` from a YAML path, YAML text, or a raw dict, ``**patch`` applied by :func:`varied`."""
     raw = raw_of(source)
     return to_spec(varied(raw, **patch) if patch else raw)
 

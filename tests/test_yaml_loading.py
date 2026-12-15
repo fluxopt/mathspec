@@ -126,7 +126,7 @@ def test_an_empty_file_is_an_empty_model(tmp_path):
 
 
 def test_a_complex_key_is_refused_in_our_tree(tmp_path):
-    """A `? [a, b]` key cannot name an entry; the refusal is the loader's, not a TypeError."""
+    """A `?"""
     path = _write(tmp_path, MODEL + 'expressions:\n  ? [a, b]\n  : p\n')
     with pytest.raises(SchemaError, match='a key is a list or a mapping'):
         to_spec(path)
@@ -156,13 +156,7 @@ _EVERY_RULE = (
 
 @pytest.mark.skipif(not hasattr(yaml, 'CSafeLoader'), reason='this PyYAML has no libyaml scanner to compare against')
 def test_both_scanners_read_a_file_the_same_way(tmp_path, monkeypatch):
-    """The loader takes libyaml's scanner where the install has one, and PyYAML's own otherwise — a difference no model may be able to see.
-
-    Only the faster one runs in CI, so the fallback is reachable here only by
-    hiding `CSafeLoader` and reloading the module. Both readings are compared
-    against each other rather than against a written-out expectation, so this
-    cannot drift from the rules the tests above pin.
-    """
+    """The loader takes libyaml's scanner where the install has one, and PyYAML's own otherwise — a difference no model may be able to see."""
     path = _write(tmp_path, _EVERY_RULE)
     with_libyaml = read_yaml(path)
     duplicate = _write(tmp_path, _EVERY_RULE + 'flags: {}\n', name='dup.yaml')

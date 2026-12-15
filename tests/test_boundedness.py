@@ -2,11 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""What `unbounded_notes` may claim with no data.
-
-A note is a proof that no data can bound the variable, so most rows here are
-reasons it must stay silent: a false note is worse than none.
-"""
+"""What `unbounded_notes` may claim with no data."""
 
 from __future__ import annotations
 
@@ -72,9 +68,7 @@ def test_a_variable_the_objective_drives_unopposed_is_named_with_its_side(patch,
     ],
 )
 def test_a_named_constant_coefficient_carries_its_sign(objective, side):
-    """A coefficient written as an ``expressions:`` entry reaches the pass as a
-    ``ExpressionReference`` node over its constant. The sign was read off the node alone, so a
-    named ``2`` claimed nothing and the unbounded variable went unnamed."""
+    """A coefficient written as an ``expressions:`` entry reaches the pass as a ``ExpressionReference`` node over its constant."""
     notes = _notes(
         **{
             'objective.expression': objective,
@@ -138,7 +132,6 @@ THROUGH_EACH_OPERATOR = {
     'sum': {'objective.expression': 'sum(v, over=g)'},
     'shift': {'objective.expression': 'sum(shift(v, along=g, offset=1), over=g)'},
     'sum_back': {'objective.expression': 'sum(sum_back(v, along=g, window=2), over=g)'},
-    # `at` reads onto the mapping's source, so the variable it drives is on `h`
     'at': {'variables.u': {'dims': ['h']}, 'objective.expression': 'sum(at(u, by=g[h]), over=g)'},
 }
 
@@ -150,14 +143,7 @@ REPORTED_ONLY = {'dual'}
 
 @pytest.mark.parametrize('builtin', sorted(BUILTIN_NAMES - REPORTED_ONLY))
 def test_every_operator_hands_its_sign_to_its_operand(builtin):
-    """`_record_signs` gives all four built-ins one arm, on a claim each of them has to keep.
-
-    The claim is that every operator sums its argument's terms with coefficient
-    1 — being a reduction, a re-index or a window — so the sign passes through
-    unchanged. An operator that negated, took a magnitude or reversed a sense
-    would break it, and would inherit sign-preservation in silence without a
-    case of its own here.
-    """
+    """`_record_signs` gives all four built-ins one arm, on a claim each of them has to keep."""
     assert builtin in THROUGH_EACH_OPERATOR, (
         f"the built-in '{builtin}' has no case here. Add the objective that drives a free variable "
         f'through it — or, if it does not hand its sign to its operand, split the shape-node arm of `_record_signs`.'

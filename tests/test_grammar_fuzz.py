@@ -2,32 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""The grammar reads every string the frozen pyparsing grammars read, as the tree they built.
-
-Where pyparsing built a tree, the package builds the same one. The package
-has one grammar and one parser where pyparsing had two of each, and it
-decides less: what a term may be where it stands is resolution's to say. So
-a string pyparsing refused is refused here, or is one [`rearranged`][]
-finds no new token in: parentheses around a term pyparsing read only bare, a
-keyword written before the condition a call reads, or a term of a kind its
-place does not take, such as a label in a sum or ``<`` in a constraint,
-which resolution refuses (``tests/test_validation.py`` holds it to that).
-
-Three more differences are deliberate, and [`excused`][] names each:
-
-- a number written against a name is refused, as ``1.AND`` and ``٣AND``,
-  which pyparsing read where it refused ``0AND``;
-
-- a string pyparsing ran out of stack on is read, and held to the depth cap
-  (#1041);
-- a string that uses ``AND``, ``OR``, ``NOT``, ``True`` or ``False``, in any
-  case, as a name reads it as the word, since those words are reserved
-  (#1040) and no entry has one as its name (#1054).
-
-The strings are seeded, so a failure names a string that fails again. Set
-``MATHSPEC_GRAMMAR_FUZZ`` to a number of rounds to run more of them than the
-suite does.
-"""
+"""The grammar reads every string the frozen pyparsing grammars read, as the tree they built (#1041, #1040, #1054)."""
 
 from __future__ import annotations
 
@@ -62,7 +37,7 @@ WORD = re.compile(NAME)
 
 
 def package(text: str) -> object:
-    """What the package's parser makes of *text*, past its memo, in the oracle's terms. It reads both grammars' strings."""
+    """What the package's parser makes of *text*, past its memo, in the oracle's terms."""
     try:
         return parse.__wrapped__(text)
     except SchemaError as error:
@@ -103,13 +78,7 @@ def names_in(node: object) -> Iterator[str]:
 
 
 def rearranged(grammar: Grammar, text: str) -> bool:
-    """Whether the package read *text*, which the oracle refuses, out of tokens the oracle knows.
-
-    The package's own tokens are written back with a space between each, and
-    the oracle refuses that string too: the tokens are arranged as pyparsing
-    did not allow. Were it to read the string, the package would have found
-    a token in *text* where pyparsing has none.
-    """
+    """Whether the package read *text*, which the oracle refuses, out of tokens the oracle knows."""
     tokens = _parser().lex(text)
     return isinstance(oracle(grammar, ' '.join(text[token.start_pos : token.end_pos] for token in tokens)), Refused)
 

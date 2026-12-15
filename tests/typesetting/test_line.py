@@ -78,16 +78,13 @@ PLAIN = varied(
     ],
 )
 def test_an_entry_prints_the_line_the_whole_model_render_prints(model: dict, name: str, expected: str):
-    """The frame comes from the declared `dims` of a cased expression, a
-    constraint or a variable, and from the body's own dims of a plain
-    expression; the given/chosen cut a variable inside it decides."""
+    """The frame comes from the declared `dims` of a cased expression, a constraint or a variable, and from the body's own dims of a plain expression; the given/chosen cut a variable inside it decides."""
     assert typeset_line(model, name, 'latex') == expected
 
 
 @EVERY_FORMAT
 def test_the_line_is_bare_math_with_its_quantifier(name: FormatName, fmt: Format):
-    """No label, no delimiters, no number: the caller lays it out. The
-    quantifier stays, since without it a constraint's mask is lost."""
+    """No label, no delimiters, no number: the caller lays it out."""
     line = typeset_line(PLAIN, 'budgeted', name)
     assert fmt.operators['forall'] in line and fmt.operators['such_that'] in line, 'quantifier and mask'
     assert 'budgeted' not in line, 'the label is the name the caller already holds'
@@ -113,8 +110,7 @@ def test_a_symbol_table_renames_an_expression_either_way():
 
 
 def test_a_body_naming_another_expression_inlines_it_on_its_own_and_names_it_in_the_document():
-    """On its own, `double_spend` is complete only with `spend` substituted; in
-    the document both are defined, each once, so a use prints the symbol."""
+    """On its own, `double_spend` is complete only with `spend` substituted; in the document both are defined, each once, so a use prints the symbol."""
     model = varied(PLAIN, **{'expressions.double_spend': 'spend * 2'})
     assert typeset_line(model, 'double_spend', 'latex') == (
         r'\mathit{double\_spend}_{t} = \left( \sum_{g \in \mathcal{G}} p_{g,t} \cdot \mathrm{cost}_{g} \right) '

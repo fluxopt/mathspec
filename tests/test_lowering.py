@@ -2,11 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""The lowering pass: a resolved model in, a logical plan out.
-
-The plan is read back node by node rather than through the answer it produces —
-it is the contract consumers are written against.
-"""
+"""The lowering pass: a resolved model in, a logical plan out."""
 
 from __future__ import annotations
 
@@ -101,11 +97,7 @@ SHAPES_MODEL = varied(
 
 
 def resolved(text: str, spec: Spec) -> Expression:
-    """Parse, expand and resolve — the program tree an entry holds.
-
-    The ``'t'`` is the error-context label the resolver stamps on refusals,
-    not a dimension.
-    """
+    """Parse, expand and resolve — the program tree an entry holds."""
     return expression_of(text, Namespace(spec), 't')
 
 
@@ -125,7 +117,6 @@ def shapes_spec() -> Spec:
 
 
 # ---------------------------------------------------------------------------
-# the plan the language lowers to
 # ---------------------------------------------------------------------------
 
 
@@ -217,10 +208,7 @@ def test_a_literal_amount_resolves_to_one_signed_number():
     ],
 )
 def test_a_where_is_one_resolved_condition_with_every_literal_folded(dispatch_spec, where, expected):
-    """One mask had two lowerings: `True` was dropped at the root and kept under a connective.
-
-    A `BooleanLiteral` is a node a consumer meets at the root or nowhere.
-    """
+    """One mask had two lowerings: `True` was dropped at the root and kept under a connective."""
     mask = where_of(where, Namespace(dispatch_spec), 't')
     assert (mask.root if mask is not None else None) == expected, (
         'the Mask carries exactly the resolved condition, folded at resolution however the file spelled it'
@@ -235,22 +223,13 @@ def test_a_folded_mask_reaches_the_entry_the_shorter_spelling_would_have():
 
 
 def test_an_unknown_where_name_is_an_error_at_lowering_too(dispatch_spec):
-    """It used to be a scalar-False mask in the eager lane: a model that
-    builds, solves, and is silently empty. Resolution makes it a load error."""
+    """It used to be a scalar-False mask in the eager lane: a model that builds, solves, and is silently empty."""
     with pytest.raises(LanguageError, match="'no_such_param' not found"):
         where_of('no_such_param', Namespace(dispatch_spec), 't')
 
 
 def test_a_lowered_mask_cannot_be_rewritten_in_place(dispatch_program):
-    """A consumer handed a program could invert the mask another one reads.
-
-    The condition nodes were plain dataclasses while every entry embedding
-    them was frozen, so `variable.where.root.op = '!='` rewrote `capacity > 0` into
-    `capacity != 0` on the shared object — two consumers disagreeing about one
-    file, which is the failure a program exists to prevent. It also left
-    hashability depending on the file: an unmasked entry hashed and a
-    masked one raised TypeError.
-    """
+    """A consumer handed a program could invert the mask another one reads."""
     (v,) = dispatch_program.variables.values()
     assert v.where == Mask(CAPACITY_POSITIVE)
 
@@ -261,11 +240,7 @@ def test_a_lowered_mask_cannot_be_rewritten_in_place(dispatch_program):
 
 
 def test_a_lowered_where_is_a_mask_that_answers_from_its_root(dispatch_program):
-    """The `where` a lowering carries is a `Mask`, and its questions are its root's.
-
-    A consumer asks the mask — `where.names_read`, `where.conjuncts` — rather
-    than reaching for a free function with the raw node.
-    """
+    """The `where` a lowering carries is a `Mask`, and its questions are its root's."""
     (v,) = dispatch_program.variables.values()
 
     assert v.where == Mask(CAPACITY_POSITIVE)
@@ -297,8 +272,7 @@ def test_a_lowered_where_is_a_mask_that_answers_from_its_root(dispatch_program):
     ],
 )
 def test_a_lowered_mask_answers_its_dims_conjuncts_and_atoms(variable, where, dims, conjuncts, atoms):
-    """`Mask.dims` is read off the leaves, which carry their entries' dims;
-    `atoms` crosses the `OR` that `conjuncts` stops at."""
+    """`Mask.dims` is read off the leaves, which carry their entries' dims; `atoms` crosses the `OR` that `conjuncts` stops at."""
     mask = to_spec(varied(SMALL_MODEL, **{f'variables.{variable}.where': where})).program.variables[variable].where
 
     assert mask.dims == tuple(sorted(dims))
@@ -320,25 +294,14 @@ FLAG = ParameterDefined('flag', ('generator',))
     ],
 )
 def test_condition_children_is_the_one_walk_under_a_condition(where, under):
-    """`condition_children` is to a condition what `children` is to an expression.
-
-    The where tree was dispatched by hand at every walk — the grammar's depth
-    measure, `Mask.atoms`, each consumer's own — with no shared answer to
-    what sits under a node (#401). This is that answer, in file order.
-    """
+    """`condition_children` is to a condition what `children` is to an expression (#401)."""
     assert condition_children(where) == under, (
         'a connective carries its operands, left before right; a leaf carries nothing'
     )
 
 
 def test_a_synthetic_condition_answers_its_own_dims():
-    """A tree built from resolved pieces answers like an entry's own mask.
-
-    A consumer builds region complements and conjunctions — `Not(root)`,
-    `And(a, b)` — with no entry behind them. Because the leaves carry
-    their dims, wrapping any such tree in `Mask` answers without a name-to-dims
-    mapping, which is what let the mapping die everywhere.
-    """
+    """A tree built from resolved pieces answers like an entry's own mask."""
     b = ParameterDefined('load', ('snapshot',))
 
     assert Mask(Not(CAPACITY_POSITIVE)).dims == ('generator',), 'negation keeps the dims it negates'
@@ -500,11 +463,7 @@ def test_a_condition_read_through_a_mapping_is_lowered_and_keeps_the_table_in_re
 
 
 def test_assumptions_carry_the_file_s_entries_and_the_curves_behind_them():
-    """One mapping holds every fact about the data, so a consumer attaching it has one loop and one refusal.
-
-    The file's entries and each ``piecewise:`` entry's conditions, under the
-    name a refusal quotes, stand in one mapping sorted by name.
-    """
+    """One mapping holds every fact about the data, so a consumer attaching it has one loop and one refusal."""
     program = expanded(EXAMPLES / 'piecewise_lp.yaml', 'piecewise').program
     derived = [name for name in program.assumptions if name.startswith('cost_curve_')]
 
@@ -541,12 +500,7 @@ def test_an_assumption_lowers_both_of_its_masks():
 
 
 def test_an_assumption_refuses_in_the_words_the_file_wrote():
-    """``description:`` reached no consumer: the entry held it and neither the program nor the sentence did.
-
-    The names alone say which columns are wrong. What the author wrote says
-    why the rule is there, which is what the reader of a refusal needs, so
-    the sentence quotes it where the file wrote one.
-    """
+    """``description:`` reached no consumer: the entry held it and neither the program nor the sentence did."""
     reason = 'a shape with no room between its bounds cannot be cut'
     program = to_spec(varied(SHAPES_MODEL, assumptions={'sound': {'holds': 'c <= k', 'description': reason}})).program
     assumption = program.assumptions['sound']
@@ -558,8 +512,7 @@ def test_an_assumption_refuses_in_the_words_the_file_wrote():
 
 
 def test_a_cased_side_reads_the_data_its_regions_are_decided_by():
-    """`names_read` promised every parameter and dimension table the sides read, and dropped the
-    `when:` of a cased entry: the walk descends a `Cases` by its values alone."""
+    """`names_read` promised every parameter and dimension table the sides read, and dropped the `when:` of a cased entry: the walk descends a `Cases` by its values alone."""
     program = to_spec(
         varied(
             SHAPES_MODEL,
@@ -679,12 +632,7 @@ def test_a_construct_resolves_to_its_node(shapes_spec, expression, expected):
 
 
 def test_a_partition_keeps_its_group_when_the_dimension_gains_a_mapping():
-    """`within=` is what the call groups by, so an hour that gains a `week` mapping regroups no `shift` through it (#538).
-
-    With `within=` optional, an omitted one meant every mapping, and the
-    same call grouped by `('day',)` on one calendar and `('day', 'week')` on the
-    next.
-    """
+    """`within=` is what the call groups by, so an hour that gains a `week` mapping regroups no `shift` through it (#538)."""
     grouping = {}
     for values in (['day'], ['day', 'week']):
         program = to_spec(
@@ -826,8 +774,7 @@ def test_a_divisor_under_a_join_is_still_named():
 
 
 def test_a_divisor_under_a_power_is_still_named():
-    """`children` had no branch for `Power`, so every walk stopped at it and a divisor written
-    `d ** 2` was reported with no parameter at all (#403)."""
+    """`children` had no branch for `Power`, so every walk stopped at it and a divisor written `d ** 2` was reported with no parameter at all (#403)."""
     d, two = ParameterReference('d', dims=()), Constant(2.0, dims=())
     quotient = Divide(VariableReference('x', dims=()), Power(d, two, dims=()), dims=())
 
@@ -857,8 +804,7 @@ NESTED = Add(
 
 
 def test_walk_regions_carries_the_regions_a_node_stands_under():
-    """Which regions stand above a node decides which rows a piece owes data at,
-    and every consumer recursed for it on its own (#473)."""
+    """Which regions stand above a node decides which rows a piece owes data at, and every consumer recursed for it on its own (#473)."""
     assert list(walk_regions(NESTED)) == [
         (NESTED, ()),
         (X, ()),
@@ -949,12 +895,7 @@ def _footprint_of(constraint: str, objective: str) -> Footprint:
 
 
 def test_the_footprint_says_which_position_a_quadratic_stands_in():
-    """A sink may take a quadratic objective and refuse a quadratic constraint.
-
-    One flag for both would collapse the distinction `limits.md` says sinks
-    actually make — quadratic is bounded "by convexity and again by what it
-    stands beside" — and leave the sink walking the program to recover it.
-    """
+    """A sink may take a quadratic objective and refuse a quadratic constraint."""
     assert _footprint_of('p <= 1', 'sum(p * p, over=g)').quadratic == {'objective'}, 'a quadratic objective alone'
     assert _footprint_of('p * p <= 1', 'sum(p, over=g)').quadratic == {'constraint'}, 'a quadratic constraint alone'
     assert _footprint_of('p * p <= 1', 'sum(p * p, over=g)').quadratic == {'objective', 'constraint'}, (
@@ -964,11 +905,7 @@ def test_the_footprint_says_which_position_a_quadratic_stands_in():
 
 
 def test_a_construct_the_file_does_not_use_is_an_empty_set_rather_than_none():
-    """Absence is the empty collection, so `if footprint.sos_types` is the whole test.
-
-    None would make three states out of two and put a null check in front of
-    every read.
-    """
+    """Absence is the empty collection, so `if footprint.sos_types` is the whole test."""
     footprint = _footprint_of('p <= 1', 'sum(p, over=g)')
 
     assert footprint.sos_types == frozenset(), 'a file declaring no sos'
@@ -1016,11 +953,7 @@ def test_a_lookup_in_a_bound_alone_is_in_the_footprint():
 
 
 def test_a_dimension_carries_the_dtype_its_labels_are_checked_against():
-    """The declared type travels with the dimension, as a parameter's does.
-
-    A dimension is read from whatever table carries it, so nothing downstream
-    can infer what the column should have been.
-    """
+    """The declared type travels with the dimension, as a parameter's does."""
     program = to_spec(varied(TINY, **{'dimensions.t': {'dtype': 'int'}})).program
 
     assert program.dimensions['t'].dtype == 'int', 'a declared dtype reaches the plan'
@@ -1064,11 +997,7 @@ def test_a_cased_expression_lowers_to_one_region_per_case():
 
 
 def test_the_fallback_region_carries_the_mask_the_file_left_unwritten():
-    """`otherwise:` writes no `when:`; it arrives with the negation of the rest.
-
-    A consumer adds regions rather than working out which one is left over, so
-    the remainder is resolved once here instead of once per consumer.
-    """
+    """`otherwise:` writes no `when:`; it arrives with the negation of the rest."""
     remainder = _cases_in(to_spec(CASED).program).regions[-1]
 
     assert isinstance(remainder.when.root, And), 'two stated cases, so the remainder is a conjunction of two negations'
@@ -1078,12 +1007,7 @@ def test_the_fallback_region_carries_the_mask_the_file_left_unwritten():
 
 
 def test_a_region_s_when_is_a_mask_with_its_own_dims():
-    """`Region.when` arrives in the same carrier as an entry's `where`.
-
-    It was the one mask left as a bare node, so a helper written over `Mask`
-    branched on where a mask came from — the divergence the carrier exists to
-    prevent. The synthesized remainder gets its dims like any stated case.
-    """
+    """`Region.when` arrives in the same carrier as an entry's `where`."""
     always_on, boundary, remainder = _cases_in(to_spec(CASED).program).regions
 
     assert all(isinstance(r.when, Mask) for r in (always_on, boundary, remainder)), (
@@ -1095,12 +1019,7 @@ def test_a_region_s_when_is_a_mask_with_its_own_dims():
 
 
 def test_the_lowered_regions_are_still_proved_apart():
-    """The remainder does not collide with the cases it was built from.
-
-    The language proves the *stated* masks apart before lowering runs. This is
-    the other half: the mask lowering invents for `otherwise` is put through the
-    same prover, against each stated case, and must overlap none of them.
-    """
+    """The remainder does not collide with the cases it was built from."""
     spec = spec_of(CASED)
     regions = _cases_in(spec.program).regions
     named = {f'region{i}': r.when.root for i, r in enumerate(regions)}
@@ -1197,14 +1116,7 @@ def test_a_spec_answers_with_one_program_however_often_it_is_asked():
 
 
 def test_a_lowered_spec_still_pickles_and_lowers_to_the_same_program():
-    """A model crosses a process the same whether or not it has been lowered.
-
-    Lowering caches its expansion on the Spec, and a named expression's
-    resolved node held its keyword arguments behind a ``MappingProxyType``,
-    which pickle refuses — so a Spec that had been lowered could not cross a
-    process where a fresh one could. The frozen mapping pickles now, and the copy lowers
-    to the same program.
-    """
+    """A model crosses a process the same whether or not it has been lowered."""
     import pickle
 
     spec = Spec.model_validate(
@@ -1225,14 +1137,7 @@ def test_a_lowered_spec_still_pickles_and_lowers_to_the_same_program():
 
 
 def test_a_lowered_program_pickles_and_is_the_same_program():
-    """A program crosses a process as itself, walked or not.
-
-    Every group of entries is frozen against writes, and the frozen mapping used
-    to be a ``MappingProxyType``, which pickle refuses — so a program could
-    be built by one process and never handed to another, and a consumer
-    running slices in a pool re-lowered the file per slice. The frozen mapping now
-    pickles, and so does what a walk caches on the program.
-    """
+    """A program crosses a process as itself, walked or not."""
     import pickle
 
     program = to_spec(
@@ -1255,10 +1160,7 @@ def test_a_lowered_program_pickles_and_is_the_same_program():
 
 
 def test_two_groups_of_a_program_merge_with_or_as_they_did_behind_the_proxy():
-    """`program.constraints | program.variables` is a dict of both, as it was
-    when the groups were `MappingProxyType`s — a consumer that walks every
-    entry this way (specsolve's parity harness does) broke on alpha.78,
-    where the frozen mapping answered `|` with a `TypeError`."""
+    """`program.constraints | program.variables` is a dict of both, as it was when the groups were `MappingProxyType`s — a consumer that walks every entry this way (specsolve's parity harness does) broke on alpha.78, where the frozen mapping answered `|` with a `TypeError`."""
     program = to_spec(
         {
             'dimensions': {'t': {'dtype': 'int', 'ordered': True}},

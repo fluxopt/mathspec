@@ -2,17 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""Two verbs, and what each one refuses.
-
-`merge` composes peers, so a name two fragments declare is a collision. The
-order they are given in orders the terms of a sum and nothing else, and a
-fragment's name only labels it in a refusal. `override` lays a base and its
-patches in order, so a name the patch declares is the point, and a later patch
-wins a field an earlier one writes. A patch that lands on nothing, a dimension
-redeclared or removed under the expressions written over it, and a whole
-section set to null are each a spec that would otherwise load and mean
-something nobody wrote.
-"""
+"""Two verbs, and what each one refuses."""
 
 from __future__ import annotations
 
@@ -483,12 +473,7 @@ def test_a_stale_removal_is_refused():
     ],
 )
 def test_a_null_field_takes_its_default(patch, field, default):
-    """`null` makes what it names absent: an entry is removed, and a field takes its default.
-
-    A field that takes no null was the case that failed: `domain: null` was laid
-    as a value the schema refuses, so a patch could not put a field back to its
-    default.
-    """
+    """`null` makes what it names absent: an entry is removed, and a field takes its default."""
     base = varied(
         DISPATCH_MODEL,
         **{'description': 'dispatch', 'variables.p.where': 'p_max > 0', 'variables.p.domain': 'integer'},
@@ -528,11 +513,7 @@ def test_a_null_field_takes_its_default(patch, field, default):
     ],
 )
 def test_a_later_patch_is_laid_on_what_the_earlier_ones_make(patches, field, value):
-    """Patches are laid in the order given, so a project patch overrides a pathway patch without a nested call.
-
-    Two patches that wrote one field were refused, and layering one on the
-    other took a second `override` around the first.
-    """
+    """Patches are laid in the order given, so a project patch overrides a pathway patch without a nested call."""
     assert field(override(DISPATCH_MODEL, patches)) == value
 
 
@@ -602,21 +583,12 @@ def test_a_patch_restates_a_dimension_as_the_schema_reads_it(dimension, restated
     ],
 )
 def test_a_patch_that_restates_a_shared_entry_gives_it_its_own_description(base, patch, read, description):
-    """A restatement with other prose was refused as a change of the space, and then accepted with its prose dropped.
-
-    A patch that wrote only a description was compared as a restatement of the whole entry, so it was refused
-    over a dimension whose other fields are not the defaults. A `null` description kept the base's.
-    Prose is not part of the space, and a patch lays over its base, so the patch's description wins, and
-    `null` removes it, as `null` on a field does elsewhere in a patch.
-    """
+    """A restatement with other prose was refused as a change of the space, and then accepted with its prose dropped."""
     assert read(override(base, [patch])) == description, "the patch's description, not the base's"
 
 
 def test_a_patch_may_add_ordered_alone():
-    """A patch that wrote only `ordered: true` was compared as a whole restatement of the dimension.
-
-    Its `dtype` read as the default, so over a dimension of another dtype it was refused.
-    """
+    """A patch that wrote only `ordered: true` was compared as a whole restatement of the dimension."""
     base = varied(DISPATCH_MODEL, **{'dimensions.generator.dtype': 'int'})
     assert override(base, [{'dimensions': {'generator': {'ordered': True}}}]).dimensions['generator'].ordered
 
@@ -657,11 +629,7 @@ def test_a_patch_that_withdraws_ordered_is_refused(restated):
     ],
 )
 def test_a_patch_that_rewrites_a_dimension_is_refused(patch, says):
-    """A dimension changed under the expressions already written over it is a different spec, silently.
-
-    The refusal asked for the declaration word for word, where a restatement that leaves out a field
-    at its default is accepted.
-    """
+    """A dimension changed under the expressions already written over it is a different spec, silently."""
     with pytest.raises(LanguageError) as raised:
         override(DISPATCH_MODEL, [patch])
     assert says in str(raised.value), 'the refusal names the rewrite rather than only what is wrong'
@@ -892,12 +860,6 @@ def _bidder(name: str) -> dict[str, object]:
     ],
 )
 def test_a_fragment_written_out_and_read_back_merges_as_it_did(again, fragments):
-    """`to_dict` wrote a given entry's defaults, a parameter's `dtype` and a variable's `domain`, which the file left out.
-
-    So a fragment that went through `to_dict`, as every `override` result
-    does, read the name as saying more than its file wrote. `merge` then
-    refused two readers as saying different things, and refused a reader
-    against an introducer that it fits.
-    """
+    """`to_dict` wrote a given entry's defaults, a parameter's `dtype` and a variable's `domain`, which the file left out."""
     reloaded = [fragments[0], again(fragments[1]), *fragments[2:]]
     assert canonical_yaml(merge(reloaded)) == canonical_yaml(merge(fragments))

@@ -2,15 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""A named expression several files add terms to.
-
-A balance reads what every component puts into a bus, and a component file
-says what it puts there: a named expression of its own, whose `adds_to:` names
-the `given: expressions:` entry of its file it writes into. The given entry is
-the read, and `adds_to:` the write. `merge` writes every term by name after
-the body a fragment defines, or as the whole body where none does, and keeps
-each term, so no file has to declare that the name is a sum.
-"""
+"""A named expression several files add terms to."""
 
 from __future__ import annotations
 
@@ -89,7 +81,6 @@ def _demand(target: str = 'injection', body: object = '-load', dims: list[str] =
 
 
 # ---------------------------------------------------------------------------
-# one file
 # ---------------------------------------------------------------------------
 
 
@@ -221,7 +212,6 @@ def test_the_advice_says_the_file_adds_a_term():
 
 
 # ---------------------------------------------------------------------------
-# merge
 # ---------------------------------------------------------------------------
 
 
@@ -296,11 +286,7 @@ def test_the_definer_keeps_its_description():
     ],
 )
 def test_a_sum_merged_in_steps_is_the_sum_merged_in_one(stepped, flat, body):
-    """The terms join with a plain `+`, so no bracket marks which merge wrote which term.
-
-    The canonical form reads `(a + b) + c` as `a + b + c`, so only the
-    written body tells the plain join from a bracketed one.
-    """
+    """The terms join with a plain `+`, so no bracket marks which merge wrote which term."""
     assert stepped.expressions['injection'].expression == body
     assert flat.expressions['injection'].expression == body
     assert canonical_yaml(stepped) == canonical_yaml(flat)
@@ -329,12 +315,7 @@ def test_a_term_on_a_cased_definition_is_refused():
 
 
 def test_a_term_adds_to_the_expression_a_constraint_shares_its_name_with():
-    """Whether the term landed hung on the order of the sections on `Spec` (#848).
-
-    A constraint sits outside the flat namespace, so `injection` names the
-    expression and the constraint both. With `constraints` declared before
-    `expressions`, merge found the constraint first and refused the term.
-    """
+    """Whether the term landed hung on the order of the sections on `Spec` (#848)."""
     shared = {**SLACKED, 'constraints': {'injection': {'dims': BUS_FRAME, 'expression': 'injection == 0'}}}
     composed = merge([shared, STORAGE])
     assert composed.expressions['injection'].expression == 'slack + store_injection'
@@ -487,14 +468,7 @@ def test_a_cased_term_is_added_like_any_other():
     ],
 )
 def test_terms_only_their_own_files_read_are_refused(fragments, message):
-    """A misspelt `given:` entry loads in its own file, and is refused where nothing else reads the name.
-
-    A reported expression builds no row, so reading the name there is not
-    the use in the math the refusal asks for: `_uses` counted it, and a
-    contributor that reported its misspelt sum passed the check. A
-    contributor that capped its misspelt sum in its own math passed too,
-    since its use counted as a read though no other fragment read the name.
-    """
+    """A misspelt `given:` entry loads in its own file, and is refused where nothing else reads the name."""
     with pytest.raises(LanguageError, match=message):
         merge(fragments)
 
@@ -527,8 +501,7 @@ def test_a_sum_a_sibling_declares_as_another_kind_names_that_kind():
 
 
 def test_readers_that_list_the_frame_in_two_orders_compose_one_sum():
-    """Two readers of one sum that wrote its dims in two orders were refused, because the first reader's order
-    reached the canonical text."""
+    """Two readers of one sum that wrote its dims in two orders were refused, because the first reader's order reached the canonical text."""
     assert canonical_yaml(merge([sets_reversed(BALANCE), FLEET])) == canonical_yaml(merge([BALANCE, FLEET])), (
         'the order a reader lists the dims in reaches no canonical text'
     )
@@ -540,13 +513,7 @@ def test_the_composed_sum_is_read_over_the_readers_frame():
 
 
 def test_a_composed_sum_is_indexed_only_over_dims_a_term_is_indexed_over():
-    """A sum built only from terms took every dim its readers state, and repeated along one no term is indexed over.
-
-    With every term over `bus` alone, the balance built the same row once per snapshot, and once a named
-    expression had to be indexed over each dim of its `dims:`, the composed sum was refused for a `dims:` no
-    file wrote. The sum keeps the dims its terms are indexed over, so the balance is refused as it is over a
-    definer indexed over `bus` alone.
-    """
+    """A sum built only from terms took every dim its readers state, and repeated along one no term is indexed over."""
     fixed = {
         'dimensions': BUS_DIMS,
         'variables': {'fixed_injection': {'dims': ['bus']}},
@@ -626,7 +593,6 @@ def test_a_patch_drops_what_a_term_adds_to_with_null():
 
 
 # ---------------------------------------------------------------------------
-# printing
 # ---------------------------------------------------------------------------
 
 
@@ -636,9 +602,7 @@ def test_the_legend_names_the_term_the_file_adds():
 
 
 def test_inlining_keeps_the_definition_of_a_term():
-    """A term is read only through the sum it adds to, and that reads as a
-    symbol, so substitution never reaches the term's body: `defined()` dropped
-    it as read by the math, and the page named a term it never defined."""
+    """A term is read only through the sum it adds to, and that reads as a symbol, so substitution never reaches the term's body: `defined()` dropped it as read by the math, and the page named a term it never defined."""
     inlined = to_markdown(DEMAND, inline_expressions=True)
     assert '#### Definitions' in inlined, 'the term is the one definition the file has'
     assert '`demand_injection` over' in inlined.split('#### Definitions')[1], (

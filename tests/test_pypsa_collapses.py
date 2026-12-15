@@ -2,16 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""`examples/pypsa.yaml` is the superset that collapses to the standard PyPSA model.
-
-The file always declares a `scenario` axis, a `period` axis, a `carrier`
-axis and the CVaR rows. Fed one scenario, one period, all-active masks and unit
-weights, every addition is a no-op and the standard model returns. The repository
-runs no solver, so the reduction is guarded structurally: `tests/fixtures/
-pypsa_standard_shape.yaml` freezes the standard model's names and frames, and the
-only frame change a standard row may carry is a leading `scenario`, and for a
-parameter a leading `period` as well.
-"""
+"""`examples/pypsa.yaml` is the superset that collapses to the standard PyPSA model."""
 
 from __future__ import annotations
 

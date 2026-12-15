@@ -2,15 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""What a file reads and does not build: a parameter, a column, a named expression, and a row family.
-
-A fragment reads a column the file beside it introduces, and `merge` folds the
-two together, so the composed spec carries no trace of the reading. A layer
-reads a column, or the dual of a row family, that a model outside the language
-holds, so there is nothing to fold into and the program carries the name for a
-host model to provide. What both need is that the file stands on its own: it loads,
-it lowers, and it prints as math, without the thing that owns what it reads.
-"""
+"""What a file reads and does not build: a parameter, a column, a named expression, and a row family."""
 
 from __future__ import annotations
 
@@ -183,13 +175,7 @@ READS_UNITS = {
 
 
 def test_a_reader_that_leaves_a_field_out_says_less_whatever_the_introducer_sets_it_to():
-    """The frame alone folded only where the introducer kept the default.
-
-    `merge` read each fragment back through `to_dict`, which writes every
-    default, so a reading with no `domain` claimed `continuous` and one with no
-    `dtype` claimed `float`, and both were refused against an integer
-    introducer as if they said something else.
-    """
+    """The frame alone folded only where the introducer kept the default."""
     composed = merge([UNITS, READS_UNITS])
     assert composed.variables['units'].domain == 'integer', "the introducer's domain is the one that survives"
     assert composed.parameters['units_max'].dtype == 'int', "the introducer's dtype is the one that survives"
@@ -362,7 +348,6 @@ def test_a_dimension_only_a_given_entry_indexes_is_in_use():
 
 
 # ---------------------------------------------------------------------------
-# a parameter another file declares
 # ---------------------------------------------------------------------------
 
 #: A cost file: it reads the fleet's output and its price, and declares
@@ -474,7 +459,6 @@ def test_the_advice_names_a_given_parameter_as_data_a_consumer_binds():
 
 
 # ---------------------------------------------------------------------------
-# a named expression another file defines
 # ---------------------------------------------------------------------------
 
 #: A component file that defines the injection.

@@ -2,12 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""`sos:` as a formulation: what a set is written out as, and what it may not lose.
-
-Every claim here is one `Spec.expand` reaches with no data attached — which
-entries a set emits, which coefficient links them, and that the adjacency
-method is the same rows under the same names.
-"""
+"""`sos:` as a formulation: what a set is written out as, and what it may not lose."""
 
 from __future__ import annotations
 
@@ -76,9 +71,7 @@ CURVE = {
     ],
 )
 def test_an_unpicked_member_is_held_at_zero_from_the_sides_its_bounds_state(bounds, rows):
-    """A row multiplies by a bound rather than reading it, so a parameter needs no
-    load-time knowledge of its value; and `x >= 0 * seg` is what the variable's own
-    bound already says, so the second row is written only where it says more."""
+    """A row multiplies by a bound rather than reading it, so a parameter needs no load-time knowledge of its value; and `x >= 0 * seg` is what the variable's own bound already says, so the second row is written only where it says more."""
     spec = spec_of(varied(PICKED, **{'variables.p.bounds': bounds}))
     expanded = spec.expand('sos')
 
@@ -87,11 +80,7 @@ def test_an_unpicked_member_is_held_at_zero_from_the_sides_its_bounds_state(boun
 
 
 def test_a_bound_looked_up_through_an_absent_mapping_is_absent_where_the_mapping_has_no_row():
-    """`missing: absent` on `g[h]` leaves `at(ch, by=g[h])` with no value at a member `g[h]` has no row for.
-
-    The bound then leaves that side open there, and the linking row that
-    multiplies by it is absent, as for a `missing: absent` parameter.
-    """
+    """`missing: absent` on `g[h]` leaves `at(ch, by=g[h])` with no value at a member `g[h]` has no row for."""
     spec = spec_of(varied(PICKED, **{'mappings.g.h.missing': 'absent', 'variables.p.bounds.upper': 'at(ch, by=g[h])'}))
     upper = spec.program.variables['p'].upper
 
@@ -100,10 +89,7 @@ def test_a_bound_looked_up_through_an_absent_mapping_is_absent_where_the_mapping
 
 
 def test_a_set_carries_no_coefficient_of_its_own():
-    """`bound:` replaced the member's upper bound in the linking row. Below it the row
-    capped a picked member the set does not cap; above it the row was a looser big-M;
-    a solver taking the set natively ignored it either way. So the coefficient is the
-    member's own bound and nothing else, and the key is not in the language."""
+    """`bound:` replaced the member's upper bound in the linking row."""
     with pytest.raises(SchemaError, match="unknown key 'bound' in a sos entry"):
         spec_of(varied(PICKED, **{'sos.pick.bound': 500}))
 
@@ -123,12 +109,7 @@ def test_the_emitted_binary_carries_the_members_own_mask():
 
 
 def test_a_member_whose_neighbour_is_masked_keeps_its_adjacency_row():
-    """The row read the binary of the segment before a member through `shift`, and
-    an absent input to `shift` takes the row with it (#993). At the first member
-    of a mask that starts after the first position, no row was built, so that
-    member could be nonzero beside any picked segment: a curve whose run started
-    late was its convex hull. A trailing window leaves the absent binary out and
-    keeps the row."""
+    """The row read the binary of the segment before a member through `shift`, and an absent input to `shift` takes the row with it (#993)."""
     spec = spec_of(varied(PICKED, **{'variables.p.where': 'flag', 'sos.pick.type': 2}))
     row = spec.expand('sos').program.constraints['pick_adjacency']
 

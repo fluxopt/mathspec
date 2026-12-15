@@ -2,13 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""A named condition is written once under ``conditions:`` and read by name in any other condition (#803).
-
-A use stands as a `ConditionReference` with the condition under it, so every question
-asked of the name is asked of the condition, and the typesetter still prints the
-name. Another file reads a named condition under ``given: conditions:`` as the boolean
-data it is to that file, and `merge` folds the reading into the definition.
-"""
+"""A named condition is written once under ``conditions:`` and read by name in any other condition (#803)."""
 
 from __future__ import annotations
 
@@ -111,13 +105,7 @@ def test_the_one_line_form_writes_back_as_written():
 
 
 def test_a_named_condition_declares_no_frame():
-    """A declared frame wider than the condition printed a use over an index no quantifier binds.
-
-    ``young`` over ``[period, generator]`` read only ``lifetime``. A use over
-    ``[generator]`` loaded, and every format printed ``young`` with a period
-    index under a quantifier over generators alone. The condition gives a mask
-    its frame, so the closed schema now refuses ``dims:`` on a mask.
-    """
+    """A declared frame wider than the condition printed a use over an index no quantifier binds."""
     young = {
         'conditions.young': {'dims': FRAME, 'condition': 'lifetime > 10'},
         'constraints.total': {'dims': ['generator'], 'where': 'young', 'expression': 'sum(p, over=period) <= p_nom'},
@@ -196,7 +184,6 @@ def test_cases_split_by_a_named_condition_are_proved_apart_through_its_condition
 
 
 # ---------------------------------------------------------------------------
-# another file's mask
 # ---------------------------------------------------------------------------
 
 
@@ -257,11 +244,7 @@ def test_a_reading_the_definer_does_not_answer_is_refused(reader, says):
 
 
 def test_a_reader_that_states_a_frame_wider_than_the_named_condition_s_is_refused():
-    """A reader stated a superset of the condition's dims, and the merge took it.
-
-    A mask's frame is the dims its condition reads, which no file chooses, so
-    a wider reading only defers the failure to the composed load.
-    """
+    """A reader stated a superset of the condition's dims, and the merge took it."""
     definer = varied(CORE, **{'conditions.stands': 'lifetime > 0'})
     reader = varied(RAMPING, **{'constraints.ramp_up.where': 'stands'})
     with pytest.raises(LanguageError) as raised:
@@ -287,7 +270,6 @@ def test_a_patch_rewrites_a_named_condition_s_condition():
 
 
 # ---------------------------------------------------------------------------
-# typesetting
 # ---------------------------------------------------------------------------
 
 

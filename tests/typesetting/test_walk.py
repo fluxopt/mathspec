@@ -27,20 +27,13 @@ if TYPE_CHECKING:
 
 @EVERY_FORMAT
 def test_a_format_spells_every_operator_the_walk_can_emit(name: FormatName, fmt: Format):
-    """A missing spelling is a KeyError deep in a walk, on whichever model
-    first happens to use that operator. Checking the table instead makes it a
-    failure the format's own author sees.
-
-    This is also what keeps `OperatorName` and `OPERATOR_SPELLINGS` in step:
-    a spelling for a name the vocabulary does not have is a type error at its
-    own row, and a name with no spelling anywhere is this."""
+    """A missing spelling is a KeyError deep in a walk, on whichever model first happens to use that operator."""
     assert set(fmt.operators) == OPERATOR_NAMES
 
 
 @EVERY_FORMAT
 def test_a_dimension_index_never_steals_a_letter_a_variable_owns(name: FormatName, fmt: Format):
-    """With `plant` -> `p` and a variable `p`, the output was `p_{t,p}` and no
-    reader could tell which `p` was which."""
+    """With `plant` -> `p` and a variable `p`, the output was `p_{t,p}` and no reader could tell which `p` was which."""
     model = {
         'dimensions': {'plant': {'dtype': 'str'}, 'snapshot': {'dtype': 'int', 'ordered': True}},
         'parameters': {'cost': {'dims': ['plant']}},
@@ -87,16 +80,7 @@ def _masked(dtype: str) -> dict[str, object]:
 def test_a_mask_reads_as_definedness_unless_its_parameter_is_boolean(
     name: FormatName, fmt: Format, dtype: str, defined: bool
 ):
-    """`where: flag` on a bool keeps the true rows, not the present ones (#834).
-
-    A bool that is present and false is excluded, so "is defined" describes a
-    different model than the one that solves, and a reader deriving from the
-    page cannot tell. Every other dtype genuinely does mean "wherever a value
-    exists" — `tsp_mtz`'s `where: distance`. `NOT flag` negates whichever
-    reading applies: `¬` takes no bracket, so before #834 the prose sat outside
-    it and the line printed `¬ flag is defined` — read as "flag is missing",
-    the opposite grouping to the one the model builds.
-    """
+    """`where: flag` on a bool keeps the true rows, not the present ones (#834)."""
     text = typeset(_masked(dtype), name, legend=False)
     negated = f'{fmt.operators["not"]} {fmt.subscript(fmt.upright("flag"), ["g"])}'
     assert (fmt.prose(' is defined') in text) is defined, 'a boolean mask filters on truth, any other on presence'
@@ -107,10 +91,7 @@ def test_a_mask_reads_as_definedness_unless_its_parameter_is_boolean(
 
 
 def _storage(shift: str) -> dict[str, object]:
-    """A state-of-charge balance, `soc == shift(soc, along=snapshot, <shift>)`: one model per translation policy.
-
-    No parameter, so it is also the model the "given" convention has nothing to say about.
-    """
+    """A state-of-charge balance, `soc == shift(soc, along=snapshot, <shift>)`: one model per translation policy."""
     return {
         'dimensions': {'snapshot': {'dtype': 'int', 'ordered': True}},
         'variables': {'soc': {'dims': ['snapshot'], 'bounds': {'lower': 0, 'upper': 100}}},
@@ -131,11 +112,7 @@ def _storage(shift: str) -> dict[str, object]:
 def test_each_edge_policy_is_its_own_translation_symbol(
     name: FormatName, fmt: Format, shift: str, present: str, fill, absent
 ):
-    """The edge policies are different models, so they are different renderings.
-
-    A bare shift drops the row the translation vacates; ``edge='wrap'`` wraps;
-    ``edge=v`` keeps the row and puts *v* there.
-    """
+    """The edge policies are different models, so they are different renderings."""
     text = typeset(_storage(shift), name, legend=False)
     symbol = fmt.operators[present]
     assert (fmt.subscript(symbol, [fill]) if fill else symbol) in text, 'the policy prints as its own symbol'
@@ -145,14 +122,7 @@ def test_each_edge_policy_is_its_own_translation_symbol(
 
 @EVERY_FORMAT
 def test_a_fill_and_a_group_take_the_operators_two_slots(name: FormatName, fmt: Format):
-    """The fill subscripts the operator; the group superscripts it.
-
-    One slot each, so neither `\\boxminus_{0}_{season(t)}` — a *Double
-    subscript* error that stopped the page compiling — nor
-    `\\boxminus_{0,season(t)}`, which compiles and leaves a reader to guess
-    which of the two is the value standing at the boundary and which is the
-    group the translation stays inside.
-    """
+    """The fill subscripts the operator; the group superscripts it."""
     model = {
         'dimensions': {'snapshot': {'dtype': 'int', 'ordered': True}, 'season': {'dtype': 'str'}},
         'mappings': {'snapshot': {'season': {'dim': 'season'}}},
@@ -176,8 +146,7 @@ def test_a_fill_and_a_group_take_the_operators_two_slots(name: FormatName, fmt: 
 
 @pytest.mark.parametrize('name', ['latex', 'typst', 'markdown'])
 def test_a_translation_by_nothing_takes_no_legend_row(name: FormatName):
-    """A shift by 0 prints no operator, but the legend read every partitioned
-    translation as printed and explained a grouped operator the page never shows."""
+    """A shift by 0 prints no operator, but the legend read every partitioned translation as printed and explained a grouped operator the page never shows."""
     model = {
         'dimensions': {'snapshot': {'dtype': 'int', 'ordered': True}, 'season': {'dtype': 'str'}},
         'mappings': {'snapshot': {'season': {'dim': 'season'}}},
@@ -197,13 +166,7 @@ def test_a_translation_by_nothing_takes_no_legend_row(name: FormatName):
 
 @EVERY_FORMAT
 def test_a_translation_under_a_lookup_survives_it(name: FormatName, fmt: Format):
-    """``at`` and ``shift`` both re-index at the leaf, and the leaf has one subscript.
-
-    Whoever wrote it last used to win: ``at(shift(cap, along=period, offset=1,
-    edge=0), by=snapshot[period])`` printed `cap_{period(t)}`, dropping a
-    translation the plan builds. The subscript is a composition, so it renders
-    as one.
-    """
+    """``at`` and ``shift`` both re-index at the leaf, and the leaf has one subscript."""
     model = {
         'dimensions': {
             'snapshot': {'dtype': 'int', 'ordered': True},
@@ -226,13 +189,7 @@ def test_a_translation_under_a_lookup_survives_it(name: FormatName, fmt: Format)
 
 @EVERY_FORMAT
 def test_translations_that_disagree_at_the_edge_do_not_merge(name: FormatName, fmt: Format):
-    """Two shifts on one dim collapse to one offset only when they are the same shift.
-
-    ``shift(shift(x, offset=1, edge='wrap'), offset=1)`` used to print `t ⊖ 2`, which
-    the legend defines as *both* steps taken modulo the dimension — while the
-    outer one drops its vacated row instead. Composition renders as
-    composition; only identical policies add.
-    """
+    """Two shifts on one dim collapse to one offset only when they are the same shift."""
     model = {
         'dimensions': {'snapshot': {'dtype': 'int', 'ordered': True}},
         'variables': {'soc': {'dims': ['snapshot'], 'bounds': {'lower': 0}}},
@@ -284,12 +241,7 @@ def test_a_base_that_adds_is_bracketed_and_a_divisor_that_adds_is_not(name: Form
 
 @EVERY_FORMAT
 def test_a_mask_that_is_only_true_prints_no_condition(name: FormatName, fmt: Format):
-    """The language says `True` is the same as no `where`, so a `\\top` on the
-    quantifier would put a condition on the page that reads as one and is not.
-
-    Nested it printed — `\\top \\wedge x` — while the program lowered the same
-    mask to `x`: two readers of one file disagreeing about what it says.
-    """
+    """The language says `True` is the same as no `where`, so a `\\top` on the quantifier would put a condition on the page that reads as one and is not."""
     always = varied(DISPATCH_MODEL, **{'constraints.balance.where': 'True'})
     assert typeset(always, name) == typeset(DISPATCH_MODEL, name), 'a mask every row passes is no mask at all'
     nested = varied(DISPATCH_MODEL, **{'constraints.balance.where': 'True AND load > 0'})
@@ -299,12 +251,7 @@ def test_a_mask_that_is_only_true_prints_no_condition(name: FormatName, fmt: For
 
 @EVERY_FORMAT
 def test_a_negative_fill_prints(name: FormatName, fmt: Format):
-    """`edge=-1` lowered to `fill=-1.0` and typeset as an AssertionError.
-
-    The parser reads a negated literal as a unary minus over a number, and
-    every reader of an `offset=` or `edge=` peeled that sign for itself —
-    lowering did, the walk's step did not.
-    """
+    """`edge=-1` lowered to `fill=-1.0` and typeset as an AssertionError."""
     model = {
         'dimensions': {'g': {'ordered': True}},
         'parameters': {'cap': {'dims': ['g']}},
@@ -326,10 +273,7 @@ def _selected(mask: str) -> dict[str, Any]:
 
 @EVERY_FORMAT
 def test_a_position_from_the_end_prints_against_the_size(name: FormatName, fmt: Format):
-    """``-1`` is not a position, and the page has already said so.
-
-    The sign is known where it prints, so the page says what the file means.
-    """
+    """``-1`` is not a position, and the page has already said so."""
     text = typeset(_selected('position(snapshot) == -1'), name)
     assert f'{fmt.cardinality(fmt.script("T"))} {fmt.operators["minus"]} 1' in text
     assert f'{fmt.operators["equal"]} -1' not in text, 'a position from the end is not printed as index sugar'
@@ -337,11 +281,7 @@ def test_a_position_from_the_end_prints_against_the_size(name: FormatName, fmt: 
 
 @EVERY_FORMAT
 def test_a_grouped_position_rides_a_subscript_rather_than_a_second_argument(name: FormatName, fmt: Format):
-    """The group is a modifier — which order is counted — not another position.
-
-    As ``pos(t, season(t))`` the second argument sits where a reader of the
-    first one expects an integer, and nothing says it means "within".
-    """
+    """The group is a modifier — which order is counted — not another position."""
     text = typeset(_selected('position(snapshot, within=snapshot[season]) == 0'), name)
     applied = fmt.apply(fmt.upright('season'), 't')
     assert fmt.apply(fmt.subscript(fmt.operators['position'], [applied]), 't') in text
@@ -349,11 +289,7 @@ def test_a_grouped_position_rides_a_subscript_rather_than_a_second_argument(name
 
 @EVERY_FORMAT
 def test_a_dimension_compared_against_a_number_says_what_its_coordinates_are(name: FormatName, fmt: Format):
-    """``t >= 3`` is the line the convention this notation inverts reads wrong.
-
-    A comparison against a numeric label is the one that could be taken for a
-    position.
-    """
+    """``t >= 3`` is the line the convention this notation inverts reads wrong."""
     text = typeset(_selected('snapshot >= 3'), name)
     assert f'({fmt.mono("int")} coordinates)' in text
     assert f'({fmt.mono("str")} coordinates)' not in text, 'season is compared against nothing'
@@ -385,25 +321,14 @@ def test_a_dimension_compared_against_a_number_says_what_its_coordinates_are(nam
 def test_a_legend_row_prints_only_where_its_symbol_does(
     name: FormatName, fmt: Format, row: str, printing: dict, silent: dict
 ):
-    """Each row is introduced where its symbol is used, and nowhere else.
-
-    The position row is the one the page cannot go without: a reader arrives
-    from papers whose index *is* the ordinal, so a page printing both
-    ``pos(t) = 0`` and ``t >= 3`` has to say once which of the two is the
-    coordinate.
-    """
+    """Each row is introduced where its symbol is used, and nowhere else."""
     assert row in typeset(printing, name), 'the symbol prints, so the legend explains it'
     assert row not in typeset(silent, name), 'a row explaining a contrast the page does not draw is a dead end'
 
 
 @EVERY_FORMAT
 def test_a_description_is_joined_to_its_name_by_a_dash_the_format_renders(name: FormatName, fmt: Format):
-    """``---`` is TeX's em-dash ligature and Typst's, and nothing in Markdown.
-
-    So the legend row that reads "`cost` over G --- marginal cost" set as a
-    dash in two of the three outputs and as three hyphens in the one whose
-    whole promise is that it renders where it lands.
-    """
+    """``---`` is TeX's em-dash ligature and Typst's, and nothing in Markdown."""
     described = varied(DISPATCH_MODEL, **{'parameters.cost.description': 'marginal cost'})
     text = typeset(described, name)
     assert f'{fmt.dash} marginal cost' in text
@@ -413,9 +338,7 @@ def test_a_description_is_joined_to_its_name_by_a_dash_the_format_renders(name: 
 
 @EVERY_FORMAT
 def test_a_named_expression_prints_once_as_a_definition_and_by_symbol_where_used(name: FormatName, fmt: Format):
-    """The file names the quantity, so the page does: a use prints the symbol
-    and the body prints once under Definitions. A macro is sugar with no
-    identity of its own, so it is expanded away either way."""
+    """The file names the quantity, so the page does: a use prints the symbol and the body prints once under Definitions."""
     model = varied(
         DISPATCH_MODEL,
         **{'expressions.supply': 'sum(p, over=generator)', 'constraints.balance.expression': 'supply == load'},
@@ -446,9 +369,7 @@ def test_an_invalid_model_is_refused_before_anything_renders(name: FormatName, f
 
 @EVERY_FORMAT
 def test_inlining_keeps_the_definition_of_an_entry_the_math_never_reads(name: FormatName, fmt: Format):
-    """Substitution has nowhere to put it: nothing in the objective or a
-    constraint names it, so dropping its definition would drop the quantity
-    from the page entirely."""
+    """Substitution has nowhere to put it: nothing in the objective or a constraint names it, so dropping its definition would drop the quantity from the page entirely."""
     model = varied(
         DISPATCH_MODEL,
         **{
@@ -464,9 +385,7 @@ def test_inlining_keeps_the_definition_of_an_entry_the_math_never_reads(name: Fo
 
 @EVERY_FORMAT
 def test_a_dual_prints_the_constraint_symbol_not_a_same_named_variable(name: FormatName, fmt: Format):
-    """`dual(c)` subscripts λ from a map of its own, so a variable sharing the
-    constraint's name — a legal collision, constraints sit outside the flat
-    namespace (#74) — cannot lend the dual its italic letter."""
+    """`dual(c)` subscripts λ from a map of its own, so a variable sharing the constraint's name — a legal collision, constraints sit outside the flat namespace (#74) — cannot lend the dual its italic letter."""
     model = varied(
         DISPATCH_MODEL,
         **{
@@ -485,9 +404,7 @@ def test_a_dual_prints_the_constraint_symbol_not_a_same_named_variable(name: For
 
 @EVERY_FORMAT
 def test_an_entry_reading_a_dual_prints_italic(name: FormatName, fmt: Format):
-    """Upright is what the model is given, and a shadow price is not: no data
-    hands it over, the solve settles it — the same reason a variable is italic,
-    though a dual carries no variable for `carries_variable` to find."""
+    """Upright is what the model is given, and a shadow price is not: no data hands it over, the solve settles it — the same reason a variable is italic, though a dual carries no variable for `carries_variable` to find."""
     model = varied(DISPATCH_MODEL, **{'expressions.mp': 'dual(balance)'})
     assert fmt.subscript(fmt.italic('mp'), ['t']) in typeset(model, name, legend=False), (
         'the entry is read off the solution, so its own symbol is italic'
@@ -495,7 +412,6 @@ def test_an_entry_reading_a_dual_prints_italic(name: FormatName, fmt: Format):
 
 
 # ---------------------------------------------------------------------------
-# derivation: unambiguous by default
 # ---------------------------------------------------------------------------
 
 
@@ -512,8 +428,7 @@ def test_an_entry_reading_a_dual_prints_italic(name: FormatName, fmt: Format):
     ],
 )
 def test_an_underscore_is_only_a_qualifier_when_its_head_is_a_symbol(name: str, expected: str):
-    """`marginal_cost` is not *marginal* raised to *cost*. Splitting every
-    underscore turned about a third of real names into nonsense."""
+    """`marginal_cost` is not *marginal* raised to *cost*."""
     assert _derive_name_symbol(name, frozenset({'p', 'soc'}), LATEX) == expected
 
 
@@ -527,16 +442,13 @@ def test_an_underscore_is_only_a_qualifier_when_its_head_is_a_symbol(name: str, 
     ],
 )
 def test_a_given_quantity_is_upright(name: str, expected: str):
-    r"""Upright is what the data supplies, and it admits no exception — not for
-    a single letter, and not for a Greek name, where an italic `\eta` that
-    might be either is worse than an upright `\mathrm{eta}` that is one."""
+    r"""Upright is what the data supplies, and it admits no exception — not for a single letter, and not for a Greek name, where an italic `\eta` that might be either is worse than an upright `\mathrm{eta}` that is one."""
     assert _derive_name_symbol(name, frozenset({'p', 'soc'}), LATEX, upright=True) == expected
 
 
 @EVERY_FORMAT
 def test_a_name_that_is_a_greek_letter_prints_as_the_letter(name: FormatName, fmt: Format):
-    """A variable called `theta` set as the italic word *theta* is the one
-    derived symbol no paper would accept."""
+    """A variable called `theta` set as the italic word *theta* is the one derived symbol no paper would accept."""
     model = varied(DISPATCH_MODEL, **{'variables.theta': {'dims': ['snapshot']}})
     assert fmt.greek('theta') in typeset(model, name)
 
@@ -551,8 +463,7 @@ def test_a_parameter_is_upright_and_a_variable_is_italic(name: FormatName, fmt: 
 
 
 def test_nothing_the_model_is_given_prints_italic():
-    """The convention as a property of the whole document, not of a fragment: a
-    rendering path added later reaches the page through its own call."""
+    """The convention as a property of the whole document, not of a fragment: a rendering path added later reaches the page through its own call."""
     spec = to_spec(golden.MODEL)
     computed = set(spec.variables) | chosen_expressions(spec.program)
     italic = {m.replace(r'\_', '_') for m in re.findall(r'\\mathit\{([^}]*)\}', to_latex(golden.MODEL))}
@@ -570,12 +481,7 @@ def test_nothing_the_model_is_given_prints_italic():
 
 @EVERY_FORMAT
 def test_a_dimension_is_not_a_head_a_qualifier_hangs_off(name: FormatName, fmt: Format):
-    """`zone_cap` is a capacity *indexed by* zone, not a zone qualified by cap.
-
-    Reading the axis as the head also made a parameter's symbol depend on
-    whether some unrelated dimension happened to share its prefix: declare a
-    dimension named `tech` and `tech_cap` silently re-rendered.
-    """
+    """`zone_cap` is a capacity *indexed by* zone, not a zone qualified by cap."""
     model = varied(
         DISPATCH_MODEL,
         **{'dimensions.zone': {'dtype': 'str'}, 'parameters.zone_cap': {'dims': ['zone']}},
@@ -588,7 +494,6 @@ def test_a_dimension_is_not_a_head_a_qualifier_hangs_off(name: FormatName, fmt: 
 
 
 # ---------------------------------------------------------------------------
-# the objective's summations — what the file wrote, and no more
 # ---------------------------------------------------------------------------
 
 
@@ -618,12 +523,7 @@ def over_generators(fmt: Format) -> str:
 
 @EVERY_FORMAT
 def test_the_objective_shows_the_summations_the_file_wrote(name: FormatName, fmt: Format):
-    """One summation per ``sum`` in the expression, over the dims it took.
-
-    The objective is scalar, so nothing is implied and nothing is grouped: the
-    capital term below is summed over generators alone because that is what its
-    own bracket closes over.
-    """
+    """One summation per ``sum`` in the expression, over the dims it took."""
     text = typeset(MIXED, name, legend=False)
     assert summations(text, fmt) == 2, 'each written sum is one summation'
     assert over_generators(fmt) in text, 'the capital term is summed over generators alone'
@@ -647,14 +547,11 @@ def test_a_subtracted_summation_keeps_the_sign_outside_it(name: FormatName, fmt:
 @pytest.mark.parametrize('path', OPERATOR_PROBES, ids=lambda p: p.stem)
 @EVERY_FORMAT
 def test_every_operator_probe_renders(path, name: FormatName, fmt: Format):
-    """The walk consumes the same AST the language produces, so anything
-    `to_spec` accepts it must print — a node it forgot is an exception, not
-    a blank."""
+    """The walk consumes the same AST the language produces, so anything `to_spec` accepts it must print — a node it forgot is an exception, not a blank."""
     assert typeset(path, name).strip(), f'{path.name} rendered empty as {name}'
 
 
 # ---------------------------------------------------------------------------
-# a grouped sum's domain — every column the direction fixes, and no column it does not
 # ---------------------------------------------------------------------------
 
 
@@ -678,7 +575,6 @@ UNREAD = {
     'variables': {
         'p': {'dims': ['snapshot', 'generator']},
         'f': {'dims': ['generator', 'bus']},
-        # indexed by the key column the sum consumes alone, so the column it lands on is one it brings
         'u': {'dims': ['generator']},
     },
 }
@@ -691,13 +587,7 @@ def _grouped(dims: list[str], expression: str) -> str:
 
 
 def test_a_sum_that_reads_no_value_column_asks_only_that_the_key_has_a_row():
-    """`sum(u, over=generator, by=zoning[snapshot])` died with `KeyError: 'zone'`.
-
-    The domain was written as a whole row of the dimension table, which needs an index
-    for every column, and this sum goes between the two key columns: it reads
-    no value column, so there is no index to write in `zone`'s place. What the
-    sum asks of the dimension table is that the key it reads between has a row at all.
-    """
+    """`sum(u, over=generator, by=zoning[snapshot])` died with `KeyError: 'zone'`."""
     row = _grouped(['snapshot'], 'sum(u, over=generator, by=zoning[snapshot]) <= cap')
     assert r'\sum_{g \in \mathcal{G} \,:\, \left( g,\ t \right) \in \mathcal{O}}' in row, (
         'the condition is that the dimension lists the pair, and the unread mapping is written nowhere'
@@ -705,14 +595,7 @@ def test_a_sum_that_reads_no_value_column_asks_only_that_the_key_has_a_row():
 
 
 def test_a_value_column_the_call_consumes_is_a_condition_like_a_produced_one():
-    """`sum(f, over=[generator, bus], by=generator[technology])` bound `b` and then
-    said nothing about it, so the sum ran over every bus rather than over the
-    one the dimension table puts each generator on.
-
-    The conditions were written per *produced* column. A call fixes a value
-    column by consuming it too, and either way the column is one lookup at the
-    key.
-    """
+    """`sum(f, over=[generator, bus], by=generator[technology])` bound `b` and then said nothing about it, so the sum ran over every bus rather than over the one the dimension table puts each generator on."""
     row = _grouped(['technology'], 'sum(f, over=[generator, bus], by=generator[technology]) <= cap')
     assert (
         r'\sum_{g \in \mathcal{G},\ b \in \mathcal{B} \,:\, '
@@ -721,7 +604,6 @@ def test_a_value_column_the_call_consumes_is_a_condition_like_a_produced_one():
 
 
 # ---------------------------------------------------------------------------
-# an entry narrowed by a dimension with members ranges over its tuples
 # ---------------------------------------------------------------------------
 
 
@@ -789,11 +671,7 @@ def _connected(fmt: Format) -> str:
 )
 @EVERY_FORMAT
 def test_a_dimension_with_members_ranges_over_its_tuples(name: FormatName, fmt: Format, where: str, quantifier):
-    """`where: connection[port, unit]` over `unit`, `port` and `t` printed `∀ p ∈ P, t ∈ T, u ∈ U : (p, u) ∈ C`.
-
-    The entry exists only at the tuples `connection` lists, as GAMS and AMPL
-    write it: `∀ (p, u) ∈ C, t ∈ T`. Under `OR` the dimension is no range.
-    """
+    """`where: connection[port, unit]` over `unit`, `port` and `t` printed `∀ p ∈ P, t ∈ T, u ∈ U : (p, u) ∈ C`."""
     model = varied(
         CONNECTED,
         **{'constraints.limit': {'dims': ['unit', 'port', 't'], 'where': where, 'expression': 'flow <= capacity'}},
@@ -819,7 +697,6 @@ def test_a_sum_over_one_member_keeps_its_own_range(name: FormatName, fmt: Format
 
 
 # ---------------------------------------------------------------------------
-# scope and brackets — where a rendering can read as different math
 # ---------------------------------------------------------------------------
 
 
@@ -935,11 +812,7 @@ def test_a_float_prints_as_a_number_not_as_python(literal, expected):
 
 @EVERY_FORMAT
 def test_a_string_value_in_a_where_prints_as_a_quoted_label(name: FormatName, fmt: Format):
-    """`fuel == 'gas_ccgt'` rendered the label in text mode, where MathJax
-    prints the underscore's escape as a literal backslash — and an
-    operator-valued label such as `'>='` read as `= >=`, an equals against a
-    bare glyph. Quoted, and set as each format spells a given name, both read
-    as the file spells them."""
+    """`fuel == 'gas_ccgt'` rendered the label in text mode, where MathJax prints the underscore's escape as a literal backslash — and an operator-valued label such as `'>='` read as `= >=`, an equals against a bare glyph."""
     model = {
         'dimensions': {'plant': {'dtype': 'str'}},
         'parameters': {'fuel': {'dims': ['plant'], 'dtype': 'str'}, 'cost': {'dims': ['plant']}},
@@ -1018,13 +891,7 @@ def test_an_assumption_prints_under_its_own_heading(name: FormatName, fmt: Forma
 
 @EVERY_FORMAT
 def test_a_curve_prints_what_its_method_assumes_of_the_breakpoints(name: FormatName, fmt: Format):
-    """The conditions a method implies are the data's too, so they print where the written ones do.
-
-    They are conditions rather than prose: the x-axis increases between
-    neighbours, and ``convex`` — exact for a curve that bends once either
-    way — counts the bends going each way and asks that one direction has
-    none, which is what "convex or concave" says of a whole axis.
-    """
+    """The conditions a method implies are the data's too, so they print where the written ones do."""
     text = typeset(EXAMPLES / 'piecewise.yaml', name, legend=False)
     section = text[text.index('Assumptions') :]
     assert 'cost_curve_increasing' in section.replace(r'\_', '_'), (
@@ -1043,12 +910,7 @@ def test_an_assumption_is_an_entry_a_line_may_be_asked_for():
 
 
 def test_a_condition_a_method_states_is_a_line_that_may_be_asked_for_before_it_is_written_out():
-    """The document prints a curve's conditions from an unexpanded model, so the reader may ask for one by name.
-
-    They are looked up where the document reads them. Looking in the file's
-    own ``assumptions:`` instead finds nothing until ``expand()`` writes them
-    there, and the page shows a line no caller can reach.
-    """
+    """The document prints a curve's conditions from an unexpanded model, so the reader may ask for one by name."""
     curve = to_spec(EXAMPLES / 'piecewise_lp.yaml')
     line = typeset_line(curve, 'cost_curve_increasing', 'latex')
 
@@ -1185,12 +1047,7 @@ _START = r'\left( \mathrm{bp\_x}_{\min \mathcal{B}},\ \mathrm{bp\_y}_{\min \math
     ],
 )
 def test_an_integer_gate_prints_the_curve_it_moves_off_its_first_breakpoint(name: FormatName, expected: str):
-    """The gate printed as a factor on the curve, which is exact only for a binary.
-
-    The incremental rows start each link at its first breakpoint times the
-    gate, and bound every fill by the gate. So 0 turns the curve off, and each
-    unit above 1 moves the curve by its point at the first breakpoint.
-    """
+    """The gate printed as a factor on the curve, which is exact only for a binary."""
     assert typeset_line(_MODULAR, 'curve', name) == expected
 
 
@@ -1295,8 +1152,7 @@ def test_a_set_is_labelled_by_the_entry_that_declares_it(name: FormatName, fmt: 
 @pytest.mark.parametrize('fmt', sorted(FORMATS))
 @pytest.mark.parametrize('path', SPECS, ids=lambda path: str(path.relative_to(EXAMPLES)))
 def test_the_order_a_file_lists_its_entries_in_prints_nowhere(path, fmt):
-    """The document printed each section's entries, and the legend its dimensions, in the order the file listed
-    them, so two files that state one model printed two documents."""
+    """The document printed each section's entries, and the legend its dimensions, in the order the file listed them, so two files that state one model printed two documents."""
     spec = to_spec(path)
     assert typeset(to_spec(entries_reversed(spec.to_dict())), fmt) == typeset(spec, fmt), (
         'every section prints its entries sorted by name, whatever order the file lists them in'
@@ -1306,8 +1162,7 @@ def test_the_order_a_file_lists_its_entries_in_prints_nowhere(path, fmt):
 @pytest.mark.parametrize('fmt', sorted(FORMATS))
 @pytest.mark.parametrize('path', SPECS, ids=lambda path: str(path.relative_to(EXAMPLES)))
 def test_the_order_a_dims_list_is_written_in_prints_nowhere(path, fmt):
-    """An entry printed its indices in the order its `dims:` wrote them, so two files that state one model
-    printed two documents."""
+    """An entry printed its indices in the order its `dims:` wrote them, so two files that state one model printed two documents."""
     spec = to_spec(path)
     assert typeset(to_spec(sets_reversed(spec.to_dict())), fmt) == typeset(spec, fmt), (
         'every index prints sorted by name, whatever order a dims: list is written in'

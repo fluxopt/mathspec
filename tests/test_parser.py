@@ -2,11 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""The grammar and its parser, which reads an expression string and a where string alike.
-
-Nothing here resolves names or decides what a term may be where it stands:
-a parse result holds what was written, as the nodes of the one syntax tree.
-"""
+"""The grammar and its parser, which reads an expression string and a where string alike."""
 
 import operator
 from collections.abc import Iterator
@@ -45,12 +41,7 @@ from tests.grammar.generate import NAMES, NUMBERS, ODD
 
 
 def test_a_parse_holds_no_node_of_the_program():
-    """A where string parses to the syntax tree's own connectives, and resolution builds the program's from them.
-
-    The grammar built `mathspec.program`'s `And`, `Or`, `Not` and
-    `BooleanLiteral` around unresolved leaves, so a tree typed as a program's
-    condition was one no consumer of a condition could read.
-    """
+    """A where string parses to the syntax tree's own connectives, and resolution builds the program's from them."""
     tree = parse('a AND NOT b OR True')
     assert tree == OrNode(AndNode(NameNode('a'), NotNode(NameNode('b'))), BooleanNode(True))
     program_nodes = [node for node in nodes(tree) if type(node).__module__ == program_module.__name__]
@@ -58,12 +49,7 @@ def test_a_parse_holds_no_node_of_the_program():
 
 
 def test_the_five_words_are_words_in_every_string():
-    """`AND`, `OR`, `NOT`, `True` and `False` were names in an expression and words in a where string.
-
-    One name could then be an entry under `expression:` and a literal under
-    `where:`. No entry has one of these names (#1054), so no string reads
-    one as a name.
-    """
+    """`AND`, `OR`, `NOT`, `True` and `False` were names in an expression and words in a where string (#1054)."""
     assert parse('not true') == NotNode(BooleanNode(True))
     assert parse('p <= true') == ComparisonNode('<=', NameNode('p'), BooleanNode(True)), (
         'the literal, on a side of a constraint too'
@@ -114,12 +100,7 @@ ENTRY_NAMES: dict[str, bool] = {
 
 @pytest.mark.parametrize(('text', 'expected'), ENTRY_NAMES.items(), ids=list(ENTRY_NAMES))
 def test_is_name_agrees_with_to_spec_on_an_entry_name(text, expected):
-    """`is_name('count')` was True, yet `to_spec` refuses a dimension named `count`, which is an operator (#1084).
-
-    `count` and `position` are operators but not in `BUILTIN_NAMES`, so a tool
-    that checked `BUILTIN_NAMES` beside `is_name` still named an entry that
-    could not load.
-    """
+    """`is_name('count')` was True, yet `to_spec` refuses a dimension named `count`, which is an operator (#1084)."""
     assert is_name(text) is expected
     assert _loads_as_a_dimension(text) is expected, f'{text!r}: is_name and to_spec part'
 
@@ -206,12 +187,7 @@ def test_a_parsed_node_pickles_and_stays_frozen():
     ],
 )
 def test_a_parsed_expression_cannot_be_rewritten_under_another_pass(rewrite, error, match):
-    """A pass handed a parsed tree could rewrite the operand another one reads.
-
-    The expression nodes were plain dataclasses while every where and program
-    node was frozen (#197): `node.op = '<='` flipped a shared comparison and
-    `node.kwargs['over'] = ...` re-aimed a reduction, with no error anywhere.
-    """
+    """A pass handed a parsed tree could rewrite the operand another one reads (#197)."""
     node = parse('sum(p * cost, over=generator) == load')
     with pytest.raises(error, match=match):
         rewrite(node)
@@ -305,12 +281,7 @@ def test_a_list_the_grammar_cannot_read_is_refused_at_load(text):
     ],
 )
 def test_the_grammar_reads_a_term_wherever_a_term_may_stand(text, tree):
-    """What a term may be where it stands is not the grammar's to say.
-
-    Each of these is refused at load, by resolution, which names the entry and
-    the rewrite (`TestATermIsHeldToItsPlaceInResolution`). The grammar refused
-    them itself, as a parse failure at a character.
-    """
+    """What a term may be where it stands is not the grammar's to say."""
     assert parse(text) == tree, 'the tree says what was written'
 
 
@@ -405,8 +376,7 @@ def test_a_name_may_begin_with_inf(name):
     ],
 )
 def test_a_where_string_parses_to_its_node(text, node_type, attrs):
-    """A bare name parses to an existence check; what it *names* is
-    resolution's problem, not the parser's."""
+    """A bare name parses to an existence check; what it *names* is resolution's problem, not the parser's."""
     node = parse(text)
     assert isinstance(node, node_type)
     for attr, expected in attrs.items():
@@ -440,10 +410,7 @@ def _flag(name: str) -> ParameterDefined:
     ids=['single', 'pair', 'chain'],
 )
 def test_conjuncts_flattens_the_and_spine(condition, expected):
-    """A chain the grammar left-folds into nested `And`s comes back flat (#312).
-
-    `_conjuncts` is the one home of the flatten rule; `Mask.conjuncts` is the
-    door a consumer asks it through."""
+    """A chain the grammar left-folds into nested `And`s comes back flat (#312)."""
     assert [n.name for n in _conjuncts(condition)] == expected
 
 
@@ -475,8 +442,7 @@ def test_conjuncts_does_not_split_or_or_not(condition):
     ids=['single', 'double', 'hyphen', 'space', 'date', 'escaped quote', 'bare'],
 )
 def test_a_quoted_right_hand_side_is_a_label(text, right):
-    """Quoting says "label, not name" (#460): unquoted, `combined-cycle` or `CCGT 400MW` was
-    unsayable, and a bare word may name an entry."""
+    """Quoting says "label, not name" (#460): unquoted, `combined-cycle` or `CCGT 400MW` was unsayable, and a bare word may name an entry."""
     node = parse(text)
     assert isinstance(node, ComparisonNode)
     assert node.right == right
@@ -526,8 +492,7 @@ def test_a_column_selection_names_one_mapping_and_its_columns(text, columns):
     ids=['first', 'not first', 'after the first', 'band from the back', 'last', 'grouped', 'grouped within columns'],
 )
 def test_position_is_a_call_on_the_left_hand_side(text, op, right, kwargs):
-    """`position(dim)` is the left-hand side, so every comparator reads one way (#32), and it arrives as the
-    call the expression grammar builds; what its arguments may be is resolution's to say."""
+    """`position(dim)` is the left-hand side, so every comparator reads one way (#32), and it arrives as the call the expression grammar builds; what its arguments may be is resolution's to say."""
     node = parse(text)
     assert isinstance(node, ComparisonNode)
     assert node.left == FunctionCallNode('position', (NameNode('snapshot'),), kwargs)
@@ -548,8 +513,7 @@ def test_position_is_a_call_on_the_left_hand_side(text, op, right, kwargs):
     ],
 )
 def test_a_side_is_any_arithmetic_to_the_grammar(text):
-    """The grammar hands both sides over bare; what the language admits on a side is decided in resolution,
-    where the spec is (`TestAWhereSideIsReadInResolution`)."""
+    """The grammar hands both sides over bare; what the language admits on a side is decided in resolution, where the spec is (`TestAWhereSideIsReadInResolution`)."""
     assert isinstance(parse(text), ComparisonNode)
 
 
@@ -630,11 +594,7 @@ def test_a_parse_failure_is_raised_every_time_it_is_asked_for():
     ],
 )
 def test_a_tree_too_deep_to_walk_is_refused_with_its_rewrite(text):
-    """These raised `RecursionError` out of `to_spec`, which documents `LanguageError` — a crash, not a refusal.
-
-    A long chain parses fine and builds a tree the passes over it cannot
-    recurse, so the file nests deeper than anything can walk.
-    """
+    """These raised `RecursionError` out of `to_spec`, which documents `LanguageError` — a crash, not a refusal."""
     with pytest.raises(SchemaError) as excinfo:
         parse(text)
     message = str(excinfo.value)
@@ -650,7 +610,6 @@ def test_the_depth_the_repository_writes_is_nowhere_near_the_limit():
 
 
 # ---------------------------------------------------------------------------
-# Printing a node back as the file writes it
 # ---------------------------------------------------------------------------
 
 
@@ -675,12 +634,7 @@ def _fixture_expressions() -> list[str]:
 
 @pytest.mark.parametrize('text', _fixture_expressions())
 def test_a_parsed_tree_prints_to_text_that_parses_to_the_same_tree(text):
-    """The grammar's inverse, over the fixture the node fence maintains.
-
-    A printer that drops a bracket or a kwarg produces text that still parses,
-    and the tree it parses to is the evidence — nothing else here compares two
-    trees built from two spellings of one expression.
-    """
+    """The grammar's inverse, over the fixture the node fence maintains."""
     tree = parse(text)
     assert parse(str(tree)) == tree, f'`{text}` printed as `{tree}`, which is a different tree'
 
@@ -706,7 +660,6 @@ def test_a_node_prints_as_the_file_writes_it(text, printed):
 
 
 # ---------------------------------------------------------------------------
-# Reserved words, quoted labels and parentheses
 # ---------------------------------------------------------------------------
 
 
@@ -769,11 +722,7 @@ def test_a_label_prints_as_text_that_reads_back_as_the_label(label):
 
 
 def test_parentheses_cost_no_depth():
-    """Sixty redundant parentheses were refused as nesting past 100 levels, when pyparsing ran out of stack (#1041).
-
-    Parentheses leave no node in the tree and the parser does not recurse, so
-    no number of them reaches the cap or the interpreter's stack.
-    """
+    """Sixty redundant parentheses were refused as nesting past 100 levels, when pyparsing ran out of stack (#1041)."""
     assert parse('(' * 5000 + 'x' + ')' * 5000) == NameNode('x'), 'five thousand parentheses around a name are the name'
 
 

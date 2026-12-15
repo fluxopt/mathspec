@@ -2,16 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""Each tutorial shows what each step prints, and each step prints that.
-
-A tutorial writes its files as YAML blocks, runs `python -m mathspec` from a
-shell, and runs Python blocks one after another. A YAML block with a title
-writes that file; one without a title replaces the top-level sections it names
-in the last file written, and adds the others at the end. A step shown as a
-"Command line" tab and a "Python" tab is one step with two spellings, and both
-print the same thing. A text block or a rendered output right after a step is
-what that step prints; a step with none after it prints nothing.
-"""
+"""Each tutorial shows what each step prints, and each step prints that."""
 
 from __future__ import annotations
 

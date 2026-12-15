@@ -63,14 +63,7 @@ def test_every_generator_is_asked():
 
 
 def test_no_fold_in_the_readme_prints_its_math_as_a_code_block():
-    """The fold under the equations printed the TeX of every one of them, headed *Objective*.
-
-    GitHub makes display math of a `math` fence at the top level of a page
-    only. Inside a `<details>` the fence stays the code block it looks like, so
-    the whole-document fold showed `\\min \\sum_{s \\in \\mathcal{S}} …` where the
-    equation belongs. The verbatim inline pair renders in both places, and
-    `tools._page.inlined` is what rewrites a fold into it.
-    """
+    """The fold under the equations printed the TeX of every one of them, headed *Objective*."""
     folds = re.findall(r'<details>.*?</details>', home_math.README.read_text(), re.DOTALL)
     assert len(folds) == 1, 'the README folds one block, the whole document with its symbol table'
     hiding = [fold[:60] for fold in folds if '```math' in fold]
@@ -99,12 +92,7 @@ def test_a_named_condition_and_a_constraint_of_one_name_are_refused_rather_than_
 
 
 def _card_bodies(page: Path) -> list[tuple[int, str]]:
-    """Every line inside a `grid cards` block that continues a card, numbered from one.
-
-    A card is a list item, so its body has to be indented far enough for
-    python-markdown to read it as the item's content — anything less and the
-    block still *looks* right in the source.
-    """
+    """Every line inside a `grid cards` block that continues a card, numbered from one."""
     lines = page.read_text().split('\n')
     inside, bodies = False, []
     for number, line in enumerate(lines, start=1):
@@ -123,13 +111,7 @@ def _card_bodies(page: Path) -> list[tuple[int, str]]:
     ids=lambda page: page.stem,
 )
 def test_a_card_body_is_indented_far_enough_to_stay_in_its_card(page: Path):
-    """Two spaces built a page whose six cards were six loose rules and paragraphs (#87).
-
-    python-markdown wants four, prettier writes two, and the site rendered the
-    difference: the `***` separator became a top-level rule and the prose fell
-    out of the list. `<!-- prettier-ignore -->` above the list is what keeps
-    the formatter off it.
-    """
+    """Two spaces built a page whose six cards were six loose rules and paragraphs (#87)."""
     shallow = [number for number, line in _card_bodies(page) if not line.startswith('    ')]
     assert not shallow, (
         f'{page.relative_to(ROOT)} lines {shallow}: a card body indented under four spaces leaves the list'
@@ -137,14 +119,7 @@ def test_a_card_body_is_indented_far_enough_to_stay_in_its_card(page: Path):
 
 
 def test_the_published_grammar_spells_a_name_the_way_the_code_reads_one():
-    """The page said a name opens with a letter; `NAME` has always admitted `_`, and `_x + 1` parsed.
-
-    The EBNF on that page is the language's published definition, and
-    `expression_parser.NAME` is the one the loader and the schema both apply —
-    `spec.py` validates every entry name against it. A page that refuses
-    what the language accepts is the drift this asks about; it went unnoticed
-    because nothing compared the two.
-    """
+    """The page said a name opens with a letter; `NAME` has always admitted `_`, and `_x + 1` parsed."""
     from mathspec._grammar import NAME
 
     page = (ROOT / 'docs' / 'reference' / 'language' / 'expressions.md').read_text()
@@ -182,21 +157,7 @@ def _site_markdown():
     ids=lambda p: p.stem,
 )
 def test_the_site_renders_the_math_the_page_prints_for_github(page: Path):
-    """Every span the typesetter prints reaches MathJax on the site, not just on GitHub.
-
-    The two delimiters are GitHub's verbatim pair, which is the whole point of
-    them — nothing can escape into the span. Arithmatex reads neither: the
-    fence is a `superfences` entry in `mkdocs.yml` and the inline pair is
-    `tools.mdx_github_math`'s, and a page rendering its equations as literal
-    backticks is what either of those going missing looks like. The regex that
-    preceded the fence entry missed `docs/index.md`, whose math is indented
-    inside a tab.
-
-    The renderer carries the extension, so this converts the page source
-    itself. It was the hook's output until the site moved to zensical, and
-    reading the source is what makes the extension's own registration part of
-    what the test asks about.
-    """
+    """Every span the typesetter prints reaches MathJax on the site, not just on GitHub."""
     source = page.read_text()
     printed = len(_FENCED_MATH.findall(source)) + len(_INLINE_MATH.findall(source))
     html = _site_markdown().convert(source)
@@ -208,11 +169,7 @@ def test_the_site_renders_the_math_the_page_prints_for_github(page: Path):
 
 
 def _rewrite():
-    """`tools.mdx_github_math.rewrite`, imported only where python-markdown is.
-
-    The extension is the docs feature, and the bare interpreter environments
-    carry neither it nor python-markdown.
-    """
+    """`tools.mdx_github_math.rewrite`, imported only where python-markdown is."""
     pytest.importorskip('markdown', reason='the docs feature; the bare test environment skips it')
     from tools.mdx_github_math import rewrite
 
@@ -239,15 +196,7 @@ def _rewrite():
     ],
 )
 def test_the_extension_rewrites_math_and_nothing_that_only_quotes_it(source: str, expected: str):
-    """Inline math becomes `$…$`; a fence and a code span are left exactly as they are.
-
-    The fence is the `superfences` entry's, not the extension's — reaching into
-    one would rewrite the YAML a gallery page shows beside its equation. And a
-    backtick on the outer edge is a code span quoting the delimiter rather than
-    math using it, which is how `docs/reference/typeset.md` documents it: an
-    earlier version rewrote that page's own prose and hid the syntax it was
-    explaining.
-    """
+    """Inline math becomes `$…$`; a fence and a code span are left exactly as they are."""
     assert _rewrite()(source) == expected
 
 
@@ -264,10 +213,7 @@ def test_the_site_substitutes_every_version_placeholder(page: Path):
 
 @pytest.mark.parametrize('page', sorted((ROOT / 'docs').rglob('*.md')), ids=lambda p: p.stem)
 def test_prettier_has_not_split_a_version_placeholder(page: Path):
-    """Prettier formats a YAML fence and spaces `{{ x }}` into `{ { x } }`, which the macros plugin does not read.
-
-    Such a fence needs `<!-- prettier-ignore -->` above it, and this test fails before the reader sees the braces.
-    """
+    """Prettier formats a YAML fence and spaces `{{ x }}` into `{ { x } }`, which the macros plugin does not read."""
     assert '{ { mathspec.' not in page.read_text(), (
         'a placeholder split by prettier; put <!-- prettier-ignore --> above the fence'
     )
@@ -294,11 +240,7 @@ def test_an_unknown_version_placeholder_fails_the_build():
 
 
 def _nav_pages(entries: list[dict]) -> Iterator[str]:
-    """Every page the nav points at, depth first, as the site resolves the URL.
-
-    A section heading carries no URL of its own, and an entry may name an
-    address on another site, so neither is a page in this tree.
-    """
+    """Every page the nav points at, depth first, as the site resolves the URL."""
     for entry in entries:
         url = entry['url']
         if url and url.endswith('.md'):
@@ -307,14 +249,7 @@ def _nav_pages(entries: list[dict]) -> Iterator[str]:
 
 
 def test_every_page_under_docs_has_a_nav_entry():
-    """The strict build stopped asking this when the site moved to zensical.
-
-    mkdocs failed the build on a page with no nav entry, under
-    `validation.nav.omitted_files`. zensical validates links and leaves
-    navigation alone, so an orphan page builds, ships and is reachable only by
-    search. Both directions are asked here, because a nav entry naming a file
-    that is not there is dropped just as quietly.
-    """
+    """The strict build stopped asking this when the site moved to zensical."""
     nav = set(_nav_pages(_site_config()['nav']))
     pages = {path.relative_to(ROOT / 'docs').as_posix() for path in (ROOT / 'docs').rglob('*.md')}
     assert pages == nav, (
@@ -337,13 +272,7 @@ def _targets(page: Path) -> list[str]:
 
 
 def test_the_api_pages_render_the_public_surface_and_nothing_else():
-    """The API reference is the export surface, and nothing else.
-
-    `docs/static/hooks.py` used to write one page per source module, so
-    `lowering`, `resolution` and `separability` were published beside
-    `to_spec` although no consumer may import them. A page now renders only a
-    module `tests/test_public_surface.py` pins, or a name one of them exports.
-    """
+    """The API reference is the export surface, and nothing else."""
     from tests.test_public_surface import MODULES
 
     pinned = {module.values[0].__name__: module.values[0] for module in MODULES}
@@ -362,13 +291,7 @@ def test_every_name_the_package_exports_has_an_entry_on_an_api_page():
 
 
 def test_every_api_entry_renders_the_object_python_imports():
-    """`::: mathspec.advice` rendered the module `mathspec/advice.py`, not the function the package exports.
-
-    mkdocstrings reads the source, where a submodule wins over a name the
-    package imports under the same spelling. Python reads the attribute, where
-    the import wins. The page showed the module docstring with the function
-    nested under it.
-    """
+    """`::: mathspec.advice` rendered the module `mathspec/advice.py`, not the function the package exports."""
     import importlib
 
     griffe = pytest.importorskip('griffe', reason='the docs feature; the bare test environment skips it')
@@ -388,12 +311,7 @@ SPHINX_ROLE = re.compile(r':(?:func|class|meth|attr|mod|data|exc|obj):`')
 
 
 def test_no_docstring_links_with_a_sphinx_role():
-    """Every ``:func:`advice``` in `src/` printed on the site as the literal text ``:func:advice``.
-
-    mkdocstrings reads Google docstrings, which link as ``[`advice`][]``. The
-    strict build fails on a link of that form that resolves to nothing, but it
-    has no way to tell a Sphinx role from prose.
-    """
+    """Every ``:func:`advice``` in `src/` printed on the site as the literal text ``:func:advice``."""
     found = [
         f'{path.relative_to(ROOT)}:{number}'
         for path in sorted((ROOT / 'src').rglob('*.py'))

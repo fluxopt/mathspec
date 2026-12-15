@@ -2,12 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""One door for every note that is decidable without data.
-
-The unboundedness pass argues for itself in ``test_boundedness.py``; what is
-pinned here is the never-an-axis pass, and that both reach a consumer through
-the one call.
-"""
+"""One door for every note that is decidable without data."""
 
 from __future__ import annotations
 
@@ -140,12 +135,7 @@ def test_the_answer_does_not_turn_on_which_state_it_is_asked_of(form, tmp_path):
     ],
 )
 def test_a_curve_is_read_as_the_rows_it_states_however_the_model_arrives(arrive):
-    """Advice expanded a curve on the caller's behalf, then refused one left as written; a program with a
-    piecewise entry was once let through and advised on the file's rows as if the curve stated none.
-
-    A curve states its rows the way a set does: each link names the variables
-    a link row would. Nothing is expanded, and the answer is the expansion's.
-    """
+    """Advice expanded a curve on the caller's behalf, then refused one left as written; a program with a piecewise entry was once let through and advised on the file's rows as if the curve stated none."""
     rows = [(n.kind, n.subject) for n in advice(to_spec(CURVED).expand('piecewise'))]
     assert rows == [('never-an-axis', 'h')], 'the link row holds p, so only the unreached dimension draws a note'
     assert [(n.kind, n.subject) for n in advice(arrive(CURVED))] == rows, 'the entry and its rows get one answer'
@@ -153,13 +143,7 @@ def test_a_curve_is_read_as_the_rows_it_states_however_the_model_arrives(arrive)
 
 @pytest.mark.parametrize('example', ['piecewise', 'piecewise_lp', 'piecewise_ragged', 'sos'])
 def test_every_shipped_formulation_gets_the_answer_its_expansion_gets(example):
-    """The claim of the test above on every model the repository ships with a `piecewise:` or `sos:` entry.
-
-    As shipped, each example's constraints hold its variables, so the answer
-    was empty however the curve was read and the test passed with the curve
-    ignored. With the constraints gone and the cost maximized, the curve is
-    all that holds ``op_cost``.
-    """
+    """The claim of the test above on every model the repository ships with a `piecewise:` or `sos:` entry."""
     raw = varied(raw_of(EXAMPLES / f'{example}.yaml'), constraints={}, **{'objective.sense': 'maximize'})
     assert [(n.kind, n.subject) for n in advice(varied(raw, piecewise={}))] == [('unbounded', 'op_cost')], (
         'without its curve nothing holds op_cost, so the answer below turns on reading the curve'

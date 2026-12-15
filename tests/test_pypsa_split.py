@@ -2,16 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""`examples/pypsa/` is `examples/pypsa.yaml` cut into topic fragments, and `merge` gives the same model back.
-
-Each fragment reads what another topic declares under `given:`. A sum every
-component adds to (the bus balance, the operating cost, the global
-constraints) is one each component adds a term to: a named expression of its
-own, such as `Generator_injection`, whose `adds_to:` names the sum its file
-reads under `given:`. One fragment reads each sum without adding to it, with
-its description. So a component is a family of files, and leaving the family
-out leaves a whole model.
-"""
+"""`examples/pypsa/` is `examples/pypsa.yaml` cut into topic fragments, and `merge` gives the same model back."""
 
 from __future__ import annotations
 
@@ -148,12 +139,7 @@ def test_every_fragment_and_the_composition_print(fmt):
     ],
 )
 def test_a_term_entry_carries_its_body_in_every_source_form(source):
-    """A body the head line does not hold whole was dropped or nested.
-
-    A folded body follows a `>-` on the head line, and a plain body may run on
-    to the next line; the splitter kept only the head line. A flow mapping was
-    nested under `expression:`.
-    """
+    """A body the head line does not hold whole was dropped or nested."""
     assert yaml.safe_load(_term_entry(source, 'hub')) == {'Name': {'expression': 'a + b', 'adds_to': 'hub'}}
 
 

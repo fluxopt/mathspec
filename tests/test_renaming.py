@@ -2,15 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""`rename`: one fragment written over placeholder names, serving several classes.
-
-A name is renamed wherever the spec writes it, and nothing that only looks
-like it is: a longer name, a call's keyword, a quoted label, an exponent, a
-description, a label of `one_of:`, the name of a case or of a piecewise link,
-or a macro's formal. A map that renames nothing the spec has, or lands two
-names on one, is refused before anything is built. A function in place of the
-map is asked for the new name of each name the spec has.
-"""
+"""`rename`: one fragment written over placeholder names, serving several classes."""
 
 from __future__ import annotations
 
@@ -365,11 +357,7 @@ def test_a_name_that_is_also_a_column_of_a_mapping_is_refused():
     ],
 )
 def test_a_missing_row_read_by_a_column_follows_the_rename(dimensions, mappings, parameter, names, by):
-    """`by:` names a mapping and its column, and `fill:` names labels of the data.
-
-    The rename kept the whole `missing:`, since a reading may be a fixed word,
-    so `by: lk[h]` named a mapping the renamed spec no longer had.
-    """
+    """`by:` names a mapping and its column, and `fill:` names labels of the data."""
     spec = {'dimensions': dimensions, 'mappings': mappings, 'parameters': {'c': parameter}}
     renamed = rename(spec, names)
     assert renamed.to_dict()['parameters']['c']['missing'] == {

@@ -2,13 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""The published JSON Schema is the pydantic models, verbatim.
-
-`schema/mathspec.schema.json` is a generated artefact that ships in the
-repository so an editor can offer completion without importing the package.
-Nothing regenerates it on the way to a release, so the only thing keeping it
-equal to the models is this file.
-"""
+"""The published JSON Schema is the pydantic models, verbatim."""
 
 import json
 from typing import Literal, get_args
@@ -33,9 +27,7 @@ def test_the_checked_in_json_schema_has_not_drifted():
     ],
 )
 def test_the_json_schema_admits_the_shorthand_the_loader_admits(definition, shorthand, spelling):
-    """A shorthand lives in a before-validator, which pydantic's generated schema
-    cannot see — each needs its own schema hook in spec.py, and losing the hook
-    loses the shorthand from every editor silently."""
+    """A shorthand lives in a before-validator, which pydantic's generated schema cannot see — each needs its own schema hook in spec.py, and losing the hook loses the shorthand from every editor silently."""
     forms = json.loads(schema.PATH.read_text())['$defs'][definition].get('anyOf', [])
     assert any(form.get('type') == shorthand for form in forms), (
         f'the schema lost the {spelling} form of {definition} the loader accepts'
@@ -43,9 +35,7 @@ def test_the_json_schema_admits_the_shorthand_the_loader_admits(definition, shor
 
 
 def test_no_definition_refers_only_to_itself():
-    """`handler()` inside a `__get_pydantic_json_schema__` override returns a `$ref` on some
-    pydantic versions; wrapped, the entry loops on itself and the mapping form is unreachable.
-    Rendered rather than read from the file, so it fails on whichever pydantic is installed."""
+    """`handler()` inside a `__get_pydantic_json_schema__` override returns a `$ref` on some pydantic versions; wrapped, the entry loops on itself and the mapping form is unreachable."""
     doc = json.loads(schema.rendered())
     for name, entry in doc['$defs'].items():
         assert {'$ref': f'#/$defs/{name}'} not in entry.get('anyOf', []), (

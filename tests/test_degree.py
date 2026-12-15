@@ -2,11 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""The degree ceiling, asked of the resolved AST with no data.
-
-`check_binary` is the one rule — a consumer never re-derives it — so each
-refusal it can make has a case here, and so does each shape it must let past.
-"""
+"""The degree ceiling, asked of the resolved AST with no data."""
 
 from __future__ import annotations
 
@@ -131,13 +127,7 @@ def test_calls_dual_finds_a_dual_wherever_it_stands(text, found):
 
 
 def test_calls_dual_finds_a_dual_inside_a_cased_arm():
-    """`calls_dual` recurses through a region of a `Cases`, not only the top node.
-
-    The reference resolves to the `ExpressionReference` node carrying the entry, so this also
-    guards that the walk steps through it into the region values, reaching a
-    dual a non-recursive check — one that only inspected the node it was
-    handed — would miss.
-    """
+    """`calls_dual` recurses through a region of a `Cases`, not only the top node."""
     spec = spec_of(
         SMALL_MODEL,
         **{

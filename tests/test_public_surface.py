@@ -2,13 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""The export surface, pinned — because a consumer depends on it by name.
-
-Four modules, one rule each: `mathspec` is what a consumer calls,
-`mathspec.spec` what the file says, `mathspec.program` what it means, and
-`mathspec.errors` what a consumer catches. An addition to any of them is a
-decision, and the tables below are where it is recorded.
-"""
+"""The export surface, pinned — because a consumer depends on it by name."""
 
 from __future__ import annotations
 
@@ -29,14 +23,10 @@ from mathspec.spec import Spec
 #: here would make the two one list checked against itself.
 SURFACE = frozenset(
     {
-        # the door to a file, and the three modules behind it
         'to_spec', 'spec', 'program', 'errors',
-        # the verdicts a consumer asks for rather than re-deriving
         'advice',
-        # typesetting, the two inputs it takes, and the symbols it prints with
         'typeset', 'typeset_line', 'to_latex', 'to_typst', 'to_markdown', 'FormatName', 'SymbolTable',
         'typeset_symbols', 'Symbols',
-        # the three file-level verbs: peers composed, patches laid over a base, and names changed
         'merge', 'override', 'rename',
     }
 )  # fmt: skip
@@ -103,12 +93,7 @@ def test_all_names_nothing_twice(module):
 
 
 def _defined_by(module: object) -> set[str]:
-    """Every public name *module* binds itself, the bare ``Literal`` aliases included.
-
-    Read from the source rather than ``dir()``: an alias is a plain assignment
-    with no ``__module__`` to tell it apart from an imported one, so a runtime
-    walk cannot say which names the module owns and which it merely imported.
-    """
+    """Every public name *module* binds itself, the bare ``Literal`` aliases included."""
     tree = ast.parse(Path(module.__file__).read_text())  # pyrefly: ignore[missing-attribute]
     names: set[str] = set()
     for node in tree.body:

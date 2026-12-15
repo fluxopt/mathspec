@@ -2,14 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""Whether a horizon may be built in windows, asked before any data is attached.
-
-The verdict is what a rolling-horizon or myopic driver needs and cannot
-currently get: a model with an annual budget windows into feasible pieces whose
-rows are incomplete, and nothing says so. Every case below is one model shape
-and the verdict it earns, because the value of the pass is entirely in getting
-the boundary between the categories right.
-"""
+"""Whether a horizon may be built in windows, asked before any data is attached."""
 
 from __future__ import annotations
 
@@ -99,9 +92,7 @@ def test_a_model_the_axis_ties_together_names_what_ties_it(patch, fragment):
     ],
 )
 def test_a_reach_only_data_can_say_names_what_says_it(patch, reach):
-    """The verdict names the parameter or mapping and what it stands as, rather
-    than refusing the model, so a driver holding the data knows what to read
-    and `resolved` knows how to fold it."""
+    """The verdict names the parameter or mapping and what it stands as, rather than refusing the model, so a driver holding the data knows what to read and `resolved` knows how to fold it."""
     verdict = _verdict(**patch)
     assert not verdict.windowable, 'undecided until data is attached'
     assert verdict.undecided == (reach,), 'the report names what the driver has to read, once'
@@ -124,8 +115,7 @@ def test_a_reach_only_data_can_say_names_what_says_it(patch, reach):
     ],
 )
 def test_a_named_reach_resolves_to_the_lookahead_its_values_need(patch, least, ahead):
-    """The rule turning a value into a reach lives here and nowhere in a driver:
-    the driver reads the least value and hands it over."""
+    """The rule turning a value into a reach lives here and nowhere in a driver: the driver reads the least value and hands it over."""
     verdict = _verdict(**patch).resolved({'width': least})
     assert verdict.windowable, 'with every named reach folded in, nothing is undecided'
     assert verdict.ahead == ahead, 'the value decides the lookahead, by its sign'
@@ -155,8 +145,7 @@ def test_resolving_a_name_nothing_waits_on_is_refused():
 
 
 def test_a_read_through_a_mapping_is_undecided_on_the_axis_it_reads():
-    """`at(cap, by=u[zone])` reads `zone` at whatever coordinate the mapping
-    chooses, so how far that reaches along `zone` is the mapping's data to say."""
+    """`at(cap, by=u[zone])` reads `zone` at whatever coordinate the mapping chooses, so how far that reaches along `zone` is the mapping's data to say."""
     verdict = _verdict('zone', **_rows('p - at(cap, by=u[zone]) <= 0'))
     assert not verdict.windowable and not verdict.coupled, 'undecided until the mapping is attached'
     assert verdict.undecided == (Reach("constraint 'k'", 'u[zone]', 'coordinate'),), (
@@ -165,12 +154,7 @@ def test_a_read_through_a_mapping_is_undecided_on_the_axis_it_reads():
 
 
 def test_a_sum_over_a_lookup_is_a_sum_and_a_lookup_not_a_grouping():
-    """A plain `sum` over an `at` lowered to the `Sum` over a `Join` that a grouped sum lowered to.
-
-    Separability read the shape, so it reported a grouping of `u` into `u` and
-    lost the read of `zone` the lookup waits on. Which call a join is comes
-    from its columns, not from the node above it.
-    """
+    """A plain `sum` over an `at` lowered to the `Sum` over a `Join` that a grouped sum lowered to."""
     variables = {**BASE['variables'], 'q': {'dims': ['h', 'zone'], 'bounds': {'lower': 0}}}
     rows = _rows('sum(at(q, by=u[zone]), over=u) <= budget', dims=['h'])
     program = to_spec({**BASE, 'variables': variables, **rows}).program
@@ -190,28 +174,21 @@ def test_a_coupling_names_the_change_that_would_lift_it():
 
 
 def test_a_mask_counting_a_position_is_reported_and_not_refused():
-    """`position(h) == 0` fires once over a horizon and once per window, and a
-    rolling horizon seeding its opening state means the second. The verdict
-    stays windowable and says where a window would restart the count."""
+    """`position(h) == 0` fires once over a horizon and once per window, and a rolling horizon seeding its opening state means the second."""
     verdict = _verdict(**_rows('p >= 0', where='position(h) == 0'))
     assert verdict.windowable, 'a seed is a modelling intent, not a coupling'
     assert verdict.restarts == {"constraint 'k'": 'counts a position along h'}, 'the report names the entry'
 
 
 def test_a_sum_over_the_axis_couples_a_constraint_and_leaves_the_objective_alone():
-    """The crux. An objective *is* a sum, so summing the windows' objectives is
-    summing the model's; a constraint row summing the axis ties every window to
-    every other. A verdict treating the two alike would refuse every windowable
-    model there is — and `BASE`'s objective sums over `h` in every case above."""
+    """The crux."""
     assert _verdict(**_rows('p >= 0')).windowable, 'the objective sums over h and that is not a coupling'
     coupled = _verdict(**_rows('sum(p, over=h) <= budget', dims=['u']))
     assert not coupled.windowable, 'the same sum in a constraint is one'
 
 
 def test_a_position_inside_a_cased_region_is_found():
-    """`children` descends into a region's value and not its `when`, so a mask
-    written inside `cases:` is reachable by no expression walk — and seeding a
-    quantity at the start of the axis is exactly what a rolling horizon does."""
+    """`children` descends into a region's value and not its `when`, so a mask written inside `cases:` is reachable by no expression walk — and seeding a quantity at the start of the axis is exactly what a rolling horizon does."""
     verdict = _verdict(
         expressions={
             'prev': {
@@ -251,9 +228,7 @@ def test_a_grouping_that_sums_the_axis_away_couples_it():
 
 
 def test_every_declared_axis_has_a_verdict_and_nothing_else_does():
-    """The mapping is complete over the program's dimensions, so an axis nothing
-    mentions is trivially windowable rather than missing, and a name that is not
-    an axis is a `KeyError` rather than a verdict nobody should trust."""
+    """The mapping is complete over the program's dimensions, so an axis nothing mentions is trivially windowable rather than missing, and a name that is not an axis is a `KeyError` rather than a verdict nobody should trust."""
     program = to_spec({**BASE, **_rows('p >= 0')}).program
     assert sorted(program.separability) == sorted(program.dimensions), 'every declared axis is answered for'
     assert program.separability['zone'].windowable, 'an axis no construct mentions is trivially windowable'
@@ -263,16 +238,13 @@ def test_every_declared_axis_has_a_verdict_and_nothing_else_does():
 
 @pytest.mark.parametrize('dimension', ['t', 'g', 'zone'])
 def test_every_node_a_program_can_carry_is_judged_without_raising(dimension):
-    """The fixture the node fence maintains carries every construct, so this is
-    the pass meeting each of them at least once."""
+    """The fixture the node fence maintains carries every construct, so this is the pass meeting each of them at least once."""
     verdict = to_spec(FIXTURE).program.separability[dimension]
     assert isinstance(verdict.ahead, int), 'a verdict comes back for every axis of the widest model there is'
 
 
 def test_a_reduction_over_several_axes_couples_every_one_of_them():
-    """`sum(p)` with no `over=` collapses every dimension its operand carries,
-    so the verdict for each of them has to say so — a walk that read only the
-    first would call the rest windowable."""
+    """`sum(p)` with no `over=` collapses every dimension its operand carries, so the verdict for each of them has to say so — a walk that read only the first would call the rest windowable."""
     program = to_spec({**BASE, 'constraints': {'all': {'dims': [], 'expression': 'sum(p) <= budget'}}}).program
     assert not program.separability['h'].windowable, 'the reduction sums h away'
     assert not program.separability['u'].windowable, 'and u, in the same node'
@@ -296,10 +268,7 @@ BORDER: dict[str, Any] = {
 
 
 def test_the_border_of_a_block_form_is_what_no_one_block_holds():
-    """The same walk read as a set. A driver that cuts `h` into blocks builds
-    each block from the rows and columns the axis indexes, and what is left over
-    is the border it shares: the linking rows and the linking columns of a
-    bordered block-diagonal form."""
+    """The same walk read as a set."""
     verdict = _verdict(**BORDER)
     assert verdict.linking_rows == ('budget', 'peak'), (
         'a row the axis ties together and a row it does not index, in file order, and no third'
@@ -349,10 +318,7 @@ def test_a_row_reaches_the_border_only_when_no_one_block_holds_it(patch, rows):
     ],
 )
 def test_a_coupling_carried_by_an_entry_that_builds_no_row_stays_off_the_border(patch, label):
-    """The objective is one row that no cut of the axis divides, and a set names
-    columns that already exist. Neither builds a constraint row for a block to
-    hold, so neither reaches the border. The coupling is reported all the same,
-    because a window still cannot honour it."""
+    """The objective is one row that no cut of the axis divides, and a set names columns that already exist."""
     verdict = _verdict(**patch)
     assert label in verdict.coupled, 'the coupling is reported against the entry that carries it'
     assert verdict.linking_rows == (), 'and the one constraint here is pointwise, so the border holds no row'

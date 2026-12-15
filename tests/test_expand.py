@@ -2,12 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""`Spec.expand`: what it takes, what comes back, and what data still attaches to it.
-
-The kinds are a closed pair and the result is a plain `Spec`, so the claims here
-are about the verb rather than about either formulation — those are in
-`test_piecewise.py` and `test_sos.py`.
-"""
+"""`Spec.expand`: what it takes, what comes back, and what data still attaches to it."""
 
 from __future__ import annotations
 
@@ -53,8 +48,7 @@ MODELS = models()
 
 @pytest.mark.parametrize('case', sorted(PAIRS.iterdir()), ids=lambda case: case.name)
 def test_a_model_expands_to_the_file_written_beside_it(case: Path):
-    """Both files load and print through the same code, so `after.yaml` may leave a
-    default out and still be compared whole: every name, bound, row and assumption."""
+    """Both files load and print through the same code, so `after.yaml` may leave a default out and still be compared whole: every name, bound, row and assumption."""
     kinds = [kind for kind in ('piecewise', 'sos') if case.name.endswith(f'-{kind}')]
     expanded = to_spec(case / 'before.yaml').expand(*kinds)
 
@@ -96,8 +90,7 @@ def test_one_set_of_kinds_expands_to_one_model():
 
 
 def test_asking_for_an_expansion_leaves_the_model_equal_to_itself():
-    """Each expansion was cached in the spec's private state, which pydantic compares,
-    so two loads of one file stopped being equal once one of them had been expanded."""
+    """Each expansion was cached in the spec's private state, which pydantic compares, so two loads of one file stopped being equal once one of them had been expanded."""
     asked, untouched = spec_of(CURVE), spec_of(CURVE)
     asked.expand('piecewise')
     assert asked == untouched
@@ -105,9 +98,7 @@ def test_asking_for_an_expansion_leaves_the_model_equal_to_itself():
 
 @pytest.mark.parametrize('kinds', [pytest.param((), id='everything'), pytest.param(('piecewise',), id='curves')])
 def test_loading_writes_no_curve_out_and_each_ask_writes_them_out_once(monkeypatch, kinds):
-    """`expand()` called the curve expander and then asked for the curves again, so one full
-    ask wrote them out twice. A full ask writes the sets out of the model the curves
-    were written out to."""
+    """`expand()` called the curve expander and then asked for the curves again, so one full ask wrote them out twice."""
     loaded = spec_of(CURVE)
     asked: list[Spec] = []
     written_out = piecewise.expand_piecewise
@@ -119,10 +110,7 @@ def test_loading_writes_no_curve_out_and_each_ask_writes_them_out_once(monkeypat
 
 
 def test_an_expansion_declares_exactly_the_parameters_the_file_declared():
-    """A masked ``lp`` curve emitted three ``bool`` parameters the file never declared, filled by a
-    derivation the expanded model carried in private state, so the expansion asked for data the
-    model it came from did not and ``to_yaml`` refused it. Every one of them is a condition a
-    ``where:`` writes, so the expansion emits none."""
+    """A masked ``lp`` curve emitted three ``bool`` parameters the file never declared, filled by a derivation the expanded model carried in private state, so the expansion asked for data the model it came from did not and ``to_yaml`` refused it."""
     spec = spec_of(MASKED)
     expanded = spec.expand()
 
@@ -144,9 +132,7 @@ ASSUMED = [
 
 @pytest.mark.parametrize('model', ASSUMED)
 def test_what_a_curve_assumes_of_its_numbers_rides_on_the_expansion_too(model):
-    """`lp` and `convex` are exact only for a curve of the right shape, which no load
-    decides. The program carries the condition for the consumer that has the numbers,
-    and writing the curve out must not be the way a model loses it."""
+    """`lp` and `convex` are exact only for a curve of the right shape, which no load decides."""
     spec = spec_of(model)
     stated = spec.expand('piecewise').program.assumptions
     written_out = spec.expand().program.assumptions
@@ -159,9 +145,7 @@ def test_what_a_curve_assumes_of_its_numbers_rides_on_the_expansion_too(model):
 
 @pytest.mark.parametrize('model', MODELS, ids=[m.stem for m in MODELS])
 def test_the_same_sources_bind_a_model_and_its_expansion(model):
-    """What a formulation may emit, asserted on every model the repository ships:
-    neither a set nor a curve emits a parameter. A consumer's `sources` argument
-    is therefore the same either way."""
+    """What a formulation may emit, asserted on every model the repository ships: neither a set nor a curve emits a parameter."""
     spec = spec_of(model)
     supplied = set(spec.expand('piecewise').program.parameters)
     written_out = set(spec.expand().program.parameters)

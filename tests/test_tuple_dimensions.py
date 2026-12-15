@@ -2,12 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""A dimension that lists its members under `over:`: what loads, what it implies, and what is refused.
-
-Its label is the tuple of its members, and it is one plain dimension in every
-operator. A member is read through the mapping the entry implies, which has
-the name of the dimension.
-"""
+"""A dimension that lists its members under `over:`: what loads, what it implies, and what is refused."""
 
 from __future__ import annotations
 
@@ -149,11 +144,7 @@ SHARED_MEMBER: dict[str, Any] = {
 
 
 def test_a_member_column_is_compared_with_a_column_of_a_mapping_keyed_alike():
-    """Rule 2 of #1011: the implied dimension table is a mapping in a comparison of two columns, as on main.
-
-    Was: a side named after a tuple dimension was read as the dimension, so
-    `connection[unit] == connection[spare]` was refused as a comparison against a mapping.
-    """
+    """Rule 2 of #1011: the implied dimension table is a mapping in a comparison of two columns, as on main."""
     constraint = {'dims': ['connection'], 'expression': 'sent <= 1', 'where': 'connection[unit] == connection[spare]'}
     spec = to_spec(varied(MODEL, **SHARED_MEMBER, **{'constraints.probe': constraint}))
     pair = DimensionTablePairComparison('connection', 'unit', 'connection', 'spare', '==', ('connection',))
@@ -238,11 +229,7 @@ def _entry(kind: str, dims: list[str]) -> dict[str, Any]:
     ],
 )
 def test_an_entry_over_overlapping_tuple_dimensions_is_refused_whatever_its_where(kind, dims, fragment):
-    """A tuple dimension is opaque, so an entry over two that share a member pairs tuples whose members differ.
-
-    Was: the entry loaded as the cross product of the two, and a `where:` that
-    compared the shared member kept the pairs of one unit.
-    """
+    """A tuple dimension is opaque, so an entry over two that share a member pairs tuples whose members differ."""
     message = _refusal(**SHARED_MEMBER, **_entry(kind, dims))
     assert fragment in message
 
@@ -267,11 +254,7 @@ _KEYED = 'with where: assignment[period, unit] AND connection[port, unit]'
     ],
 )
 def test_an_overlap_refusal_suggests_a_spread_only_to_an_entry_with_an_expression(kind, rewrite):
-    """An entry without an expression has no operand to spread, so its join over the members is a `where:`.
-
-    Was: a variable over two dimensions that share a member was told to
-    spread each operand, and the flat `dims:` it was given lost the join.
-    """
+    """An entry without an expression has no operand to spread, so its join over the members is a `where:`."""
     message = _refusal(**SHARED_MEMBER, **_entry(kind, ['connection', 'assignment']))
     assert f'Write the entry over the members, dims: [period, port, unit], {rewrite}.' in message
 
@@ -502,13 +485,7 @@ def _curve(along: str) -> dict[str, Any]:
     ],
 )
 def test_the_rewrite_a_refusal_suggests_loads(refused, fragment, rewrite):
-    """A refusal that suggests a rewrite holds it out as one that loads.
-
-    Was: an alias of an alias, a `dims:` refused again over a third dimension,
-    an `at` through a dimension the operand was still over, a curve that
-    loaded only to be refused at expansion, and a variable told to spread
-    operands it does not have.
-    """
+    """A refusal that suggests a rewrite holds it out as one that loads."""
     with pytest.raises(LanguageError) as caught:
         to_spec(varied(PAIRED, **refused))
     assert fragment in str(caught.value)
@@ -897,11 +874,7 @@ def _stray(**entry: Any) -> dict[str, Any]:
     ],
 )
 def test_no_spread_is_suggested_where_a_dimension_would_stay_outside(patch, message):
-    """A spread brings the members of one dimension, so it is the rewrite only where that dimension is all that is outside.
-
-    Was: the message suggested `at(flow, by=connection[port, unit])`, which
-    the loader refused again for `snapshot`.
-    """
+    """A spread brings the members of one dimension, so it is the rewrite only where that dimension is all that is outside."""
     with pytest.raises(DimensionError) as caught:
         to_spec(varied(SPREAD, **patch))
     assert str(caught.value) == message
@@ -941,11 +914,7 @@ _CASES = {'dims': ['unit', 'port', 'snapshot'], 'otherwise': '0'}
     ],
 )
 def test_cases_split_by_a_spread_condition_load(patch):
-    """A spread reaches one row of the dimension, so a condition and its negation claim no tuple together.
-
-    Was: the pair was refused as one only the data decides, though the same
-    split through a lookup loads.
-    """
+    """A spread reaches one row of the dimension, so a condition and its negation claim no tuple together."""
     to_spec(varied(SPREAD, **patch))
 
 
@@ -1758,12 +1727,7 @@ _MEETS_UNIT = "capacity is over 'unit', a member of 'connection', and flow is ov
     ],
 )
 def test_where_two_operands_meet_the_refusal_gives_the_rewrite_for_the_entry(model, patch, message):
-    """The refusal gives the one rewrite that fits the dims of the entry, and both only where the entry has none.
-
-    Was: every refusal gave both rewrites, one for an entry over the dimension
-    and one for an entry over the members, so the reader had to work out
-    which applied.
-    """
+    """The refusal gives the one rewrite that fits the dims of the entry, and both only where the entry has none."""
     with pytest.raises(DimensionError) as caught:
         to_spec(varied(model, **patch))
     assert str(caught.value) == message

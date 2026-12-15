@@ -52,8 +52,7 @@ WITH_MARGINAL_COST = varied(
     ],
 )
 def test_the_table_prints_verbatim_and_the_rest_is_still_derived(render, symbols, fragments):
-    """A symbol the table supplies, with its subscripts, is printed as written;
-    `load` is in no table, so it is still derived."""
+    """A symbol the table supplies, with its subscripts, is printed as written; `load` is in no table, so it is still derived."""
     out = render(WITH_MARGINAL_COST, symbols=symbols, legend=False)
     for fragment in fragments:
         assert fragment in out
@@ -73,8 +72,7 @@ DESCRIBED = varied(
 
 @EVERY_FORMAT
 def test_a_description_reaches_the_legend_without_hiding_the_name(name: FormatName, fmt: Format):
-    """The entry's own `description:` is what the legend reads — no
-    sidecar involved, so a model carries its prose wherever it goes."""
+    """The entry's own `description:` is what the legend reads — no sidecar involved, so a model carries its prose wherever it goes."""
     out = typeset(DESCRIBED, name)
     for text in (
         'dispatchable units',
@@ -88,11 +86,7 @@ def test_a_description_reaches_the_legend_without_hiding_the_name(name: FormatNa
 
 @EVERY_FORMAT
 def test_a_named_expression_has_a_legend_row_exactly_while_its_symbol_prints(name: FormatName, fmt: Format):
-    """The legend explains the symbols the equations print.
-
-    Inlined, `spend` is substituted into the objective that reads it and prints
-    no symbol, so it earns no row.
-    """
+    """The legend explains the symbols the equations print."""
     assert 'what a snapshot costs' in typeset(DESCRIBED, name)
     assert 'what a snapshot costs' not in typeset(DESCRIBED, name, inline_expressions=True)
 
@@ -177,8 +171,7 @@ CURVED = varied(
 
 
 def test_one_table_spells_the_entries_a_file_states_and_the_rows_they_state():
-    """The weights are named after the entry, which no equation can carry, and the
-    table that renames them has to render the file they came from too."""
+    """The weights are named after the entry, which no equation can carry, and the table that renames them has to render the file they came from too."""
     spec = to_spec(CURVED)
     table = {'notation': 'latex', 'names': {'curve_lam': r'\lambda'}}
 
@@ -218,9 +211,7 @@ def _names(spec: Spec) -> set[str]:
     ],
 )
 def test_a_table_spells_the_names_the_expansion_declares_and_no_other(patch):
-    """A name any method could write counted as declared, so a table naming the
-    chord of a curve that has none, or the curve's own set, was ignored rather
-    than refused."""
+    """A name any method could write counted as declared, so a table naming the chord of a curve that has none, or the curve's own set, was ignored rather than refused."""
     spec = to_spec(varied(CURVED, **patch))
     written = _names(spec.expand()) - _names(spec)
     reserved = {
@@ -262,8 +253,7 @@ def test_a_table_spells_the_names_the_expansion_declares_and_no_other(patch):
     ],
 )
 def test_an_entry_naming_nothing_is_an_error_with_the_near_miss(symbols, match):
-    """A silent typo means a symbol that never applies and a reader who never
-    finds out — so it fails, and says what it probably meant."""
+    """A silent typo means a symbol that never applies and a reader who never finds out — so it fails, and says what it probably meant."""
     with pytest.raises(SchemaError, match=match):
         to_latex(DISPATCH_MODEL, symbols={'notation': 'latex', **symbols})
 
@@ -291,8 +281,7 @@ def test_an_entry_naming_nothing_is_an_error_with_the_near_miss(symbols, match):
     ],
 )
 def test_a_table_in_the_wrong_notation_refuses(render, symbols, match):
-    """#321 was this failing silently — LaTeX passed into a Typst document,
-    breaking three tools later; now it stops at the call, naming both notations."""
+    """#321 was this failing silently — LaTeX passed into a Typst document, breaking three tools later; now it stops at the call, naming both notations."""
     with pytest.raises(SchemaError, match=match):
         render(DISPATCH_MODEL, symbols=symbols)
 
@@ -322,12 +311,7 @@ def test_typeset_symbols_returns_the_symbols_the_document_prints(name: FormatNam
 
 
 def test_a_derived_index_letter_leaves_the_letters_the_table_chose():
-    """`generation` took `g` before `generator` was read, and the table then gave `generator` the same `g`.
-
-    Dimensions are read in name order, so a dimension the table says nothing
-    about derived a letter the table chose for a later one, and two sets
-    printed under one symbol.
-    """
+    """`generation` took `g` before `generator` was read, and the table then gave `generator` the same `g`."""
     spec = to_spec(varied(DISPATCH_MODEL, **{'dimensions.generation': {'over': ['generator', 'snapshot']}}))
     table = {'notation': 'latex', 'dimensions': {'generator': {'index': 'g'}}}
     symbols = typeset_symbols(spec, 'latex', symbols=table)

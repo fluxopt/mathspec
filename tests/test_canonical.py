@@ -2,13 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""The normal form: one text for every file that means the same thing.
-
-A reviewer diffs two specs in an editor, and a text diff reports key order,
-spacing and the order of terms in a sum — none of which is a difference in the
-spec. What is left after this form is applied is what the two files mean
-differently, which is the question `to_yaml(canonical=True)` exists to answer.
-"""
+"""The normal form: one text for every file that means the same thing."""
 
 from __future__ import annotations
 
@@ -51,9 +45,7 @@ def _dumped(**patch: object) -> str:
 
 
 def test_two_files_that_mean_the_same_thing_write_the_same_text():
-    """The claim the form makes, over the three ambiguities a file carries: the
-    order two entries are written in, the order of the terms of a sum, and
-    the order of the factors of a product."""
+    """The claim the form makes, over the three ambiguities a file carries: the order two entries are written in, the order of the terms of a sum, and the order of the factors of a product."""
     one = ms.to_spec(
         {
             'dimensions': {'h': {'dtype': 'int'}, 'u': {'dtype': 'str'}},
@@ -78,13 +70,7 @@ def test_two_files_that_mean_the_same_thing_write_the_same_text():
 
 @pytest.mark.parametrize('path', [*SPECS, FIXTURE], ids=lambda path: path.stem)
 def test_the_form_loads_and_is_already_in_the_form(path):
-    """Every spec in the tree, dumped, re-read and dumped again.
-
-    Idempotence is the property that makes the text a *normal* form rather than
-    a rewriting: a second pass that moved anything would mean two files in the
-    form could still differ. It is also what catches a print the grammar reads
-    back as a different tree, which a leading negative term did.
-    """
+    """Every spec in the tree, dumped, re-read and dumped again."""
     text = ms.to_spec(path).to_yaml(canonical=True)
     assert ms.to_spec(text).to_yaml(canonical=True) == text, 'the form is a fixed point of itself'
 
@@ -113,8 +99,7 @@ def test_an_expression_is_written_one_way(written, canonical):
 
 
 def test_a_positional_argument_keeps_the_place_the_file_gave_it():
-    """`sum(a, b)` is not `sum(b, a)` for any operator that takes two operands,
-    so position is meaning and only keywords are sorted."""
+    """`sum(a, b)` is not `sum(b, a)` for any operator that takes two operands, so position is meaning and only keywords are sorted."""
     assert canonical_text('max(b, a)') == 'max(b, a)', 'the arguments stand where they were written'
 
 
@@ -124,8 +109,7 @@ def test_an_expression_of_one_term_stays_on_one_line():
 
 
 def test_a_sum_is_broken_one_term_to_a_line():
-    """What a term-per-line layout buys: a changed term is one line of a diff
-    rather than a rewritten expression."""
+    """What a term-per-line layout buys: a changed term is one line of a diff rather than a rewritten expression."""
     dumped = _dumped(**{'constraints.balance.expression': 'sum(p, over=generator) - load + 1 == 0'})
     assert '\n      1\n      - load\n      + sum(p, over=generator)\n      == 0\n' in dumped, (
         'the block scalar holds one term per line, each under its own sign, and the comparison closes it'
@@ -162,12 +146,7 @@ SECTIONS = [
 
 
 def _written_backwards(raw: object, depth: int = 3) -> object:
-    """*raw* with every mapping down to *depth* levels written in reverse order.
-
-    Three levels reach the sections, the entries of each section and the
-    keys of each entry. They stop above `cases:`, whose regions
-    `test_the_order_of_the_regions_under_cases_is_no_difference` reverses.
-    """
+    """*raw* with every mapping down to *depth* levels written in reverse order."""
     if depth == 0 or not isinstance(raw, dict):
         return raw
     return {key: _written_backwards(value, depth - 1) for key, value in reversed(raw.items())}
@@ -175,9 +154,7 @@ def _written_backwards(raw: object, depth: int = 3) -> object:
 
 @pytest.mark.parametrize('path', SPECS, ids=lambda path: path.stem)
 def test_a_file_written_backwards_writes_the_same_text(path):
-    """The section order, the file order in each section, the key order in
-    each entry and the order of each `dims:` list are spelling. A file that
-    writes all four in reverse is the same spec, so it writes the same text."""
+    """The section order, the file order in each section, the key order in each entry and the order of each `dims:` list are spelling."""
     raw = raw_of(path)
     backwards = ms.to_spec(sets_reversed(_written_backwards(raw))).to_yaml(canonical=True)
     assert backwards == ms.to_spec(raw).to_yaml(canonical=True), 'four orders reversed, one text'
@@ -206,8 +183,7 @@ def _commitment_with_its_cases_reversed() -> dict[str, object]:
 
 
 def test_the_order_of_the_regions_under_cases_is_no_difference():
-    """The regions are proved apart rather than tried in turn, so their order means nothing. A spec held them
-    as the file wrote them, so two files that state one spec wrote two texts and printed two documents."""
+    """The regions are proved apart rather than tried in turn, so their order means nothing."""
     written, reordered = (
         ms.to_spec(raw_of(EXAMPLES / 'commitment.yaml')),
         ms.to_spec(_commitment_with_its_cases_reversed()),
@@ -218,8 +194,7 @@ def test_the_order_of_the_regions_under_cases_is_no_difference():
 
 
 def test_a_macro_passed_missing_absent_keeps_it_in_the_form():
-    """The form dropped `missing='absent'` from every call, so a macro that takes `missing` lost the keyword it
-    requires and the canonical text was refused."""
+    """The form dropped `missing='absent'` from every call, so a macro that takes `missing` lost the keyword it requires and the canonical text was refused."""
     spec = ms.to_spec(
         varied(
             SMALL_MODEL,
@@ -235,8 +210,7 @@ def test_a_macro_passed_missing_absent_keeps_it_in_the_form():
 
 
 def test_the_order_a_macro_lists_its_keywords_in_is_no_difference():
-    """A call passes a keyword formal by name, so the order of `kwargs:` means nothing. A spec held it as
-    the file wrote it, so two files that state one spec were unequal and wrote two texts."""
+    """A call passes a keyword formal by name, so the order of `kwargs:` means nothing."""
     macro = {'args': ['x'], 'template': 'x * z + b'}
     written, reordered = (
         ms.to_spec(varied(DISPATCH_MODEL, **{'macros.f': {**macro, 'kwargs': kwargs}}))
@@ -338,11 +312,7 @@ def test_the_order_a_macro_lists_its_keywords_in_is_no_difference():
     ],
 )
 def test_two_spellings_of_one_spec_write_one_canonical_text(source, key, written, respelled):
-    """A list of names and the columns of a mapping in a call name a set, and the program reads them sorted. A
-    condition is read by its own grammar. The form printed each as the file wrote it, so two files whose lists
-    differ in order, or whose conditions differ in the order of AND or OR, the case of a keyword, a bracket or a
-    space, stated one spec and wrote two texts. A ``missing:`` number written as ``1`` stayed an int where ``1.0``
-    was a float, so the two loaded to equal specs and wrote two texts."""
+    """A list of names and the columns of a mapping in a call name a set, and the program reads them sorted."""
     texts = {ms.to_spec(varied(source, **{key: text})).to_yaml(canonical=True) for text in (written, respelled)}
     assert len(texts) == 1, 'one canonical text for both spellings'
 
@@ -390,23 +360,20 @@ def _piecewise_with_its_links_reversed() -> dict[str, object]:
     ],
 )
 def test_an_order_the_form_keeps_is_a_difference_in_the_text(written, reordered):
-    """The orders the form does not sort, each reversed alone. A change here
-    changes what a reviewer sees as a difference, so it is a decision."""
+    """The orders the form does not sort, each reversed alone."""
     assert ms.to_spec(written).to_yaml(canonical=True) != ms.to_spec(reordered).to_yaml(canonical=True), (
         'the form keeps this order as the file wrote it'
     )
 
 
 def test_the_dump_that_keeps_the_file_as_written_is_unchanged():
-    """The default is the round trip `reading.md` documents, and the form is an
-    argument away rather than a change to it."""
+    """The default is the round trip `reading.md` documents, and the form is an argument away rather than a change to it."""
     spec = ms.to_spec(DISPATCH_MODEL)
     assert ms.to_spec(spec.to_yaml()) == spec, 'the file as written still reproduces the spec it came from'
 
 
 def test_the_shell_writes_the_form_a_reviewer_diffs(tmp_path, capsys):
-    """The command is the whole point of the form: a reviewer works in a shell and
-    a version control diff, not in Python."""
+    """The command is the whole point of the form: a reviewer works in a shell and a version control diff, not in Python."""
     model = tmp_path / 'spec.yaml'
     model.write_text(ms.to_spec(DISPATCH_MODEL).to_yaml())
     assert main(['canonical', str(model)]) == 0, 'a spec the language accepts exits 0'
@@ -460,7 +427,6 @@ def test_diff_exits_2_when_either_file_is_refused(tmp_path, capsys, broken):
 
 
 # ---------------------------------------------------------------------------
-# What the form promises, over trees nobody wrote by hand
 # ---------------------------------------------------------------------------
 
 #: The leaves a generated tree draws from. Two names that share a prefix and one
@@ -490,13 +456,7 @@ def _top(rng: random.Random) -> ParsedNode:
 
 
 def _value(node: ParsedNode, env: dict[str, float]) -> float:
-    """What the tree computes, for the one question a normal form must answer the same.
-
-    A call is read as the sum of its arguments and its keywords are ignored,
-    because what is under test is the arithmetic around it: the form normalises
-    each argument in place and sorts the keywords, and both leave this reading
-    alone.
-    """
+    """What the tree computes, for the one question a normal form must answer the same."""
     if isinstance(node, NumberNode):
         return node.value
     if isinstance(node, NameNode):
@@ -521,9 +481,7 @@ def _value(node: ParsedNode, env: dict[str, float]) -> float:
     ],
 )
 def test_a_sum_flattens_into_the_terms_its_text_shows(written, terms):
-    """What the flatten owes the layout: the terms it yields are the lines that
-    get printed, so a group it leaves whole must be one the text brackets. A
-    group under a plus is not, which is why it is spliced."""
+    """What the flatten owes the layout: the terms it yields are the lines that get printed, so a group it leaves whole must be one the text brackets."""
     found = [f'{sign} {operand(node)}' for sign, node in _signed_terms(parse(written))]
     assert found == terms, 'every term of the sum, in the order the spine holds them, and no group left flat'
 
@@ -537,18 +495,14 @@ def test_a_sum_flattens_into_the_terms_its_text_shows(written, terms):
     ],
 )
 def test_a_product_flattens_from_either_side(written, factors):
-    """Both sides, for the sum's reason: `(a * b) * c` and `a * (b * c)` print
-    the same flat text, so a group left whole here would not survive it."""
+    """Both sides, for the sum's reason: `(a * b) * c` and `a * (b * c)` print the same flat text, so a group left whole here would not survive it."""
     assert [str(node) for node in _factors(parse(written))] == factors, (
         'every factor of the product, and no group left flat'
     )
 
 
 def test_the_form_is_a_fixed_point_on_any_tree_at_all():
-    """2000 generated trees, where the specs in the tree carry a few hundred
-    shapes between them. Three bugs were found here and nowhere else, all of one
-    kind: text that the grammar reads back as a *different* tree, because a
-    group the form kept as one term prints into flat text that is several."""
+    """2000 generated trees, where the specs in the tree carry a few hundred shapes between them."""
     for seed in range(2000):
         node = _top(random.Random(seed))
         printed = laid_out(normalised(node))
@@ -558,9 +512,7 @@ def test_the_form_is_a_fixed_point_on_any_tree_at_all():
 
 
 def test_the_form_computes_what_the_expression_it_came_from_computes():
-    """The property under every other one. Sorting terms, folding signs and
-    splicing groups are all rewrites, and a rewrite that changed a value would
-    be a wrong answer rather than an untidy file."""
+    """The property under every other one."""
     for seed in range(500):
         node = _tree(random.Random(seed))
         rewritten = parse(laid_out(normalised(node)))
@@ -575,9 +527,7 @@ def test_the_form_computes_what_the_expression_it_came_from_computes():
 
 
 def test_every_spelling_of_one_sum_writes_one_text():
-    """Written in any order, with any term negated, one sum writes one text —
-    which is the whole claim the form makes, over every permutation rather than
-    the one a test author would have picked."""
+    """Written in any order, with any term negated, one sum writes one text — which is the whole claim the form makes, over every permutation rather than the one a test author would have picked."""
     for seed in range(150):
         rng = random.Random(seed)
         terms = [str(_tree(rng, 2)) for _ in range(rng.randint(3, 4))]
@@ -593,14 +543,7 @@ def test_every_spelling_of_one_sum_writes_one_text():
 
 @pytest.mark.parametrize('path', SPECS, ids=lambda path: path.stem)
 def test_the_form_declares_the_same_spec(path):
-    """The form is not only stable, it is the same spec: every entry is
-    there, under its own name, on its own frame. What the form is allowed to
-    change is the text of an expression and the order two entries sit in.
-
-    A frame is compared in its order. The form sorts `dimensions:`, and a
-    frame the loader derives is sorted by name, so that sort changes no
-    frame.
-    """
+    """The form is not only stable, it is the same spec: every entry is there, under its own name, on its own frame."""
     original, rewritten = (
         ms.to_spec(source).expand('piecewise').program for source in (path, ms.to_spec(path).to_yaml(canonical=True))
     )
@@ -685,9 +628,7 @@ def _truth(node: object, env: dict[str, bool]) -> bool:
 
 
 def test_a_condition_in_the_form_holds_where_the_one_it_came_from_holds():
-    """Sorting operands and dropping brackets are rewrites, and a bracket dropped in the wrong place turns
-    `(a OR b) AND c` into `a OR b AND c`, which holds where the condition does not. 500 generated conditions,
-    each checked on every assignment of its flags."""
+    """Sorting operands and dropping brackets are rewrites, and a bracket dropped in the wrong place turns `(a OR b) AND c` into `a OR b AND c`, which holds where the condition does not. 500 generated conditions, each checked on every assignment of its flags."""
     for seed in range(500):
         written = _condition_tree(random.Random(seed))
         printed = canonical_condition(written)

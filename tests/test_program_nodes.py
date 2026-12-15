@@ -2,16 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""Every node a `Program` can carry is one some file actually lowers to.
-
-The lowering-side sibling of `test_the_golden_model_carries_every_node_kind_the_walk_renders`,
-on a fixture of its own because rendering accepts what lowering refuses.
-
-Without this, a node can join `Expression` with nothing producing it and
-the suite stays green — `assert_never` fires only where some test happens to
-lower a file that uses the construct. That is how `cases:` reached a release
-candidate unlowerable.
-"""
+"""Every node a `Program` can carry is one some file actually lowers to."""
 
 from __future__ import annotations
 
@@ -27,12 +18,7 @@ FIXTURE = Path(__file__).resolve().parent / 'fixtures' / 'every_program_node.yam
 
 
 def _expressions(program: Program) -> list[Expression]:
-    """Every tree a program hangs on to, wherever it hangs it.
-
-    Bounds and named expressions among them: a node reachable only from an
-    entry the math never reads — `Dual` is the only such node — is still a
-    node a consumer has to build.
-    """
+    """Every tree a program hangs on to, wherever it hangs it."""
     trees = [side for c in program.constraints.values() for side in (c.lhs, c.rhs)]
     trees += [bound for v in program.variables.values() for bound in (v.lower, v.upper)]
     trees += [e.expression for e in program.expressions.values()]

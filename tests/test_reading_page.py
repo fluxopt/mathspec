@@ -2,14 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""`docs/reference/reading.md`, run rather than read.
-
-The page states the consumer contract in three answers — what a `Spec`'s
-`constraints:` holds, and what the `Program` lowered from it holds. A page that
-shows the difference and is never executed is a page that stops being true the
-first time a curve expands into a fourth entry, which is exactly the
-drift the contract exists to prevent.
-"""
+"""`docs/reference/reading.md`, run rather than read."""
 
 from __future__ import annotations
 
@@ -35,7 +28,7 @@ def _block(lang: str) -> str:
 
 
 def _claims(code: str) -> list[tuple[str, object]]:
-    """Every ``expression  # value`` line, as the pair it asserts."""
+    """Every ``expression # value`` line, as the pair it asserts."""
     lines = code.split('\n')
     return [
         (ast.unparse(node.value), ast.literal_eval(lines[node.lineno - 1].partition('#')[2].strip()))
@@ -51,7 +44,6 @@ def test_the_page_shows_the_entries_the_expansion_emits(tmp_path, monkeypatch):
     namespace: dict[str, object] = {}
     claims: list[tuple[str, object]] = []
     for code in _blocks('python'):
-        # the page is the input, so running it is the point
         exec(compile(code, str(PAGE), 'exec'), namespace)
         claims.extend(_claims(code))
 

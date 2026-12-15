@@ -31,18 +31,7 @@ if TYPE_CHECKING:
 
 @pytest.mark.parametrize('name', list(FORMATS), ids=list(FORMATS))
 def test_the_output_matches_the_committed_golden_file(name: str):
-    """One model, every format, byte for byte.
-
-    Fragment assertions pin the constructs someone thought to pin, and survive
-    anything leaving those substrings intact — a stray prefix, a lost space, a
-    changed separator. Perturbing `TypstFormat.summation` to emit `~sum_(...)`
-    failed *no test* before this existed, because every Typst assertion was a
-    substring check and a `~` compiles fine.
-
-    The same trade `examples/walkthrough.out` makes: the committed file is the
-    output, so a format that starts saying something different shows up as a
-    diff instead of as nothing at all.
-    """
+    """One model, every format, byte for byte."""
     expected = golden.path_for(name)
     actual = typeset(golden.MODEL, name, standalone=True)
     assert actual == expected.read_text(), (
@@ -52,14 +41,7 @@ def test_the_output_matches_the_committed_golden_file(name: str):
 
 
 class _Recorded:
-    """*fmt*, spelling exactly as it does, remembering what it was asked to spell.
-
-    The walk reaches every operator through ``format.operators[name]``, so a
-    recording mapping in that one place is the whole census — and it is a
-    census of what the *walk asked for*, not of what appears in the output,
-    where ``min`` is a substring of a parameter called ``min_up`` and a symbol
-    that never rendered would pass.
-    """
+    """*fmt*, spelling exactly as it does, remembering what it was asked to spell."""
 
     def __init__(self, fmt: Format) -> None:
         self._fmt = fmt
@@ -86,16 +68,7 @@ class _Asked(Mapping):
 
 
 def test_the_golden_model_asks_for_every_operator_the_vocabulary_spells(monkeypatch: pytest.MonkeyPatch):
-    """The fixture reaches every symbol, so the committed output shows them all.
-
-    A symbol a format spells and no model prints is either a construct the
-    fixture is missing or vocabulary nothing needs. The line census below is
-    the stronger claim; this one runs without `coverage` installed, and its
-    failure names the operator rather than a line.
-
-    A model declares one objective sense, so the fixture reaches the other
-    one's symbol elsewhere: ``min`` clips the integer gate of a curve.
-    """
+    """The fixture reaches every symbol, so the committed output shows them all."""
     recorder = _Recorded(LATEX)
     monkeypatch.setitem(FORMATS, 'latex', recorder)
     typeset(golden.MODEL, 'latex', standalone=True)
@@ -117,12 +90,7 @@ def _nodes(tree: object) -> Iterator[object]:
 
 
 def _rendered_trees() -> Iterator[object]:
-    """Every resolved tree the walk is handed for the golden model.
-
-    The model as the file declares it, because that is what the walk prints: a
-    curve's links are trees of its own, and the rows it stands for are not
-    printed at all.
-    """
+    """Every resolved tree the walk is handed for the golden model."""
     spec = to_spec(golden.MODEL)
     program = spec.program
     assert program.objective is not None
@@ -158,13 +126,7 @@ CARRIERS = {'Axis', 'Column', 'Region', 'JoinColumns', 'Mask', 'Partition', 'Dim
 
 
 def test_the_golden_model_carries_every_node_kind_the_walk_renders():
-    """A construct added to the language is a case this fixture owes output for.
-
-    Two constructs can share every symbol and still render differently —
-    ``at`` and ``sum(by=)`` both print a coordinate map — so this counts node
-    kinds rather than symbols. Like the operator census it runs without
-    `coverage` installed, and its failure names the construct rather than a line.
-    """
+    """A construct added to the language is a case this fixture owes output for."""
     kinds = {type(node).__name__ for tree in _rendered_trees() for node in _nodes(tree)} - CARRIERS
     declared = {node.__name__ for node in (*get_args(Condition), *get_args(Expression), ExpressionReference)}
     assert kinds == declared, (
@@ -175,11 +137,7 @@ def test_the_golden_model_carries_every_node_kind_the_walk_renders():
 
 
 def test_the_golden_model_calls_every_operator_in_the_language():
-    """``BUILTINS`` is the closed set, so a new operator lands with its case here.
-
-    Each operator resolves to the node it is, so the census counts the nodes
-    by the verb the file writes them with.
-    """
+    """``BUILTINS`` is the closed set, so a new operator lands with its case here."""
     verbs = {Sum: 'sum', Translate: 'shift', WindowSum: 'sum_back', Dual: 'dual'}
     nodes = [node for tree in _rendered_trees() for node in _nodes(tree)]
     calls = {verb for node in nodes for kind, verb in verbs.items() if isinstance(node, kind)}
@@ -215,14 +173,7 @@ UNREACHABLE = {
 
 @pytest.mark.parametrize('module', [walk, legend], ids=['walk', 'legend'])
 def test_the_golden_model_reaches_every_line_of_the_walk(tmp_path: Path, module: ModuleType):
-    """The strongest form of what the fixture claims about itself: the arm itself
-    is counted, where the two censuses above see neither a width taken from a
-    parameter nor an integer variable with no bounds.
-
-    The render runs in a subprocess because the walk is imported long before
-    any test starts, and a measurement that begins after the import counts
-    every ``def`` and ``import`` line as unreached.
-    """
+    """The strongest form of what the fixture claims about itself: the arm itself is counted, where the two censuses above see neither a width taken from a parameter nor an integer variable with no bounds."""
     coverage = pytest.importorskip(
         'coverage', reason='the bare-install job has no dev tools; the guard runs wherever they are'
     )
@@ -264,7 +215,7 @@ def test_the_golden_model_reaches_every_line_of_the_walk(tmp_path: Path, module:
 
 
 def test_a_model_with_no_objective_prints_the_rest():
-    """The one arm the fixture structurally cannot take. See :data:`UNREACHABLE`."""
+    """The one arm the fixture structurally cannot take."""
     model = {
         'dimensions': {'t': {'dtype': 'int'}},
         'variables': {'x': {'dims': ['t'], 'bounds': {'lower': 0}}},

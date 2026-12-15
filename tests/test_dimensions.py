@@ -117,7 +117,6 @@ def namespace() -> Namespace:
 
 
 # ---------------------------------------------------------------------------
-# the rules
 # ---------------------------------------------------------------------------
 
 
@@ -266,13 +265,7 @@ def test_a_dimension_with_members_is_summed_between_its_key_columns(expr, expect
 
 
 def test_a_value_column_added_to_a_mapping_changes_no_call():
-    """A name in `over=` is a column of the mapping, so `rep_of` gaining `alt` over `snapshot` leaves every call as it was.
-
-    `over=snapshot` read as a dimension would match two columns once `alt`
-    arrives, and the call that loaded would stop loading. Read as a column,
-    it is the key column either way, and the new column is named where it
-    is meant.
-    """
+    """A name in `over=` is a column of the mapping, so `rep_of` gaining `alt` over `snapshot` leaves every call as it was."""
     wider = {'mappings.snapshot.rep': {'dim': 'snapshot'}, 'mappings.snapshot.alt': {'dim': 'snapshot'}}
     before = _dims('sum(p, over=snapshot, by=snapshot[rep])')
     assert _dims_with('sum(p, over=snapshot, by=snapshot[rep])', **wider) == before == {'snapshot', 'generator'}
@@ -282,22 +275,12 @@ def test_a_value_column_added_to_a_mapping_changes_no_call():
 
 
 def test_a_lookup_carries_the_whole_key_and_what_the_operand_brings_beside_it():
-    """A lookup groups by the key however the call splits it, and a dim the operand carries and the lookup does not join on rides along.
-
-    `gen_bz` is keyed by `generator` alone, so the whole key is grouped by; the
-    operand's `snapshot` is neither joined on nor part of the key, and the
-    result keeps it.
-    """
+    """A lookup groups by the key however the call splits it, and a dim the operand carries and the lookup does not join on rides along."""
     assert _dims('at(zone_load, by=generator[zone])') == {'generator', 'snapshot'}
 
 
 def test_a_join_opens_an_axis_for_the_column_it_drops_and_the_sum_over_it_closes_it():
-    """A map into its own dimension drops and adds one dimension, so the axis the join opens stands for the column.
-
-    The dropped column's axis runs over `snapshot` and stands for
-    `snapshot[snapshot]`, so it is not the dimension's own axis. The sum over
-    the join closes it, and the frame keeps the `snapshot` the row groups by.
-    """
+    """A map into its own dimension drops and adds one dimension, so the axis the join opens stands for the column."""
     s = _spec()
     node = expression_of('sum(p, over=snapshot, by=snapshot[rep])', Namespace(s), 't')
     assert isinstance(node, Sum) and isinstance(node.operand, Join)
@@ -427,12 +410,7 @@ def test_a_bare_name_reaches_the_variable_a_dual_the_same_named_constraint():
     ],
 )
 def test_an_ill_dimensioned_expression_is_rejected(expr, error, match):
-    """The class says what is wrong: a dim rule broken is a `DimensionError`, and anything else a `SchemaError`.
-
-    A dim fault under a bare `sum()` was a `SchemaError`, because the bare sum
-    met it while it was built, and the same fault under a sum over a named dim
-    was a `DimensionError`.
-    """
+    """The class says what is wrong: a dim rule broken is a `DimensionError`, and anything else a `SchemaError`."""
     with pytest.raises(error, match=match):
         _dims(expr)
 
@@ -459,17 +437,13 @@ def test_a_lookup_through_a_mapping_of_a_dimension_with_members_is_over_it_or_ov
 
 
 def test_an_outer_product_is_legal_and_carries_both_dim_sets():
-    """Binary ops union. Requiring subset instead would reject the convex
-    piecewise epigraph, which multiplies a per-segment slope by a per-snapshot
-    variable on purpose. The guard is the constraint rule below: the *frame*
-    has to declare the result."""
+    """Binary ops union."""
     assert _dims('cost + load') == {'generator', 'snapshot', 'bus'}, (
         'a binary operator unions its two sides rather than requiring one to contain the other'
     )
 
 
 # ---------------------------------------------------------------------------
-# entry-level rules
 # ---------------------------------------------------------------------------
 
 
@@ -514,11 +488,7 @@ def test_an_ill_dimensioned_entry_is_rejected(patch, match):
 
 
 class TestTheEdgeRulesAreDecidedAtLoad:
-    """A file accepted by one door and refused by the next is the bug these close (#193).
-
-    Every rule here is decidable from the file: whether the operand carries a
-    variable, whether the offset is named, what the edge is written as.
-    """
+    """A file accepted by one door and refused by the next is the bug these close (#193)."""
 
     BASE: ClassVar[dict[str, Any]] = {
         'dimensions': {'t': {'dtype': 'int', 'ordered': True}, 'g': {'dtype': 'str', 'ordered': True}},
@@ -569,25 +539,15 @@ class TestTheEdgeRulesAreDecidedAtLoad:
 
     @pytest.mark.parametrize('width', ['0', '1.5', '-2'], ids=['zero', 'fractional', 'negative'])
     def test_a_literal_width_below_one_is_refused_by_to_spec(self, width):
-        """A negative literal once slipped past the load-time test.
-
-        The sign was stripped before the `at least 1` comparison, so `-2` was
-        tested as `2` and reached lowering, which asserted (#222).
-        """
+        """A negative literal once slipped past the load-time test (#222)."""
         assert 'at least 1' in self._refused(f'p <= sum_back(p, along=t, window={width})')
 
     def test_a_zero_step_vacates_nothing_and_needs_no_edge(self):
-        """`shift(x, offset=0)` reaches every coordinate from itself.
-
-        The refusal above exists because vacated positions have no value; a
-        literal zero vacates none, so there is nothing for an `edge=` to answer
-        for. A *named* offset may be zero in the data and is not known here.
-        """
+        """`shift(x, offset=0)` reaches every coordinate from itself."""
         to_spec(varied(self.BASE, **{'constraints.k.expression': 'p <= shift(cap, along=g, offset=0)'}))
 
 
 # ---------------------------------------------------------------------------
-# what a condition reads
 # ---------------------------------------------------------------------------
 
 
@@ -639,13 +599,7 @@ def test_a_condition_that_admits_every_row_has_no_leaves_left_to_read(namespace)
 
 
 def test_the_frame_check_and_the_reading_walk_the_same_leaves(namespace):
-    """One rule, two readers — the check reports per leaf and so cannot take the union.
-
-    A condition outside the frame is refused by the *name* of the leaf that
-    left it, and that leaf is one `Mask.dims` counted: a check passing a mask
-    the builder then reads wider would be the divergence this shares a walk to
-    prevent.
-    """
+    """One rule, two readers — the check reports per leaf and so cannot take the union."""
     where = where_of('p_max > 0', namespace, 'test')
     assert where is not None
 
@@ -681,18 +635,13 @@ def test_a_condition_names_the_entries_its_leaves_test(namespace, condition, exp
 
 
 def test_names_read_takes_both_sides_of_a_column_pair():
-    """The one leaf that names two entries — two maps compared on the dimension they share.
-
-    BASE has one mapping per dimension, so the pair is built directly rather than
-    resolved from a condition string.
-    """
+    """The one leaf that names two entries — two maps compared on the dimension they share."""
     where = DimensionTablePairComparison('from_bus', 'bus', 'to_bus', 'bus', '!=', ('line',))
 
     assert Mask(where).names_read == {'from_bus', 'to_bus'}, 'a column pair names both maps it compares'
 
 
 # ---------------------------------------------------------------------------
-# a named expression's declared frame
 # ---------------------------------------------------------------------------
 
 #: A quantity over every snapshot and generator, with its dims declared.
@@ -739,12 +688,7 @@ def test_a_body_outside_its_declared_frame_is_refused():
     ],
 )
 def test_a_dims_that_gives_a_dim_the_expression_is_not_indexed_over_is_refused(patch, extra, subject):
-    """Such a `dims:` loaded, and a reference read the expression as constant along the extra dim.
-
-    Substituted where the name stands, the expression did not load: `sum(limit, over=snapshot)` loaded where
-    `sum(p_max, over=snapshot)` is refused, and specsolve could not build it. In a constraint the extra dim
-    only built the same row once per snapshot.
-    """
+    """Such a `dims:` loaded, and a reference read the expression as constant along the extra dim."""
     with pytest.raises(
         DimensionError,
         match=re.escape(f"Named expression 'limit': dims: gives {extra}, but {subject} indexed over {extra}"),
@@ -760,7 +704,6 @@ def test_a_row_over_more_dims_than_the_entry_it_reads_is_refused():
 
 
 # ---------------------------------------------------------------------------
-# every expression node states its dims
 # ---------------------------------------------------------------------------
 
 #: Every spec in the repository, before and after each expansion pair.
@@ -873,8 +816,7 @@ def test_every_fault_resolution_meets_is_listed_under_the_class_of_what_is_wrong
 
 @pytest.mark.parametrize('path', SPECS, ids=lambda path: str(path.relative_to(EXAMPLES)))
 def test_the_order_a_file_writes_dimensions_in_reaches_no_value_of_the_program(path):
-    """An entry kept the order its `dims:` wrote, and a frame the loader derived took the order `dimensions:`
-    declares. Two files that differ only in those orders loaded to different programs."""
+    """An entry kept the order its `dims:` wrote, and a frame the loader derived took the order `dimensions:` declares."""
     spec = to_spec(path)
     data = sets_reversed(spec.to_dict())
     reversed_order = to_spec({**data, 'dimensions': dict(reversed(cast('dict', data['dimensions']).items()))})
@@ -884,8 +826,7 @@ def test_the_order_a_file_writes_dimensions_in_reaches_no_value_of_the_program(p
 
 @pytest.mark.parametrize('path', SPECS, ids=lambda path: str(path.relative_to(EXAMPLES)))
 def test_the_order_a_file_writes_a_list_in_reaches_no_value_of_the_spec(path):
-    """A spec held each `dims:` list and each side of a mapping as its file wrote them, so two files that state
-    one spec loaded to two specs, and wrote back two texts."""
+    """A spec held each `dims:` list and each side of a mapping as its file wrote them, so two files that state one spec loaded to two specs, and wrote back two texts."""
     spec = to_spec(path)
     backwards = to_spec(sets_reversed(spec.to_dict()))
     assert backwards == spec, (
@@ -896,8 +837,7 @@ def test_the_order_a_file_writes_a_list_in_reaches_no_value_of_the_spec(path):
 
 @pytest.mark.parametrize('path', SPECS, ids=lambda path: str(path.relative_to(EXAMPLES)))
 def test_the_order_a_file_lists_its_entries_in_reaches_no_value_of_the_spec(path):
-    """A spec held each section's entries in the order its file listed them, so two files that state one spec
-    wrote back two texts and lowered to programs that list their entries in two orders."""
+    """A spec held each section's entries in the order its file listed them, so two files that state one spec wrote back two texts and lowered to programs that list their entries in two orders."""
     spec = to_spec(path)
     backwards = to_spec(entries_reversed(spec.to_dict()))
     assert backwards.to_yaml() == spec.to_yaml(), 'the entries of each section are sorted as the spec loads'
@@ -919,10 +859,7 @@ def test_the_order_a_file_lists_its_entries_in_reaches_no_value_of_the_spec(path
 
 
 def _dims_tuples(root: object) -> Iterator[tuple[str, tuple[str, ...]]]:
-    """Every ``dims`` and ``frame`` a program holds, at any depth, under the name of the class that holds it.
-
-    `Mask.dims` and `DimensionTable.dims` are properties rather than fields, so the walk asks for them.
-    """
+    """Every ``dims`` and ``frame`` a program holds, at any depth, under the name of the class that holds it."""
     seen: set[int] = set()
     stack = [root]
     while stack:

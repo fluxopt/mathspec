@@ -2,11 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""The shell front — `python -m mathspec <command> spec.yaml`.
-
-`main` takes its argv and `parser` hands back the commands, so none of this needs a
-subprocess or a scrape of help text.
-"""
+"""The shell front — `python -m mathspec <command> spec.yaml`."""
 
 from __future__ import annotations
 
@@ -28,11 +24,7 @@ MODEL = str(golden.MODEL)
 
 
 def _commands() -> dict[str, argparse.ArgumentParser]:
-    """The subcommands the front actually registered, each with its parser.
-
-    Read off the parser rather than the ``--help`` text: a format named in a
-    help *sentence* would satisfy a substring check without a command existing.
-    """
+    """The subcommands the front actually registered, each with its parser."""
     for action in front.parser()._actions:
         if isinstance(action, argparse._SubParsersAction):
             return action.choices
@@ -40,15 +32,7 @@ def _commands() -> dict[str, argparse.ArgumentParser]:
 
 
 def test_the_commands_are_the_three_readers_and_the_formats_and_nothing_else():
-    """The one claim the module makes about itself, in both directions.
-
-    The typeset commands are built by looping over `FORMATS`, so a new format
-    arrives with its command already written and there is no second list to
-    forget. A command hand-added here, or a format quietly dropped, breaks this.
-    `check` reads a model and reports, `canonical` reads one and writes it back
-    in the form two files that mean the same thing share, and `diff` writes two
-    in that form and prints where they differ; none of them renders.
-    """
+    """The one claim the module makes about itself, in both directions."""
     assert set(_commands()) == set(FORMATS) | {'check', 'canonical', 'diff'}
 
 
@@ -70,21 +54,13 @@ def test_check_prints_nothing_for_a_clean_file(capsys):
 
 
 def test_check_accepts_the_model_that_carries_every_construct(capsys):
-    """The golden model exercises every operator and every edge policy, so
-    `check` accepting it is the claim that the whole language loads through
-    one door — and that none of it draws advice."""
+    """The golden model exercises every operator and every edge policy, so `check` accepting it is the claim that the whole language loads through one door — and that none of it draws advice."""
     assert front.main(['check', str(golden.MODEL)]) == 0, 'the whole language loads'
     assert capsys.readouterr() == ('', ''), 'no advice, no output'
 
 
 def test_check_reads_a_curve_as_written(capsys):
-    """`check` expanded every curve on the user's behalf, then refused a curve without `--expand`; either way
-    it read a file differently from the typeset commands, which print it as written.
-
-    Advice reads an entry as the rows it states, so `check` takes the file as
-    written and has no `--expand`: the rows are a different document to
-    print, not a different model to advise on.
-    """
+    """`check` expanded every curve on the user's behalf, then refused a curve without `--expand`; either way it read a file differently from the typeset commands, which print it as written."""
     assert front.main(['check', str(EXAMPLES / 'piecewise.yaml')]) == 0, 'a curve left as written is checked as written'
     assert capsys.readouterr() == ('', ''), 'no advice, no output'
     with pytest.raises(SystemExit) as left:
@@ -116,8 +92,7 @@ def test_check_puts_advice_on_stdout_and_a_refusal_on_stderr(tmp_path, capsys, y
 
 
 def test_the_shell_front_costs_no_dependency():
-    """It is stdlib argparse over `typeset`, and that is a decision: an optional
-    extra would stop `python -m mathspec latex` working on a bare install."""
+    """It is stdlib argparse over `typeset`, and that is a decision: an optional extra would stop `python -m mathspec latex` working on a bare install."""
     tree = ast.parse(Path(front.__file__).read_text())
     roots = set()
     for node in ast.walk(tree):
@@ -163,23 +138,14 @@ def test_expand_prints_the_rows_the_entries_state_rather_than_the_entries(capsys
 
 
 def test_a_format_nothing_can_render_is_refused_rather_than_guessed():
-    """The failure worth excluding is a front that writes an empty file.
-
-    In a Makefile that reads as success, and the next step compiles nothing.
-    """
+    """The failure worth excluding is a front that writes an empty file."""
     with pytest.raises(SystemExit) as raised:
         front.main(['docx', MODEL])
     assert raised.value.code != 0
 
 
 def test_no_verb_binds_data():
-    """The rule the module docstring states, checked rather than asserted.
-
-    No command takes `--source` or `--coords`: a source mapping in flags is a
-    dict with worse errors, and a typed axis cannot be spelled in flags at
-    all. If a command ever needs data, it takes one path to a run manifest, and
-    that argument gets made before this test changes.
-    """
+    """The rule the module docstring states, checked rather than asserted."""
     banned = {'--source', '--coords', '--data'}
     for name, command in _commands().items():
         flags = {option for action in command._actions for option in action.option_strings}

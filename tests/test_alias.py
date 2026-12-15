@@ -38,11 +38,7 @@ def test_an_alias_has_the_labels_dtype_and_order_of_its_dimension():
     ],
 )
 def test_an_alias_is_ordered_where_its_dimension_is(shifted: str):
-    """`shift` along an alias steps as it does along the dimension it aliases.
-
-    Was: `within=` through the mapping of an alias was refused as the order of
-    a dimension that lists members.
-    """
+    """`shift` along an alias steps as it does along the dimension it aliases."""
     ramp = {'dims': ['from_g'], 'expression': f'x >= {shifted}'}
     to_spec(varied(TWICE, **{'variables.x': {'dims': ['from_g']}, 'constraints.ramp': ramp}))
 
@@ -119,14 +115,7 @@ def test_an_alias_that_says_more_or_less_than_its_dimension_is_refused(patch: di
 def test_a_sum_inside_an_entry_over_the_alias_takes_an_index_of_its_own(
     frame: list[str], expression: str, indexed: str
 ):
-    """A sum over `g` inside a sum over its alias printed `w_{g',g'}`: its dummy took the alias's own index.
-
-    The alias prints as `g'`, and a reduction primes its dummy once per
-    enclosing use of the dimension, so the sum over `g` under `∀ g` also
-    printed `g'`, and the two indices of `w` read as one. Under `∀ g', g`
-    both sums printed `g''`: the inner dummy skipped every dimension's index
-    but not the dummy of the sum around it.
-    """
+    """A sum over `g` inside a sum over its alias printed `w_{g',g'}`: its dummy took the alias's own index."""
     spec = to_spec(
         varied(
             SMALL_MODEL,

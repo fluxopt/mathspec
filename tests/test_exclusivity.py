@@ -2,12 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""What the exclusivity check proves apart, what it refuses, and what it will not decide.
-
-A pair it cannot decide is refused exactly as an overlapping one is, so a test
-asserting "there is a refusal" has not said which of the two happened. Every
-test here matches the sentence.
-"""
+"""What the exclusivity check proves apart, what it refuses, and what it will not decide."""
 
 from __future__ import annotations
 
@@ -248,11 +243,7 @@ class TestProvesApart:
         assert refusals(spec, cases), 'a float between the two bands is claimed by both'
 
     def test_a_when_of_true_is_not_a_fallback(self, spec: Spec):
-        """The fallback is the entry's `otherwise:`, and nothing inside `cases:` stands in for it.
-
-        A mask that happens to be true everywhere is read as any other mask is,
-        so it collides with every case beside it.
-        """
+        """The fallback is the entry's `otherwise:`, and nothing inside `cases:` stands in for it."""
         cases = {'first': 'position(snapshot) == 0', 'everything': 'True'}
         assert refusals(spec, cases), 'a case whose `when` is True claims every coordinate'
 
@@ -289,9 +280,7 @@ class TestRefuses:
 
 class TestWillNotDecide:
     def test_both_ends_of_one_axis(self, spec: Spec):
-        """The one that matters: first and last are the same row on a one-member
-        horizon, and how many members an axis has is data.
-        """
+        """The one that matters: first and last are the same row on a one-member horizon, and how many members an axis has is data."""
         [refusal] = refusals(spec, {'first': 'position(snapshot) == 0', 'last': 'position(snapshot) == -1'})
         assert 'cannot be told apart before the data arrives' in refusal
         assert 'Count from one end only' in refusal
@@ -306,13 +295,7 @@ class TestWillNotDecide:
         assert 'within each snapshot[period] group' in refusal
 
     def test_a_literal_written_first_is_named_as_the_order_it_is(self, spec: Spec):
-        """The advice was to do what the author had already done.
-
-        `capacity > 2` is a parameter against a literal and proves apart;
-        `2 < capacity` is the same test with the sides swapped, and it reached
-        the general refusal for a comparison of expressions — which told the
-        author to compare one parameter against a literal.
-        """
+        """The advice was to do what the author had already done."""
         [refusal] = refusals(spec, {'big': '2 < capacity', 'small': '2 >= capacity'})
         assert "cases 'big' and 'small'" in refusal, 'the pair is refused once, not each case on its own'
         assert 'the literal is on the left' in refusal
@@ -339,9 +322,7 @@ class TestWillNotDecide:
         assert 'it compares expressions, whose values only the data decides' in refusal
 
     def test_a_pair_with_more_regions_than_the_budget(self):
-        """Cells multiply across subjects, and a pair wide enough to blow the
-        budget is several expressions wearing one name.
-        """
+        """Cells multiply across subjects, and a pair wide enough to blow the budget is several expressions wearing one name."""
         bands = ' or '.join(f'p{axis} == {value}' for axis in range(4) for value in range(8))
         model = {
             'dimensions': {'generator': {}},
@@ -359,17 +340,7 @@ class TestWillNotDecide:
 
 
 class TestSoundness:
-    """A pair proved apart must stay apart on a grid finer than the cells it reasoned on.
-
-    The claim the check rests on is that its regions cover every value a
-    subject can take, so "no witness among the cells" means "no witness". This
-    walks a concrete grid — several points inside single cells, both
-    infinities, a missing row read as each value `missing:` may name, labels
-    the masks never name — and asserts that
-    nothing it proved apart has a point claimed by both. Only pairs the check
-    proves apart are walked; a complement pair asserts X and not X and cannot
-    fail.
-    """
+    """A pair proved apart must stay apart on a grid finer than the cells it reasoned on."""
 
     ATOMS: ClassVar[tuple[str, ...]] = (
         'capacity',
@@ -527,11 +498,7 @@ class TestSoundness:
 
     @pytest.mark.parametrize('seed', [1, 7])
     def test_a_read_through_a_mapping_proved_apart_stays_apart_in_every_fleet(self, seed: int):
-        """The same walk, with each atom read straight off every fleet of one unit and two technologies.
-
-        Reads through two mappings, one read nested in another, and the same
-        parameter read at the coordinate can all reach one technology.
-        """
+        """The same walk, with each atom read straight off every fleet of one unit and two technologies."""
         namespace = Namespace(to_spec(FLEET))
         atoms = [_mask(text, namespace, 'a probe') for text in self.JOINED_ATOMS]
         fleets = list(_fleets())
@@ -567,13 +534,7 @@ class TestAMissingRow:
     CASES: ClassVar[dict[str, str]] = {'lossless': 'efficiency == 1', 'not_given': 'not efficiency'}
 
     def test_a_missing_row_compares_as_the_value_it_reads_as(self):
-        """Both cases claim a storage with no `efficiency` row: it is not given, and it reads 1.
-
-        The prover read a missing row as false in every comparison, so it proved
-        the two apart, and a coordinate the data leaves out had two values. The
-        witness said `efficiency is absent`, the name of a reading this
-        parameter does not have.
-        """
+        """Both cases claim a storage with no `efficiency` row: it is not given, and it reads 1."""
         spec = to_spec(varied(STORAGE, **{'parameters.efficiency': {'dims': ['storage'], 'missing': 1}}))
         [refusal] = refusals(spec, self.CASES)
         assert 'efficiency has no row' in refusal, 'the witness is the missing row'
@@ -602,12 +563,7 @@ class TestAMappingWithNoLabel:
         ],
     )
     def test_the_negations_of_two_complements_both_claim_a_missing_label(self, cases: dict[str, str]):
-        """Both cases claim a line with no `bus0`: `==` and `!=` are both false there.
-
-        The prover read `line[bus0] == line[bus1]` as true or false on every
-        line, so it proved the two negations apart, and a line with no `bus0`
-        had two values.
-        """
+        """Both cases claim a line with no `bus0`: `==` and `!=` are both false there."""
         [refusal] = refusals(to_spec(NETWORK), cases)
         assert 'has no label' in refusal, 'the witness is a missing label'
 
@@ -624,12 +580,7 @@ class TestAMappingWithNoLabel:
         ],
     )
     def test_a_comparison_and_the_missing_label_are_apart(self, cases: dict[str, str], model: dict[str, Any]):
-        """A comparison is true only where the mapping gives a label, so `not` of the bare read excludes it.
-
-        The prover read the label a comparison needs and the label the bare
-        read asks for as two facts, and refused the pair with a witness where
-        the mapping gives no label and still holds a value.
-        """
+        """A comparison is true only where the mapping gives a label, so `not` of the bare read excludes it."""
         assert refusals(to_spec(model), cases) == [], 'no line both has a label and has none'
 
     @pytest.mark.parametrize(
@@ -657,12 +608,7 @@ class TestTwoPairsOfColumns:
     """Each pair of columns is its own fact: a line can have `bus0 == bus1` and `bus0 != bus2` at once."""
 
     def test_two_pairs_that_share_a_column_both_claim_a_line(self):
-        """Both cases claim a line whose `bus0` is its `bus1` but not its `bus2`.
-
-        The prover keyed a comparison of two columns by the two dimension table names
-        and dropped the columns, so `line[bus0] == line[bus1]` and
-        `line[bus0] != line[bus2]` read one fact and were proved apart.
-        """
+        """Both cases claim a line whose `bus0` is its `bus1` but not its `bus2`."""
         [refusal] = refusals(to_spec(THREE_ENDS), {'a': 'line[bus0] == line[bus1]', 'b': 'line[bus0] != line[bus2]'})
         assert 'line[bus0] vs line[bus1] is equal' in refusal, 'the witness names the columns of each pair'
         assert 'line[bus0] vs line[bus2] is different' in refusal, 'the witness names the columns of each pair'
@@ -713,11 +659,7 @@ class TestAConditionReadThroughAMapping:
         ],
     )
     def test_reads_through_one_row_are_told_apart_by_what_they_read(self, cases: dict[str, str]):
-        """A unit's technology has one kind, so the two cases claim no unit together.
-
-        The prover refused every condition read through a mapping as
-        undecidable, so the cases did not load.
-        """
+        """A unit's technology has one kind, so the two cases claim no unit together."""
         assert refusals(to_spec(FLEET), cases) == [], 'one row of unit[tech] reaches one kind'
 
     @pytest.mark.parametrize(

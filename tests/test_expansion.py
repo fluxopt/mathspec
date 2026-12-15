@@ -131,9 +131,7 @@ def _bodies(resolved):
     ],
 )
 def test_a_call_expands_to_core_ast(expressions, macros, call, want):
-    """The math a call expands to is what `want` spells; a named expression's
-    body arrives under the `ExpressionReference` node carrying its name, which `_bodies`
-    inlines, as lowering does."""
+    """The math a call expands to is what `want` spells; a named expression's body arrives under the `ExpressionReference` node carrying its name, which `_bodies` inlines, as lowering does."""
     ns = Namespace(spec(expressions=expressions, macros=macros))
     assert _bodies(_resolved(call, ns)) == _resolved(want, ns)
 
@@ -262,12 +260,7 @@ def test_macro_arity_errors(call, match):
 
 @pytest.mark.parametrize('name', sorted(OPERATOR_NAMES))
 def test_no_macro_is_named_after_an_operator(name):
-    """A macro named `count` loaded, and a where string that called it read the operator (#1057).
-
-    `count` and `position` are operators of a where string and stood in no
-    list an entry's name was held to, so `count(on, over=t) >= 2` counted,
-    whatever the macro's template said, while an expression called the macro.
-    """
+    """A macro named `count` loaded, and a where string that called it read the operator (#1057)."""
     with pytest.raises(LanguageError, match=f"Macro '{name}' collides with the built-in operator '{name}'"):
         spec(macros={name: {'args': ['x'], 'template': 'x * 2'}})
 
@@ -386,14 +379,7 @@ def test_macro_collisions_rejected(patch, match):
     ],
 )
 def test_macro_templates_validated_even_when_unused(macros, match):
-    """A typo in a template the model never calls is still caught at load.
-
-    The mapping beside formal columns loaded once the columns were formals,
-    because the formals sent the call back before the mapping's name was
-    read; a fractional offset in a template nothing calls loaded before the
-    form of an amount was decided in resolution. A repeated formal was
-    reported in a list whose keywords were already sorted, not as written.
-    """
+    """A typo in a template the model never calls is still caught at load."""
     with pytest.raises(LanguageError, match=match):
         spec(macros=macros)
 
@@ -449,11 +435,7 @@ def test_an_unknown_operator_names_no_construct_the_language_lacks():
     ],
 )
 def test_a_formal_stands_where_a_call_site_will_bind_it(formals, template):
-    """A formal has no kind until a call binds it, so the template check leaves it bare in every slot.
-
-    A formal `along=` beside a `within=` was handed to the partition as if it were
-    a dimension, and refused as one the mapping has no key column over.
-    """
+    """A formal has no kind until a call binds it, so the template check leaves it bare in every slot."""
     assert spec_of(SMALL_MODEL, macros={'m': {'args': formals, 'template': template}}).macros['m'].template == template
 
 

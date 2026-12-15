@@ -55,14 +55,7 @@ def test_markdown_keeps_names_out_of_the_math():
 
 
 def test_markdown_delimits_math_the_one_way_github_hands_over_verbatim():
-    r"""GitHub runs Markdown's escape pass inside a `$…$` span, so the math has to be delimited out of its reach.
-
-    `\mathrm{bp\_x}` reached MathJax as `\mathrm{bp_x}` — a subscript,
-    and a *Double subscripts* refusal where the name had two underscores — and
-    `\{0, 1\}` as `{0, 1}`, a binary domain printed with no braces. The
-    verbatim pair is handed over untouched, which is what lets this format
-    keep LaTeX's math rather than spell its own.
-    """
+    r"""GitHub runs Markdown's escape pass inside a `$…$` span, so the math has to be delimited out of its reach."""
     md = typeset(golden.MODEL, 'markdown', standalone=True)
     assert _math_spans(md), 'the golden model prints math to scan'
     assert r'$\mathrm' not in md and '$$' not in md, 'no span is left in the pair GitHub reaches into'
@@ -71,14 +64,7 @@ def test_markdown_delimits_math_the_one_way_github_hands_over_verbatim():
 
 @pytest.mark.parametrize('entry', sorted(_ENTRIES), ids=sorted(_ENTRIES))
 def test_markdown_prints_the_math_latex_prints(entry: str):
-    r"""Markdown's math *is* LaTeX's, and the delimiters are now the whole of the difference.
-
-    Each escape the pass would eat used to be worked around by a spelling only
-    MathJax reads — `\thinspace` for `\,`, `\cr` for `\\`, a text box for a
-    name with an underscore — and every one of them was a line the two formats
-    no longer agreed on. Delimiting the span out of the pass's reach retired
-    them all, so this is the assertion that keeps them retired.
-    """
+    r"""Markdown's math *is* LaTeX's, and the delimiters are now the whole of the difference."""
     assert typeset_line(golden.MODEL, entry, 'markdown') == typeset_line(golden.MODEL, entry, 'latex')
 
 
@@ -100,8 +86,7 @@ def test_typst_output_with_a_symbol_table_compiles(typst, tmp_path: Path):
 
 
 def test_every_typst_operator_compiles(typst, tmp_path: Path):
-    """Only a handful of operators appear in `examples/`; the rest would
-    otherwise first fail on somebody's own model."""
+    """Only a handful of operators appear in `examples/`; the rest would otherwise first fail on somebody's own model."""
     probe = tmp_path / 'operators.typ'
     probe.write_text('\n'.join(f'$ a {FORMATS["typst"].operators[name]} b $' for name in sorted(OPERATOR_NAMES)))
     typst.compile(str(probe), output=str(tmp_path / 'operators.pdf'))
@@ -112,8 +97,7 @@ def test_every_typst_operator_compiles(typst, tmp_path: Path):
     'options', [pytest.param({}, id='with-a-legend'), pytest.param({'legend': False}, id='without-one')]
 )
 def test_the_model_description_opens_the_document(name: FormatName, fmt: Format, options: dict):
-    """What the file says it is, printed before anything it declares — and
-    printed with `legend=False` too, since it is not a symbol table."""
+    """What the file says it is, printed before anything it declares — and printed with `legend=False` too, since it is not a symbol table."""
     described = varied(DISPATCH_MODEL, description='least-cost dispatch of a generator fleet')
     out = typeset(described, name, **options)
     assert 'least-cost dispatch of a generator fleet' in out
@@ -122,7 +106,6 @@ def test_the_model_description_opens_the_document(name: FormatName, fmt: Format,
 
 
 # ---------------------------------------------------------------------------
-# escaping — prose that each format would otherwise read as markup
 # ---------------------------------------------------------------------------
 
 
@@ -159,15 +142,7 @@ ESCAPED = {
 @pytest.mark.parametrize('notation', sorted(ESCAPED), ids=sorted(ESCAPED))
 @pytest.mark.parametrize('position', ['file', 'entry'], ids=['file-description', 'entry-description'])
 def test_a_description_sets_as_text_rather_than_as_markup(notation: str, position: str):
-    """A `description:` is prose in no notation, so a special in it is a
-    character rather than an instruction.
-
-    Both places author prose reaches the page: the file's own description,
-    which opens the document, and an entry's, which is the `Meaning` half
-    of its legend row. Left raw, `link_to` was a fatal `pdflatex` error instead
-    of a document (#827), and the corpus could only avoid that by never writing
-    one.
-    """
+    """A `description:` is prose in no notation, so a special in it is a character rather than an instruction (#827)."""
     where = 'description' if position == 'file' else 'parameters.load.description'
     out = typeset(varied(DISPATCH_MODEL, **{where: SPECIALS}), notation)
     for expected in ESCAPED[notation]:
@@ -188,13 +163,7 @@ SPANNED_AS = {
 
 @pytest.mark.parametrize('notation', sorted(SPANNED_AS), ids=sorted(SPANNED_AS))
 def test_a_backticked_name_in_a_description_sets_in_monospace(notation: str):
-    """A backtick span is the one notation a description carries, and every format sets it the same way.
-
-    The corpus opens an entry's description with the name the other
-    side gives it, in backticks, and the gallery reads that opening — so the
-    span is part of the language's reading of prose rather than a Markdown
-    habit that two formats printed as characters (#401).
-    """
+    """A backtick span is the one notation a description carries, and every format sets it the same way (#401)."""
     out = typeset(varied(DISPATCH_MODEL, **{'parameters.load.description': SPANNED}), notation)
     assert SPANNED_AS[notation] in out, (
         'the span is monospace, its underscore escaped where the format needs it, and the lone backtick a character'
@@ -209,12 +178,7 @@ def test_a_backticked_name_in_a_description_sets_in_monospace(notation: str):
     ],
 )
 def test_a_description_of_every_special_compiles(typst, tmp_path: Path, model):
-    """Escapes that are *present* are not necessarily *right*, and only a
-    compiler says which.
-
-    This is the Typst half of that claim; CI's `pdflatex` run over the golden
-    model is the LaTeX half.
-    """
+    """Escapes that are *present* are not necessarily *right*, and only a compiler says which."""
     source = tmp_path / 'specials.typ'
     source.write_text(to_typst(model, standalone=True))
     typst.compile(str(source), output=str(tmp_path / 'specials.pdf'))
