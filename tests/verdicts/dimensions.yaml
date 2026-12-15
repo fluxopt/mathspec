@@ -320,3 +320,78 @@ verdicts:
     patch: { parameters.rating: { dims: [unit, port] }, constraints.probe: { dims: [unit, port, snapshot], expression: flow >= 0, where: "rating <= at(cap, by=connection[bus])" } }
     message: "Constraint 'probe': rating is over 'port' and 'unit', the members of 'connection', and at(cap, by=connection[bus]) is over 'connection'. The entry is over the members, so write at(at(cap, by=connection[bus]), by=connection[port, unit])."
     raises: DimensionError
+  "7": { spec: BASE, expression: "7", dims: [] }
+  "cost": { spec: BASE, expression: cost, dims: [generator] }
+  "p": { spec: BASE, expression: p, dims: [generator, snapshot] }
+  "-p": { spec: BASE, expression: -p, dims: [generator, snapshot] }
+  "p * cost": { spec: BASE, expression: p * cost, dims: [generator, snapshot] }
+  "sum(p)": { spec: BASE, expression: sum(p), dims: [] }
+  "sum(p * cost)": { spec: BASE, expression: sum(p * cost), dims: [] }
+  "sum(p, over=generator)": { spec: BASE, expression: "sum(p, over=generator)", dims: [snapshot] }
+  "sum(p * cost, over=generator)": { spec: BASE, expression: "sum(p * cost, over=generator)", dims: [snapshot] }
+  a-list-sums-every-dim-it-names: { spec: BASE, expression: "sum(p, over=[snapshot, generator])", dims: [] }
+  a-list-of-one-is-that-dim: { spec: BASE, expression: "sum(p, over=[generator])", dims: [snapshot] }
+  "sum(p, over=generator, by=generator[bus])": { spec: BASE, expression: "sum(p, over=generator, by=generator[bus])", dims: [bus, snapshot] }
+  "shift(p, along=snapshot, offset=1, edge='wrap')": { spec: BASE, expression: "shift(p, along=snapshot, offset=1, edge='wrap')", dims: [generator, snapshot] }
+  "shift(p, along=snapshot, offset=spinup, edge='wrap')": { spec: BASE, expression: "shift(p, along=snapshot, offset=spinup, edge='wrap')", dims: [generator, snapshot] }
+  "sum_back(p, along=snapshot, window=spinup)": { spec: BASE, expression: "sum_back(p, along=snapshot, window=spinup)", dims: [generator, snapshot] }
+  a-by-makes-an-offset-over-another-dim-readable-one-lag-per-group:
+    spec: BASE
+    expression: shift(p, along=snapshot, offset=bus_lead, edge='wrap', within=snapshot[bus])
+    dims: [generator, snapshot]
+  a-by-makes-a-width-over-another-dim-readable-one-window-per-group: { spec: BASE, expression: "sum_back(p, along=snapshot, window=bus_lead, within=snapshot[bus])", dims: [generator, snapshot] }
+  a-scalar-broadcasts: { spec: BASE, expression: p + 1, dims: [generator, snapshot] }
+  a-mapping-of-a-dimension-with-members-sums-away-the-key-it-names-and-keeps-the-other: { spec: BASE, expression: "sum(p, over=generator, by=gen_zone[zone])", dims: [snapshot, zone] }
+  the-same-table-read-along-its-other-key: { spec: BASE, expression: "sum(p, over=snapshot, by=gen_zone[zone])", dims: [generator, zone] }
+  its-lookup-keeps-the-joined-key-too: { spec: BASE, expression: "at(zone_load, by=gen_zone[zone])", dims: [generator, snapshot] }
+  a-partition-along-one-key-joined-on-the-other: { spec: BASE, expression: "shift(p, along=generator, offset=1, edge='wrap', within=gen_zone[zone])", dims: [generator, snapshot] }
+  a-partition-grouped-by-one-value-column-of-a-two-value-table:
+    spec: BASE
+    expression: shift(p, along=generator, offset=1, edge='wrap', within=generator[gen_bz_bus])
+    dims: [generator, snapshot]
+  a-window-grouped-by-both-value-columns-named: { spec: BASE, expression: "sum_back(p, along=generator, window=2, within=generator[gen_bz_bus, zone])", dims: [generator, snapshot] }
+  a-partition-grouped-by-two-columns-over-one-dimension-adds-nothing:
+    spec: BASE
+    expression: shift(p, along=generator, offset=1, edge='wrap', within=generator[b0, b1])
+    dims: [generator, snapshot]
+  the-dot-is-legal-on-a-mapping: { spec: BASE, expression: "sum(p, over=generator, by=generator[bus])", dims: [bus, snapshot] }
+  a-to-list-lands-on-a-product-from-one-table: { spec: BASE, expression: "sum(p, over=generator, by=generator[gen_bz_bus, zone])", dims: [bus, snapshot, zone] }
+  a-from-list-reads-two-value-columns-at-once: { spec: BASE, expression: "at(bz, by=generator[gen_bz_bus, zone])", dims: [generator] }
+  an-over-list-joins-on-two-key-columns-at-once: { spec: BASE, expression: "sum(p, over=[generator, snapshot], by=gen_zone[zone])", dims: [zone] }
+  a-value-column-not-named-is-not-read: { spec: BASE, expression: "sum(p, over=generator, by=generator[gen_bz_bus])", dims: [bus, snapshot] }
+  a-map-into-its-own-dimension-keeps-the-frame: { spec: BASE, expression: "sum(p, over=snapshot, by=snapshot[rep])", dims: [generator, snapshot] }
+  and-so-does-its-lookup: { spec: BASE, expression: "at(p, by=snapshot[rep])", dims: [generator, snapshot] }
+  a-plain-sum-over-a-list: { spec: BASE, expression: "sum(p, over=[generator, snapshot])", dims: [] }
+  a-dim-the-mapping-has-no-column-over-is-summed-after-the-group-by: { spec: BASE, expression: "sum(p, over=[generator, snapshot], by=generator[bus])", dims: [bus] }
+  a-partition-into-its-own-dimension: { spec: BASE, expression: "shift(p, along=snapshot, offset=1, edge='wrap', within=snapshot[rep])", dims: [generator, snapshot] }
+  sum-over-an-absent-dim-is-an-error-not-a-noop: { spec: BASE, expression: "sum(p, over=bus)", raises: DimensionError, says: sum(over=bus) but the expression has only the dims }
+  and-so-is-one-absent-dim-in-a-list: { spec: BASE, expression: "sum(p, over=[generator, bus])", raises: DimensionError, says: sum(over=bus) but the expression has only the dims }
+  a-bare-sum-of-a-scalar-is-an-error-not-a-noop: { spec: BASE, expression: sum(sum(p)), raises: SchemaError, says: its operand has no dimensions to sum over }
+  a-dim-fault-under-a-bare-sum: { spec: BASE, expression: "sum(sum(p, over=bus))", raises: DimensionError, says: sum(over=bus) but the expression has only the dims }
+  and-the-same-fault-under-a-sum-over-a-named-dim: { spec: BASE, expression: "sum(sum(p, over=bus), over=generator)", raises: DimensionError, says: sum(over=bus) but the expression has only the dims }
+  sum-requires-the-grouped-dim:
+    spec: BASE
+    expression: sum(load, over=generator, by=generator[bus])
+    raises: DimensionError
+    says: sum(by=generator[bus]) joins on ['generator'] to sum it away
+  shift-requires-the-dim: { spec: BASE, expression: "shift(cost, along=snapshot, offset=1, edge='wrap')", raises: DimensionError, says: shift(along=snapshot) but the expression has only the dims }
+  a-named-offset-is-integral-58: { spec: BASE, expression: "shift(p, along=snapshot, offset=cost, edge='wrap')", raises: SchemaError, says: "declared dtype: float" }
+  a-named-offset-does-not-span-the-axis-it-steps-along:
+    spec: BASE
+    expression: shift(p, along=snapshot, offset=horizon, edge='wrap')
+    raises: DimensionError
+    says: Declare 'horizon' over dims without 'snapshot'
+  a-named-width-is-integral: { spec: BASE, expression: "sum_back(p, along=snapshot, window=cost)", raises: SchemaError, says: "declared dtype: float" }
+  a-named-width-does-not-span-the-summed-axis: { spec: BASE, expression: "sum_back(p, along=snapshot, window=horizon)", raises: DimensionError, says: sum_back(window=horizon) steps along 'snapshot' }
+  a-named-offset-is-not-negated-at-the-call-62: { spec: BASE, expression: "shift(p, along=snapshot, offset=-spinup, edge='wrap')", raises: SchemaError, says: negates a named offset }
+  a-named-width-has-no-direction-to-negate: { spec: BASE, expression: "sum_back(p, along=snapshot, window=-spinup)", raises: SchemaError, says: A width has no sign }
+  a-named-offset-is-read-where-the-expression-has-a-coordinate:
+    spec: BASE
+    expression: shift(p, along=snapshot, offset=bus_lead, edge='wrap')
+    raises: DimensionError
+    says: varies over ['bus'], which the expression does not carry
+  a-partition-needs-the-keys-it-joins-on:
+    spec: BASE
+    expression: shift(cost, along=generator, offset=1, edge='wrap', within=gen_zone[zone])
+    raises: DimensionError
+    says: within=gen_zone[zone]) joins on ['snapshot']

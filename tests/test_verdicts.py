@@ -22,7 +22,7 @@ from tests import fixtures
 ROOT = Path(__file__).resolve().parent.parent
 
 #: `spec` and `patch` make the model, `where` is a condition resolved against it, and the rest is the refusal.
-WORDS = frozenset({'why', 'spec', 'patch', 'where', 'says', 'unsaid', 'message', 'raises'})
+WORDS = frozenset({'why', 'spec', 'patch', 'where', 'expression', 'dims', 'says', 'unsaid', 'message', 'raises'})
 REFUSAL = frozenset({'says', 'unsaid', 'message', 'raises'})
 
 
@@ -65,6 +65,10 @@ def test_a_verdict(module: str, entry: dict[str, Any]):
         if 'where' in entry:
             mask = fixtures.where_of(entry['where'], Namespace(spec), 'probe')
             assert mask is not None, 'the condition decides some rows, so it is a mask rather than nothing'
+        if 'expression' in entry:
+            resolved = fixtures.expression_of(entry['expression'], Namespace(spec), 'probe')
+    if 'dims' in entry:
+        assert sorted(resolved.dims) == sorted(entry['dims']), 'the expression is over the dims it reads, and no other'
     if not refused:
         return
     message = str(caught.value)
