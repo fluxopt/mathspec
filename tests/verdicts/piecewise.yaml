@@ -220,3 +220,42 @@ verdicts:
     patch: { piecewise.cost_curve.links.op_cost: [op_cost, bp_y, ">="], piecewise.cost_curve.links.heat: [heat, bp_z], piecewise.cost_curve.method: lp }
     says: a line is one quantity against another
   a-set-carries-no-coefficient-of-its-own: { spec: PICKED, patch: { sos.pick.bound: 500 }, says: unknown key 'bound' in a sos entry, raises: SchemaError }
+  every-link-bounded: { spec: NONCONVEX_YAML, patch: { piecewise.cost_curve.links: { p: [p, bp_x, <=], op_cost: [op_cost, bp_y, ">="] } }, says: nothing pins the point the curve is read at }
+  a-single-link: { spec: NONCONVEX_YAML, patch: { piecewise.cost_curve.links: { p: [p, bp_x] } }, says: at least two links }
+  a-link-of-four-elements:
+    spec: NONCONVEX_YAML
+    patch: { piecewise.cost_curve.links: { p: [p, bp_x], op_cost: [op_cost, bp_y, ">=", extra] } }
+    says: each link is [expression, values] or [expression, values, sign]
+  convex-needs-exactly-two-links:
+    spec: NONCONVEX_YAML
+    patch: { piecewise.cost_curve.method: convex, piecewise.cost_curve.links: { p: [p, bp_x], op_cost: [op_cost, bp_y], p2: [p, bp_x] } }
+    says: exactly two links
+  convex-cannot-be-gated: { spec: GATED, patch: { piecewise.cost_curve.method: convex }, says: "activity: does not work with method: convex" }
+  undeclared-parameter: { spec: NONCONVEX_YAML, patch: { piecewise.cost_curve.links: { p: [p, bp_x], op_cost: [op_cost, nope] } }, says: undeclared parameter 'nope' }
+  lp-with-both-links-pinned: { spec: LP, patch: { piecewise.cost_curve.links: { p: [p, bp_x], op_cost: [op_cost, bp_y] } }, says: needs exactly one link with a '<=' or '>=' sign }
+  lp-with-three-links: { spec: LP, patch: { piecewise.cost_curve.links: { p: [p, bp_x], op_cost: [op_cost, bp_y], p2: [p, bp_x] } }, says: takes exactly two links }
+  lp-with-an-activity-and-nothing-to-gate: { spec: LP, patch: { piecewise.cost_curve.activity: running }, says: "activity: does not work with method: lp" }
+  values-that-are-not-numbers: { spec: NONCONVEX_YAML, patch: { parameters.bp_x.dtype: bool }, says: "link 'p': values parameter 'bp_x' is declared dtype: bool, and a breakpoint is a number" }
+  lp-with-an-x-link-carrying-no-variable:
+    spec: LP
+    patch: { piecewise.cost_curve.links: { x: [load, bp_x], op_cost: [op_cost, bp_y, ">="] } }
+    says: "link 'x': method: lp bounds the domain with rows on 'load', which carries no variable"
+  a-breakpoint-parameter-without-the-breakpoint-dim: { spec: NONCONVEX_YAML, patch: { parameters.bp_x.dims: [] }, says: "link 'p': values parameter 'bp_x' is over [], without 'bp'" }
+  an-undeclared-name-in-the-where: { spec: NONCONVEX_YAML, patch: { piecewise.cost_curve.where: nope }, says: "piecewise 'cost_curve' where: 'nope' not found" }
+  a-link-over-the-breakpoint-dimension:
+    spec: NONCONVEX_YAML
+    patch: { piecewise.cost_curve.links: { p: [p + bp_x, bp_x], op_cost: [op_cost, bp_y] } }
+    says: link 'p' expression is over the breakpoint dimension 'bp'
+  a-gate-carrying-a-dim-the-block-does-not:
+    spec: NONCONVEX_YAML
+    patch: { variables.u: { dims: [snapshot, bp], domain: binary }, piecewise.cost_curve.activity: u }
+    says: "activity 'u' is over ['bp'], which is not in dims: ['snapshot']"
+  a-breakpoint-varying-along-a-dim-no-link-carries:
+    spec: NONCONVEX_YAML
+    patch: { dimensions.generator: { dtype: str }, parameters.bp_x.dims: [generator, bp] }
+    says: link 'p' values parameter 'bp_x' is over ['generator'], and its row
+  a-where-adding-a-coordinate-the-curve-does-not-have:
+    spec: NONCONVEX_YAML
+    patch: { dimensions.generator: { dtype: str }, parameters.reach: { dims: [generator, bp], dtype: bool }, piecewise.cost_curve.where: reach }
+    says: "where 'reach' tests ['generator'], which is not in dims: ['snapshot']"
+  dims-naming-a-dimension-twice: { spec: NONCONVEX_YAML, patch: { piecewise.cost_curve.dims: [snapshot, snapshot] }, says: "dims repeats a dimension: ['snapshot', 'snapshot']" }

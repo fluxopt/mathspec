@@ -33,3 +33,29 @@ verdicts:
     spec: GROUPED_MODEL
     patch: { macros.grouped: { args: [x], kwargs: [col], template: "sum(x, over=generator, by=generator[col])" }, constraints.k: { dims: [bus], expression: "grouped(p, col=2) <= cap" } }
     says: the formal 'col' is inside generator[col], where only a name is allowed
+  a-cycle: { spec: DISPATCH_MODEL, patch: { macros: { loop_a: { template: loop_b() + 1 }, loop_b: { template: loop_a() + 1 } } }, says: calls itself through }
+  a-formal-both-positional-and-keyword: { spec: DISPATCH_MODEL, patch: { macros: { m: { args: [a], kwargs: [a], template: a } } }, says: formal 'a' is named twice }
+  a-keyword-named-twice: { spec: DISPATCH_MODEL, patch: { macros: { m: { args: [x], kwargs: [z, a, z], template: x } } }, says: formal 'z' is named twice }
+  a-comparison-in-a-template: { spec: DISPATCH_MODEL, patch: { macros: { bad: { args: [a, b], template: a == b } } }, says: holds a comparison }
+  a-typo-in-a-template-nothing-calls: { spec: DISPATCH_MODEL, patch: { macros: { unused: { args: [x], template: x * cots } } }, says: [Macro 'unused', "'cots' not found"] }
+  a-typo-in-an-amount: { spec: DISPATCH_MODEL, patch: { macros: { lag: { args: [x], template: "shift(x, along=snapshot, offset=nope)" } } }, says: [Macro 'lag', "'nope' not found"] }
+  a-typo-in-a-mapping-kwarg:
+    spec: DISPATCH_MODEL
+    patch: { macros: { grouped: { args: [x], template: "sum(x, over=g, by=nope[h])" } } }
+    says: [Macro 'grouped', "sum(by=nope[...]) does not name a dimension"]
+  a-typo-in-a-mapping-beside-formal-columns:
+    spec: DISPATCH_MODEL
+    patch: { macros: { grouped: { args: [x, a, b], template: "sum(x, over=a, by=nope[b])" } } }
+    says: [Macro 'grouped', "sum(by=nope[...]) does not name a dimension or a formal argument of this macro"]
+  a-typo-in-a-dimension:
+    spec: DISPATCH_MODEL
+    patch: { macros: { reduced: { args: [x], template: "sum(x, over=nope)" } } }
+    says: [Macro 'reduced', sum(over=nope) does not name a declared dimension or a formal argument of this macro]
+  a-list-of-names-for-columns:
+    spec: DISPATCH_MODEL
+    patch: { macros: { grouped: { args: [x], template: "sum(x, over=g, by=[nope, also])" } } }
+    says: [Macro 'grouped', "sum(by=...) takes columns of one dimension. Write dimension[column]"]
+  a-fractional-offset:
+    spec: DISPATCH_MODEL
+    patch: { macros: { lag: { args: [x], template: "shift(x, along=snapshot, offset=0.5)" } } }
+    says: [Macro 'lag', shift(offset=...) must be a whole number]

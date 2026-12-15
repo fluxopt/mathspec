@@ -151,39 +151,6 @@ def test_the_emitted_frame_is_sorted_by_name_whatever_order_dims_writes(dims):
     ('model', 'patch', 'match'),
     [
         pytest.param(
-            NONCONVEX_YAML,
-            {'piecewise.cost_curve.links': {'p': ['p', 'bp_x', '<='], 'op_cost': ['op_cost', 'bp_y', '>=']}},
-            'nothing pins the point the curve is read at',
-            id='every-link-bounded',
-        ),
-        pytest.param(
-            NONCONVEX_YAML,
-            {'piecewise.cost_curve.links': {'p': ['p', 'bp_x']}},
-            'at least two links',
-            id='a-single-link',
-        ),
-        pytest.param(
-            NONCONVEX_YAML,
-            {'piecewise.cost_curve.links': {'p': ['p', 'bp_x'], 'op_cost': ['op_cost', 'bp_y', '>=', 'extra']}},
-            r'each link is \[expression, values\] or \[expression, values, sign\]',
-            id='a-link-of-four-elements',
-        ),
-        pytest.param(
-            NONCONVEX_YAML,
-            {
-                'piecewise.cost_curve.method': 'convex',
-                'piecewise.cost_curve.links': {'p': ['p', 'bp_x'], 'op_cost': ['op_cost', 'bp_y'], 'p2': ['p', 'bp_x']},
-            },
-            'exactly two links',
-            id='convex-needs-exactly-two-links',
-        ),
-        pytest.param(
-            GATED,
-            {'piecewise.cost_curve.method': 'convex'},
-            'activity: does not work with method: convex',
-            id='convex-cannot-be-gated',
-        ),
-        pytest.param(
             GATED,
             {'variables.u': {'dims': ['snapshot'], 'bounds': {'lower': 0, 'upper': 1}}},
             "activity variable 'u' is continuous. Declare it domain: binary.",
@@ -198,88 +165,6 @@ def test_the_emitted_frame_is_sorted_by_name_whatever_order_dims_writes(dims):
                 id=f'an-integer-gate-under-{method}',
             )
             for method in ('adjacency', 'sos2')
-        ),
-        pytest.param(
-            NONCONVEX_YAML,
-            {'piecewise.cost_curve.links': {'p': ['p', 'bp_x'], 'op_cost': ['op_cost', 'nope']}},
-            "undeclared parameter 'nope'",
-            id='undeclared-parameter',
-        ),
-        pytest.param(
-            LP,
-            {'piecewise.cost_curve.links': {'p': ['p', 'bp_x'], 'op_cost': ['op_cost', 'bp_y']}},
-            "needs exactly one link with a '<=' or '>=' sign",
-            id='lp-with-both-links-pinned',
-        ),
-        pytest.param(
-            LP,
-            {'piecewise.cost_curve.links': {'p': ['p', 'bp_x'], 'op_cost': ['op_cost', 'bp_y'], 'p2': ['p', 'bp_x']}},
-            'takes exactly two links',
-            id='lp-with-three-links',
-        ),
-        pytest.param(
-            LP,
-            {'piecewise.cost_curve.activity': 'running'},
-            'activity: does not work with method: lp',
-            id='lp-with-an-activity-and-nothing-to-gate',
-        ),
-        pytest.param(
-            NONCONVEX_YAML,
-            {'parameters.bp_x.dtype': 'bool'},
-            "link 'p': values parameter 'bp_x' is declared dtype: bool, and a breakpoint is a number",
-            id='values-that-are-not-numbers',
-        ),
-        pytest.param(
-            LP,
-            {'piecewise.cost_curve.links': {'x': ['load', 'bp_x'], 'op_cost': ['op_cost', 'bp_y', '>=']}},
-            "link 'x': method: lp bounds the domain with rows on 'load', which carries no variable",
-            id='lp-with-an-x-link-carrying-no-variable',
-        ),
-        pytest.param(
-            NONCONVEX_YAML,
-            {'parameters.bp_x.dims': []},
-            r"link 'p': values parameter 'bp_x' is over \[\], without 'bp'",
-            id='a-breakpoint-parameter-without-the-breakpoint-dim',
-        ),
-        pytest.param(
-            NONCONVEX_YAML,
-            {'piecewise.cost_curve.where': 'nope'},
-            "piecewise 'cost_curve' where: 'nope' not found",
-            id='an-undeclared-name-in-the-where',
-        ),
-        pytest.param(
-            NONCONVEX_YAML,
-            {'piecewise.cost_curve.links': {'p': ['p + bp_x', 'bp_x'], 'op_cost': ['op_cost', 'bp_y']}},
-            "link 'p' expression is over the breakpoint dimension 'bp'",
-            id='a-link-over-the-breakpoint-dimension',
-        ),
-        pytest.param(
-            NONCONVEX_YAML,
-            {'variables.u': {'dims': ['snapshot', 'bp'], 'domain': 'binary'}, 'piecewise.cost_curve.activity': 'u'},
-            r"activity 'u' is over \['bp'\], which is not in dims: \['snapshot'\]",
-            id='a-gate-carrying-a-dim-the-block-does-not',
-        ),
-        pytest.param(
-            NONCONVEX_YAML,
-            {'dimensions.generator': {'dtype': 'str'}, 'parameters.bp_x.dims': ['generator', 'bp']},
-            r"link 'p' values parameter 'bp_x' is over \['generator'\], and its row",
-            id='a-breakpoint-varying-along-a-dim-no-link-carries',
-        ),
-        pytest.param(
-            NONCONVEX_YAML,
-            {
-                'dimensions.generator': {'dtype': 'str'},
-                'parameters.reach': {'dims': ['generator', 'bp'], 'dtype': 'bool'},
-                'piecewise.cost_curve.where': 'reach',
-            },
-            r"where 'reach' tests \['generator'\], which is not in dims: \['snapshot'\]",
-            id='a-where-adding-a-coordinate-the-curve-does-not-have',
-        ),
-        pytest.param(
-            NONCONVEX_YAML,
-            {'piecewise.cost_curve.dims': ['snapshot', 'snapshot']},
-            r"dims repeats a dimension: \['snapshot', 'snapshot'\]",
-            id='dims-naming-a-dimension-twice',
         ),
     ],
 )

@@ -266,26 +266,6 @@ class TestAConditionIsAnOperand:
     """``count``, ``shift`` and ``at`` over a condition — the three calls that read one rather than arithmetic."""
 
     @pytest.mark.parametrize(
-        'where',
-        [
-            pytest.param('count(flag, over=g) >= 2', id='a-bare-mask'),
-            pytest.param('count(c > 0, over=g) == 0', id='a-comparison'),
-            pytest.param('count(flag AND NOT shift(flag, along=g, offset=1), over=g) == 1', id='a-run-start'),
-            pytest.param('count(c > 0, over=g) == 0 OR count(c < 0, over=g) == 0', id='two-counts-under-or'),
-            pytest.param('shift(flag, along=g, offset=1)', id='a-translated-mask'),
-            pytest.param('shift(flag, along=g, offset=-1)', id='a-translation-forwards'),
-            pytest.param('count(shift(flag, along=g, offset=1), over=g) >= 1', id='a-translation-under-a-count'),
-            pytest.param('at(r, by=g[h])', id='a-mask-read-through-a-mapping'),
-            pytest.param("flag AND NOT at(h == 'north', by=g[h])", id='a-read-under-connectives'),
-            pytest.param('count(at(r, by=g[h]), over=g) >= 1', id='a-read-under-a-count'),
-            pytest.param('count(q, over=[g, h]) >= 1', id='a-count-over-a-list'),
-        ],
-    )
-    def test_a_shape_the_language_admits(self, where):
-        mask = where_of(where, Namespace(_spec()), 'probe')
-        assert mask is not None, 'the condition decides some rows, so it is a mask rather than nothing'
-
-    @pytest.mark.parametrize(
         ('where', 'dims', 'reads', 'shown'),
         [
             pytest.param(
@@ -903,68 +883,6 @@ def test_a_dimension_with_members_says_whether_every_combination_is_listed(decla
     assert table.missing == 'refused', 'a label of the dimension is a row of its own table'
 
 
-@pytest.mark.parametrize(
-    'section',
-    [
-        pytest.param(
-            {'constraints.cap': {'dims': ['g'], 'where': 'c > 0', 'expression': 'p / c <= 1'}}, id='above-zero'
-        ),
-        pytest.param({'constraints.cap': {'dims': ['g'], 'where': 'c', 'expression': 'p / c <= 1'}}, id='has-a-row'),
-        pytest.param(
-            {'constraints.cap': {'dims': ['g'], 'where': 'c != 0', 'expression': 'p / c <= 1'}}, id='not-zero'
-        ),
-        pytest.param(
-            {'constraints.cap': {'dims': ['g'], 'where': 'flag AND c < -1', 'expression': 'p / c <= 1'}},
-            id='in-a-conjunction',
-        ),
-        pytest.param(
-            {
-                'conditions.priced': 'c > 0',
-                'constraints.cap': {'dims': ['g'], 'where': 'priced', 'expression': 'p / c <= 1'},
-            },
-            id='a-named-condition',
-        ),
-        pytest.param(
-            {
-                'expressions.e': {
-                    'dims': ['g'],
-                    'cases': {'on': {'when': 'c > 0', 'expression': '1 / c'}},
-                    'otherwise': '0',
-                }
-            },
-            id='a-case',
-        ),
-        pytest.param(
-            {
-                'expressions.e': {
-                    'dims': ['g'],
-                    'cases': {'on': {'when': 'c > 0', 'expression': 'c'}},
-                    'otherwise': '1',
-                },
-                'constraints.cap': {'dims': ['g'], 'expression': 'p / e <= 1'},
-            },
-            id='a-case-in-the-divisor',
-        ),
-        pytest.param(
-            {
-                'variables.y': {'dims': ['g'], 'where': 'c > 0'},
-                'constraints.cap': {'dims': [], 'expression': 'sum(y / c, over=g) <= 1'},
-            },
-            id='a-masked-numerator',
-        ),
-        pytest.param(
-            {
-                'variables.y': {'dims': ['g'], 'where': 'c > 0'},
-                'constraints.cap': {'dims': [], 'expression': 'sum(k / c * y, over=g) <= 1'},
-            },
-            id='a-masked-factor',
-        ),
-    ],
-)
-def test_a_divisor_guarded_against_a_missing_row_loads(section):
-    assert to_spec(varied(SMALL_MODEL, **{'parameters.c.missing': 0, **section})) is not None
-
-
 #: One dimension every construct below reads the order of, and a breakpoint
 #: dimension for the two formulations; neither declares its order.
 UNORDERED: dict[str, Any] = {
@@ -1051,49 +969,6 @@ def test_the_canonical_form_writes_no_default():
     ), 'an entry that sets no field still declares it, and the version is written'
 
 
-#: The shift a divisor below is 0 at the edge of, wherever it stands in the divisor.
-EDGE_ZERO = 'shift(c, along=g, offset=1, edge=0)'
-
-
-@pytest.mark.parametrize(
-    ('divisor', 'patch'),
-    [
-        pytest.param(EDGE_ZERO, {}, id='the-shift'),
-        pytest.param('shift(c, along=g, offset=-1, edge=0)', {}, id='a-shift-ahead'),
-        pytest.param(f'2 * {EDGE_ZERO}', {}, id='a-factor'),
-        pytest.param(f'-{EDGE_ZERO}', {}, id='negated'),
-        pytest.param(f'{EDGE_ZERO} / 2', {}, id='a-numerator'),
-        pytest.param(f'{EDGE_ZERO} ** 2', {}, id='a-base'),
-        pytest.param(f'sum({EDGE_ZERO}, over=g)', {}, id='summed'),
-        pytest.param(f'shift({EDGE_ZERO}, along=g, offset=1, edge=1)', {}, id='shifted-again'),
-        pytest.param(f'{EDGE_ZERO} + {EDGE_ZERO}', {}, id='every-addend'),
-        pytest.param('e', {'expressions.e': EDGE_ZERO}, id='a-named-expression'),
-        pytest.param(
-            'e',
-            {
-                'expressions.e': {
-                    'dims': ['g'],
-                    'cases': {'on': {'when': 'flag', 'expression': EDGE_ZERO}},
-                    'otherwise': '1',
-                }
-            },
-            id='a-case',
-        ),
-        pytest.param(
-            'at(shift(d, along=h, offset=1, edge=0), by=g[h])', {'parameters.d': {'dims': ['h']}}, id='a-lookup'
-        ),
-    ],
-)
-def test_a_divisor_a_shift_fills_with_zero_is_refused(divisor, patch):
-    message = _refusal(**patch, **{'constraints.cap': {'dims': ['g'], 'expression': f'p / ({divisor}) <= 1'}})
-    vacates = (
-        'the divisor is 0 where shift(along=g, edge=0) vacates',
-        'the divisor is 0 where shift(along=h, edge=0) vacates',
-    )
-    assert any(v in message for v in vacates), message
-    assert "Write edge='wrap', or an edge= value other than 0" in message, 'the refusal names the rewrite'
-
-
 def _cap(expression: str, **patch: Any) -> dict[str, Any]:
     """`SMALL_MODEL` with a parameter `d` over `h` and a constraint `cap` over `g` that states *expression*."""
     return {'parameters.d': {'dims': ['h']}, 'constraints.cap': {'dims': ['g'], 'expression': expression}, **patch}
@@ -1139,8 +1014,6 @@ _TWO_SETS: dict[str, Any] = {
     'mappings': {'unit': {'region': {'dim': 'region'}}},
     'parameters': {'price': {'dims': ['region']}, 'cost': {'dims': ['connection']}},
 }
-_SENT = 'at(sent, by=connection[port, unit])'
-_BUSY = 'at(busy, by=assignment[period, unit])'
 
 
 def _exclusive(where: str, expression: str) -> dict[str, Any]:
@@ -1148,89 +1021,6 @@ def _exclusive(where: str, expression: str) -> dict[str, Any]:
         _TWO_SETS,
         **{'constraints.exclusive': {'dims': ['unit', 'port', 'period'], 'where': where, 'expression': expression}},
     )
-
-
-@pytest.mark.parametrize(
-    ('where', 'expression', 'fragments'),
-    [
-        pytest.param(
-            'connection[port, unit] OR assignment[period, unit]',
-            f'{_SENT} + {_BUSY} <= 1',
-            (
-                "where: is an OR, and a branch of it does not test 'connection[port, unit]', where "
-                'at(sent, by=connection[port, unit]) is absent and the row with it. That branch adds no row there. '
-                'Keep those rows at 0 with at(sent, by=connection[port, unit], missing=0), or test '
-                "'connection[port, unit]' in every branch.",
-                "a branch of it does not test 'assignment[period, unit]'",
-            ),
-            id='each-branch-tests-one-set-the-other-spread-needs',
-        ),
-        pytest.param(
-            'connection[port, unit] OR assignment[period, unit]',
-            f'z + 2 * {_SENT} <= 1',
-            ("a branch of it does not test 'connection[port, unit]'",),
-            id='one-spread-under-a-product',
-        ),
-    ],
-)
-def test_an_or_whose_branch_an_unfilled_spread_cannot_reach_is_refused(where, expression, fragments):
-    """`where: A OR B` with an `at` spread onto each set kept only the rows of A AND B, and nothing said so (#1092)."""
-    with pytest.raises(LanguageError) as caught:
-        to_spec(_exclusive(where, expression))
-    for fragment in fragments:
-        assert fragment in str(caught.value), str(caught.value)
-
-
-@pytest.mark.parametrize(
-    ('where', 'expression'),
-    [
-        pytest.param(
-            'connection[port, unit] OR assignment[period, unit]',
-            'at(sent, by=connection[port, unit], missing=0) + at(busy, by=assignment[period, unit], missing=0) <= 1',
-            id='both-filled',
-        ),
-        pytest.param(
-            'connection[port, unit] OR assignment[period, unit]',
-            'sum(sent, over=connection, by=connection[port, unit]) '
-            '+ sum(busy, over=assignment, by=assignment[period, unit]) <= 1',
-            id='both-summed',
-        ),
-        pytest.param(
-            "connection[port, unit] AND assignment[period, unit] OR connection[port, unit] AND unit == 'u1'",
-            f'z + {_SENT} <= 1',
-            id='every-branch-tests-the-set',
-        ),
-        pytest.param(
-            'connection[port, unit] AND assignment[period, unit]',
-            f'{_SENT} + {_BUSY} <= 1',
-            id='no-or',
-        ),
-        pytest.param(
-            'connection[port, unit] OR assignment[period, unit]',
-            f'z + sum({_SENT}, over=port) <= 1',
-            id='a-spread-under-a-sum',
-        ),
-        pytest.param("unit == 'u1'", f'z + {_SENT} <= 1', id='a-where-that-is-no-or'),
-        pytest.param("connection[port, unit] OR unit == 'u1'", f'z + {_SENT} <= 1', id='a-branch-on-a-label'),
-        pytest.param(
-            "connection[port, unit] AND unit == 'u2' OR unit == 'u1'",
-            f'z + {_SENT} <= 1',
-            id='a-branch-on-a-label-beside-one-on-the-set',
-        ),
-        pytest.param(
-            'at(cost, by=connection[port, unit]) > 0 OR assignment[period, unit] AND connection[port, unit]',
-            f'z + {_SENT} <= 1',
-            id='a-branch-on-data',
-        ),
-        pytest.param(
-            'connection[port, unit] OR assignment[period, unit]',
-            'z + at(price, by=unit[region]) <= 1',
-            id='a-lookup-that-spreads-nothing',
-        ),
-    ],
-)
-def test_an_or_every_branch_of_which_has_a_row_loads(where, expression):
-    assert 'exclusive' in to_spec(_exclusive(where, expression)).program.constraints
 
 
 def test_a_spread_in_a_divisor_is_told_to_test_its_set_not_to_fill():

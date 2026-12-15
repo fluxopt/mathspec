@@ -952,3 +952,144 @@ verdicts:
   a-mapping-compared-with-a-dimension-names-what-to-write:
     patch: { variables.q.where: "g[h] == h" }
     says: ["'g[h] == h' compares the column 'g[h]' against dimension 'h'", "write at(<operand>, by=g[h])", "write sum(<operand>, over=g, by=g[h])"]
+  an-or-whose-branches-each-test-the-set-the-other-spread-needs-is-refused:
+    why: "where: A OR B with an at spread onto each set kept only the rows of A AND B, and nothing said so (#1092)."
+    spec: _TWO_SETS
+    patch:
+      {
+        constraints.exclusive:
+          { dims: [unit, port, period], where: "connection[port, unit] OR assignment[period, unit]", expression: "at(sent, by=connection[port, unit]) + at(busy, by=assignment[period, unit]) <= 1" },
+      }
+    says:
+      [
+        "where: is an OR, and a branch of it does not test 'connection[port, unit]', where at(sent, by=connection[port, unit]) is absent and the row with it. That branch adds no row there. Keep those rows at 0 with at(sent, by=connection[port, unit], missing=0), or test 'connection[port, unit]' in every branch.",
+        "a branch of it does not test 'assignment[period, unit]'",
+      ]
+  an-or-with-an-unfilled-spread-under-a-product-is-refused:
+    why: "where: A OR B with an at spread onto each set kept only the rows of A AND B, and nothing said so (#1092)."
+    spec: _TWO_SETS
+    patch: { constraints.exclusive: { dims: [unit, port, period], where: "connection[port, unit] OR assignment[period, unit]", expression: "z + 2 * at(sent, by=connection[port, unit]) <= 1" } }
+    says: ["a branch of it does not test 'connection[port, unit]'"]
+  an-or-whose-spreads-are-both-filled-loads:
+    spec: _TWO_SETS
+    patch:
+      {
+        constraints.exclusive:
+          {
+            dims: [unit, port, period],
+            where: "connection[port, unit] OR assignment[period, unit]",
+            expression: "at(sent, by=connection[port, unit], missing=0) + at(busy, by=assignment[period, unit], missing=0) <= 1",
+          },
+      }
+  an-or-whose-spreads-are-both-summed-loads:
+    spec: _TWO_SETS
+    patch:
+      {
+        constraints.exclusive:
+          {
+            dims: [unit, port, period],
+            where: "connection[port, unit] OR assignment[period, unit]",
+            expression: "sum(sent, over=connection, by=connection[port, unit]) + sum(busy, over=assignment, by=assignment[period, unit]) <= 1",
+          },
+      }
+  an-or-every-branch-of-which-tests-its-set-loads:
+    spec: _TWO_SETS
+    patch:
+      {
+        constraints.exclusive:
+          {
+            dims: [unit, port, period],
+            where: "connection[port, unit] AND assignment[period, unit] OR connection[port, unit] AND unit == 'u1'",
+            expression: "z + at(sent, by=connection[port, unit]) <= 1",
+          },
+      }
+  a-spread-under-a-where-with-no-or-loads:
+    spec: _TWO_SETS
+    patch:
+      {
+        constraints.exclusive:
+          { dims: [unit, port, period], where: "connection[port, unit] AND assignment[period, unit]", expression: "at(sent, by=connection[port, unit]) + at(busy, by=assignment[period, unit]) <= 1" },
+      }
+  an-or-with-a-spread-under-a-sum-loads:
+    spec: _TWO_SETS
+    patch:
+      { constraints.exclusive: { dims: [unit, port, period], where: "connection[port, unit] OR assignment[period, unit]", expression: "z + sum(at(sent, by=connection[port, unit]), over=port) <= 1" } }
+  a-where-that-is-no-or-loads: { spec: _TWO_SETS, patch: { constraints.exclusive: { dims: [unit, port, period], where: unit == 'u1', expression: "z + at(sent, by=connection[port, unit]) <= 1" } } }
+  an-or-with-a-branch-on-a-label-loads:
+    spec: _TWO_SETS
+    patch: { constraints.exclusive: { dims: [unit, port, period], where: "connection[port, unit] OR unit == 'u1'", expression: "z + at(sent, by=connection[port, unit]) <= 1" } }
+  an-or-with-a-branch-on-a-label-beside-one-on-the-set-loads:
+    spec: _TWO_SETS
+    patch: { constraints.exclusive: { dims: [unit, port, period], where: "connection[port, unit] AND unit == 'u2' OR unit == 'u1'", expression: "z + at(sent, by=connection[port, unit]) <= 1" } }
+  an-or-with-a-branch-on-data-loads:
+    spec: _TWO_SETS
+    patch:
+      {
+        constraints.exclusive:
+          {
+            dims: [unit, port, period],
+            where: "at(cost, by=connection[port, unit]) > 0 OR assignment[period, unit] AND connection[port, unit]",
+            expression: "z + at(sent, by=connection[port, unit]) <= 1",
+          },
+      }
+  an-or-with-a-lookup-that-spreads-nothing-loads:
+    spec: _TWO_SETS
+    patch: { constraints.exclusive: { dims: [unit, port, period], where: "connection[port, unit] OR assignment[period, unit]", expression: "z + at(price, by=unit[region]) <= 1" } }
+  a-bare-mask: { where: "count(flag, over=g) >= 2" }
+  a-comparison: { where: "count(c > 0, over=g) == 0" }
+  a-run-start: { where: "count(flag AND NOT shift(flag, along=g, offset=1), over=g) == 1" }
+  two-counts-under-or: { where: "count(c > 0, over=g) == 0 OR count(c < 0, over=g) == 0" }
+  a-translated-mask: { where: "shift(flag, along=g, offset=1)" }
+  a-translation-forwards: { where: "shift(flag, along=g, offset=-1)" }
+  a-translation-under-a-count: { where: "count(shift(flag, along=g, offset=1), over=g) >= 1" }
+  a-mask-read-through-a-mapping: { where: "at(r, by=g[h])" }
+  a-read-under-connectives: { where: "flag AND NOT at(h == 'north', by=g[h])" }
+  a-read-under-a-count: { where: "count(at(r, by=g[h]), over=g) >= 1" }
+  a-count-over-a-list: { where: "count(q, over=[g, h]) >= 1" }
+  a-divisor-tested-above-zero-loads: { patch: { parameters.c.missing: 0, constraints.cap: { dims: [g], where: c > 0, expression: p / c <= 1 } } }
+  a-divisor-tested-for-a-row-loads: { patch: { parameters.c.missing: 0, constraints.cap: { dims: [g], where: c, expression: p / c <= 1 } } }
+  a-divisor-tested-not-zero-loads: { patch: { parameters.c.missing: 0, constraints.cap: { dims: [g], where: c != 0, expression: p / c <= 1 } } }
+  a-divisor-tested-in-a-conjunction-loads: { patch: { parameters.c.missing: 0, constraints.cap: { dims: [g], where: flag AND c < -1, expression: p / c <= 1 } } }
+  a-divisor-tested-by-a-named-condition-loads: { patch: { parameters.c.missing: 0, conditions.priced: c > 0, constraints.cap: { dims: [g], where: priced, expression: p / c <= 1 } } }
+  a-divisor-in-a-case-that-tests-it-loads: { patch: { parameters.c.missing: 0, expressions.e: { dims: [g], cases: { "on": { when: c > 0, expression: 1 / c } }, otherwise: "0" } } }
+  a-divisor-that-is-a-case-testing-it-loads:
+    patch: { parameters.c.missing: 0, expressions.e: { dims: [g], cases: { "on": { when: c > 0, expression: c } }, otherwise: "1" }, constraints.cap: { dims: [g], expression: p / e <= 1 } }
+  a-divisor-under-a-masked-numerator-loads: { patch: { parameters.c.missing: 0, variables.y: { dims: [g], where: c > 0 }, constraints.cap: { dims: [], expression: "sum(y / c, over=g) <= 1" } } }
+  a-divisor-beside-a-masked-factor-loads: { patch: { parameters.c.missing: 0, variables.y: { dims: [g], where: c > 0 }, constraints.cap: { dims: [], expression: "sum(k / c * y, over=g) <= 1" } } }
+  a-shift-filled-with-zero-in-a-divisor-is-refused:
+    patch: { constraints.cap: { dims: [g], expression: "p / (shift(c, along=g, offset=1, edge=0)) <= 1" } }
+    says: ["the divisor is 0 where shift(along=g, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
+  a-shift-ahead-filled-with-zero-in-a-divisor-is-refused:
+    patch: { constraints.cap: { dims: [g], expression: "p / (shift(c, along=g, offset=-1, edge=0)) <= 1" } }
+    says: ["the divisor is 0 where shift(along=g, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
+  a-zero-filled-shift-times-a-factor-in-a-divisor-is-refused:
+    patch: { constraints.cap: { dims: [g], expression: "p / (2 * shift(c, along=g, offset=1, edge=0)) <= 1" } }
+    says: ["the divisor is 0 where shift(along=g, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
+  a-negated-zero-filled-shift-in-a-divisor-is-refused:
+    patch: { constraints.cap: { dims: [g], expression: "p / (-shift(c, along=g, offset=1, edge=0)) <= 1" } }
+    says: ["the divisor is 0 where shift(along=g, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
+  a-zero-filled-shift-over-a-number-in-a-divisor-is-refused:
+    patch: { constraints.cap: { dims: [g], expression: "p / (shift(c, along=g, offset=1, edge=0) / 2) <= 1" } }
+    says: ["the divisor is 0 where shift(along=g, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
+  a-zero-filled-shift-squared-in-a-divisor-is-refused:
+    patch: { constraints.cap: { dims: [g], expression: "p / (shift(c, along=g, offset=1, edge=0) ** 2) <= 1" } }
+    says: ["the divisor is 0 where shift(along=g, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
+  a-summed-zero-filled-shift-in-a-divisor-is-refused:
+    patch: { constraints.cap: { dims: [g], expression: "p / (sum(shift(c, along=g, offset=1, edge=0), over=g)) <= 1" } }
+    says: ["the divisor is 0 where shift(along=g, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
+  a-zero-filled-shift-shifted-again-in-a-divisor-is-refused:
+    patch: { constraints.cap: { dims: [g], expression: "p / (shift(shift(c, along=g, offset=1, edge=0), along=g, offset=1, edge=1)) <= 1" } }
+    says: ["the divisor is 0 where shift(along=g, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
+  a-sum-of-zero-filled-shifts-in-a-divisor-is-refused:
+    patch: { constraints.cap: { dims: [g], expression: "p / (shift(c, along=g, offset=1, edge=0) + shift(c, along=g, offset=1, edge=0)) <= 1" } }
+    says: ["the divisor is 0 where shift(along=g, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
+  a-zero-filled-shift-through-a-named-expression-in-a-divisor-is-refused:
+    patch: { expressions.e: "shift(c, along=g, offset=1, edge=0)", constraints.cap: { dims: [g], expression: p / (e) <= 1 } }
+    says: ["the divisor is 0 where shift(along=g, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
+  a-zero-filled-shift-in-a-case-in-a-divisor-is-refused:
+    patch:
+      { expressions.e: { dims: [g], cases: { "on": { when: flag, expression: "shift(c, along=g, offset=1, edge=0)" } }, otherwise: "1" }, constraints.cap: { dims: [g], expression: p / (e) <= 1 } }
+    says: ["the divisor is 0 where shift(along=g, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
+  a-zero-filled-shift-looked-up-in-a-divisor-is-refused:
+    patch: { parameters.d: { dims: [h] }, constraints.cap: { dims: [g], expression: "p / (at(shift(d, along=h, offset=1, edge=0), by=g[h])) <= 1" } }
+    says: ["the divisor is 0 where shift(along=h, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
