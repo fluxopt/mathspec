@@ -100,7 +100,7 @@ def test_a_fragment_that_does_not_load_on_its_own_is_refused():
     assert "'flow' not found" in str(raised.value), "the fragment's own refusal follows, so the fix is named"
 
 
-def test_the_fragments_are_never_mutated():
+def test_the_fragments_are_never_changed():
     before = copy.deepcopy(LIBRARY)
     merge(LIBRARY)
     assert before == LIBRARY, 'a composed spec is a new spec, and the fragments are untouched'
@@ -121,7 +121,7 @@ def test_the_fragments_are_never_mutated():
         ),
     ],
 )
-def test_a_disagreement_between_fragments_is_refused(fragments, says):
+def test_fragments_that_disagree_are_refused(fragments, says):
     with pytest.raises(LanguageError) as raised:
         merge(fragments)
     message = str(raised.value)
@@ -256,7 +256,7 @@ GIVEN_BASE = {
 FEASIBILITY = {k: v for k, v in DISPATCH_MODEL.items() if k != 'objective'}
 
 
-def test_the_base_and_the_patches_are_never_mutated():
+def test_the_base_and_the_patches_are_never_changed():
     patches = [CARBON, {'variables': {'p': {'where': 'p_max > 0'}}}]
     before = copy.deepcopy((DISPATCH_MODEL, patches))
     override(DISPATCH_MODEL, patches)
@@ -418,7 +418,7 @@ def test_a_patch_that_restates_a_shared_entry_gives_it_its_own_description(base,
         pytest.param({'ordered': None}, id='null'),
     ],
 )
-def test_a_patch_that_withdraws_ordered_is_refused(restated):
+def test_a_patch_that_says_a_dimension_is_not_ordered_is_refused(restated):
     with pytest.raises(LanguageError, match=r"says the dimension 'snapshot' is not ordered") as raised:
         override(DISPATCH_MODEL, [{'dimensions': {'snapshot': restated}}])
     assert 'Leave `ordered` out of the patch' in str(raised.value), 'the refusal names the rewrite'
@@ -524,7 +524,7 @@ def test_an_objective_a_base_does_not_declare_is_refused(patch, says):
     assert says in str(raised.value)
 
 
-def test_a_base_that_does_not_load_is_refused_though_a_patch_would_mend_it():
+def test_a_base_that_does_not_load_is_refused_though_a_patch_would_fix_it():
     model = {**DISPATCH_MODEL, 'parameters': {k: v for k, v in DISPATCH_MODEL['parameters'].items() if k != 'cost'}}
     with pytest.raises(LanguageError, match=r"'cost' not found"):
         override(model, [{'parameters': {'cost': {'dims': ['generator']}}}])
@@ -549,7 +549,7 @@ def test_a_patch_creates_a_given_entry_of_every_kind(kind, entry):
 #: The fragment that introduces `flow`, with the bounds and the balance that go with it.
 
 
-def test_a_fragment_round_trips_through_its_own_data():
+def test_a_fragment_reads_back_from_its_own_data():
     spec = to_spec(SUPPLY)
     assert to_spec(spec.to_dict()) == spec
 
@@ -571,7 +571,7 @@ def test_what_a_program_reads_is_frozen_like_what_it_builds():
         program.given.variables['p'] = program.given.variables['flow']
 
 
-def test_merging_folds_the_given_entry_into_the_one_that_introduces_it():
+def test_merge_folds_the_given_entry_into_the_one_that_introduces_it():
     spec = merge([SURFACE, SUPPLY])
     assert not spec.given, 'the expectation is spent once the column is in the composition'
     assert sorted(spec.variables) == ['flow', 'gen_p']
@@ -673,7 +673,7 @@ def test_a_row_family_both_built_and_given_is_refused():
         to_spec(both)
 
 
-def test_merging_folds_a_row_family_into_the_file_that_builds_it():
+def test_merge_folds_a_row_family_into_the_file_that_builds_it():
     builder = {
         'dimensions': {'snapshot': {'dtype': 'int'}, 'bus': {'dtype': 'str'}},
         'variables': {'p': {'dims': ['snapshot', 'bus'], 'bounds': {'lower': 0}}},
@@ -750,7 +750,7 @@ FLEET = {
 }
 
 
-def test_merging_folds_a_given_parameter_into_the_entry():
+def test_merge_folds_a_given_parameter_into_the_entry():
     composed = merge([FLEET, PRICED])
     assert not composed.given, 'every reading is spent once the fleet is in the composition'
     assert sorted(composed.parameters) == ['gen_cost', 'gen_on', 'gen_p_max', 'weight']
@@ -821,7 +821,7 @@ FLAT_INJECTOR = {
 }
 
 
-def test_the_composed_load_refuses_a_row_a_narrower_definition_repeats():
+def test_the_composition_refuses_a_row_a_definition_over_fewer_dims_repeats():
     with pytest.raises(LanguageError, match='which its dims: declares'):
         merge([BALANCE, FLAT_INJECTOR])
 
@@ -973,7 +973,7 @@ def test_a_token_that_only_looks_like_a_renamed_name_stays(text, expected):
     assert renamed.to_dict()['expressions']['x'] == expected
 
 
-def test_a_quoted_label_spelt_like_a_renamed_name_stays():
+def test_a_quoted_label_spelled_like_a_renamed_name_stays():
     spec = {
         'dimensions': {'gas': {'dtype': 'str'}, 'tech': {'dtype': 'str'}},
         'mappings': {'tech': {'gas': {'dim': 'gas'}}},
@@ -983,7 +983,7 @@ def test_a_quoted_label_spelt_like_a_renamed_name_stays():
     assert renamed.conditions['fossil'].condition == "tech[fuel] == 'gas'"
 
 
-def test_a_fixed_choice_spelt_like_a_renamed_name_stays():
+def test_a_fixed_choice_spelled_like_a_renamed_name_stays():
     spec = {
         'dimensions': {'t': {'dtype': 'int'}},
         'parameters': {'integer': {'dims': ['t']}},
@@ -993,7 +993,7 @@ def test_a_fixed_choice_spelt_like_a_renamed_name_stays():
     assert (renamed.variables['n'].domain, renamed.variables['n'].bounds.upper) == ('integer', 'n_max')
 
 
-def test_one_fragment_serves_two_classes_in_one_merge():
+def test_one_fragment_is_renamed_twice_in_one_merge():
     composed = merge([COST, rename(UNIT, AS_GENERATOR), rename(UNIT, AS_LINK)])
     assert sorted(composed.variables) == ['Generator_p', 'Link_p'], 'each class builds its own column'
     assert composed.expressions['total_cost'].expression == 'Generator_spend + Link_spend', (
@@ -1139,7 +1139,7 @@ def test_a_dimension_one_fragment_declares_ordered_is_ordered_in_the_composition
         ),
     ],
 )
-def test_a_label_spelt_like_a_renamed_name_stays(where, expected):
+def test_a_label_spelled_like_a_renamed_name_stays(where, expected):
     spec = {
         'dimensions': {'tech': {'dtype': 'str', 'one_of': ['gas', 'wind']}, 'bp': {'dtype': 'int', 'ordered': True}},
         'parameters': {'gas_bp': {'dims': ['tech', 'bp']}, 'cost_bp': {'dims': ['tech', 'bp']}},

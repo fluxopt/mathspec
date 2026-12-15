@@ -143,7 +143,7 @@ def test_a_description_is_joined_to_its_name_by_a_dash_the_format_renders(name: 
 
 
 @EVERY_FORMAT
-def test_an_invalid_model_is_refused_before_anything_renders(name: FormatName, fmt: Format):
+def test_a_model_that_does_not_load_is_refused_before_anything_renders(name: FormatName, fmt: Format):
     broken = varied(DISPATCH_MODEL, **{'objective.expression': 'p * nonexistent'})
     with pytest.raises(LanguageError):
         typeset(broken, name)
@@ -281,7 +281,7 @@ def _row(expression: str, where: str | None = None, **patch: object) -> str:
         pytest.param('p == q - sum(q, over=generator)', r"\sum_{g' \in \mathcal{G}} q_{g',t}", id='over-the-whole-dim'),
     ],
 )
-def test_a_reduction_under_its_own_dimension_takes_a_fresh_dummy(expression: str, expected: str):
+def test_a_reduction_under_its_own_dimension_takes_a_new_dummy(expression: str, expected: str):
     assert expected in _row(expression), "the reduction's dummy is primed, so it is not the row's own g"
 
 
@@ -701,7 +701,7 @@ def test_the_line_is_bare_math_with_its_quantifier(name: FormatName, fmt: Format
     assert not line.startswith(('$', '\\begin')), 'math only, for a math context the caller controls'
 
 
-def test_a_line_on_its_own_inlines_the_expressions_it_uses_unless_told_otherwise():
+def test_a_line_on_its_own_prints_the_expressions_it_uses_inline_unless_told_otherwise():
     by_symbol = typeset_line(PLAIN, 'budgeted', 'latex', inline_expressions=False)
     by_body = typeset_line(PLAIN, 'budgeted', 'latex')
     assert by_symbol.startswith(r'\mathit{spend}_{t} \le 10')
@@ -718,7 +718,7 @@ def test_a_symbol_table_renames_an_expression_either_way():
     assert typeset_line(PLAIN, 'spend', 'latex', symbols=table).startswith('S_{t} =')
 
 
-def test_a_body_naming_another_expression_inlines_it_on_its_own_and_names_it_in_the_document():
+def test_a_body_naming_another_expression_prints_it_inline_on_its_own_and_names_it_in_the_document():
     model = varied(PLAIN, **{'expressions.double_spend': 'spend * 2'})
     assert typeset_line(model, 'double_spend', 'latex') == (
         r'\mathit{double\_spend}_{t} = \left( \sum_{g \in \mathcal{G}} p_{g,t} \cdot \mathrm{cost}_{g} \right) '
@@ -981,7 +981,7 @@ def test_a_table_in_the_wrong_notation_refuses(render, symbols, match):
         render(DISPATCH_MODEL, symbols=symbols)
 
 
-def test_an_empty_override_is_used_not_fallen_through():
+def test_an_empty_override_is_used_instead_of_the_default():
     tex = to_latex(DISPATCH_MODEL, symbols={'notation': 'latex', 'names': {'p_max': ''}})
     assert r'p^{\mathrm{max}}' not in tex, 'an entry in the table is used verbatim, even empty — never re-derived'
 

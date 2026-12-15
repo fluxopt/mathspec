@@ -118,7 +118,7 @@ SPANNED_AS = {
 
 
 @pytest.mark.parametrize('notation', sorted(SPANNED_AS), ids=sorted(SPANNED_AS))
-def test_a_backticked_name_in_a_description_sets_in_monospace(notation: str):
+def test_a_name_in_backticks_in_a_description_sets_in_monospace(notation: str):
     """A backtick span is the one notation a description carries, and every format sets it the same way (#401)."""
     out = typeset(varied(DISPATCH_MODEL, **{'parameters.load.description': SPANNED}), notation)
     assert SPANNED_AS[notation] in out, (
@@ -194,7 +194,7 @@ objective: {sense: minimize, expression: "sum(p * c)"}
 """
 
 
-def test_check_prints_nothing_for_a_clean_file(capsys):
+def test_check_prints_nothing_for_a_canonical_file(capsys):
     assert front.main(['check', str(EXAMPLES / 'dispatch.yaml')]) == 0
     assert capsys.readouterr() == ('', ''), 'no advice, no output'
 
@@ -235,7 +235,7 @@ def test_check_puts_advice_on_stdout_and_a_refusal_on_stderr(tmp_path, capsys, y
     assert _carries(output.err, err), 'a refusal goes to stderr, and nothing else does'
 
 
-def test_the_shell_front_costs_no_dependency():
+def test_the_shell_front_needs_no_import_outside_the_package():
     tree = ast.parse(Path(front.__file__).read_text())
     roots = set()
     for node in ast.walk(tree):

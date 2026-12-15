@@ -283,7 +283,7 @@ def test_every_name_the_package_exports_has_an_entry_on_an_api_page():
     assert missing == [], f'names in mathspec.__all__ with no ::: entry on an API page: {missing}'
 
 
-def test_every_api_entry_renders_the_object_python_imports():
+def test_every_api_entry_renders_the_object_python_would_import():
     import importlib
 
     griffe = pytest.importorskip('griffe', reason='the docs feature; the bare test environment skips it')
@@ -521,7 +521,7 @@ def changelog(*blocks: str) -> str:
         ),
     ],
 )
-def test_the_first_untagged_release_heading_is_the_release(text, tags, expected):
+def test_the_first_release_heading_without_a_tag_is_the_release(text, tags, expected):
     assert pending(text, tags) == expected
 
 

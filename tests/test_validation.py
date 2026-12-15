@@ -103,7 +103,7 @@ class TestDimensionKwargs:
             ),
         ],
     )
-    def test_a_dim_kwarg_typo_is_rejected(self, expression, fragments):
+    def test_a_dim_kwarg_typo_is_refused(self, expression, fragments):
         message = _refusal(_kwarg_model(expression))
         for fragment in fragments:
             assert fragment in message
@@ -126,7 +126,7 @@ class TestDimensionKwargs:
 _ONE_OF = {'dimensions.h': {'one_of': ['north', 'south']}}
 
 
-class TestADimensionWithOneOf:
+class TestDimensionWithOneOf:
     """A dimension that lists its labels under ``one_of`` refuses a condition naming another (#519)."""
 
     @pytest.mark.parametrize(
@@ -196,7 +196,7 @@ class TestPositionResolves:
             assert fragment in str(caught.value)
 
 
-class TestAWhereSideIsReadInResolution:
+class TestWhereSideIsReadInResolution:
     """The grammar hands a comparison's sides over as arithmetic, and the language decides here what a side may be."""
 
     def test_a_signed_literal_is_a_number_on_a_side(self):
@@ -244,7 +244,7 @@ class TestAWhereSideIsReadInResolution:
         assert '> 2' in printed and 'otherwise' in printed, f'{fmt} prints the comparison and its otherwise'
 
 
-class TestATermIsHeldToItsPlaceInResolution:
+class TestTermIsHeldToItsPlaceInResolution:
     """The grammar reads a term wherever a term may stand, and what a place does not take is refused here."""
 
     @pytest.mark.parametrize(
@@ -262,7 +262,7 @@ class TestATermIsHeldToItsPlaceInResolution:
         assert where_of(where, ns, 'probe') == where_of(plain, ns, 'probe'), 'the same mask as the plain spelling'
 
 
-class TestAConditionIsAnOperand:
+class TestConditionIsAnOperand:
     """``count``, ``shift`` and ``at`` over a condition — the three calls that read one rather than arithmetic."""
 
     @pytest.mark.parametrize(
@@ -367,7 +367,7 @@ class TestRulesDecidedWithoutData:
 class TestAssumptions:
     """What an ``assumptions:`` entry may state, and what the load refuses."""
 
-    def test_an_entry_round_trips_as_the_form_it_was_written_in(self):
+    def test_an_entry_reads_back_as_the_form_it_was_written_in(self):
         spec = _spec(assumptions={'plain': 'c > 0', 'masked': {'holds': 'c > 0', 'where': 'flag'}})
         assert spec.to_dict()['assumptions'] == {'plain': 'c > 0', 'masked': {'holds': 'c > 0', 'where': 'flag'}}, (
             'neither form gains a key the file did not write'
@@ -527,10 +527,10 @@ class TestExpressionCases:
             )
 
 
-class TestANumberIsAnExpression:
+class TestNumberIsAnExpression:
     """`expression: 0` is a constant, and YAML reads it as an int rather than a string."""
 
-    def test_it_survives_the_round_trip_as_the_string_it_became(self):
+    def test_it_reads_back_as_the_string_it_is_written_as(self):
         model = _spec(**{'expressions.always': {'expression': 1.5}})
         assert to_spec(model.to_dict()).expressions['always'].expression == '1.5'
 
@@ -1108,7 +1108,7 @@ def test_the_affine_ceiling_refuses_and_names_the_rewrite(text, fragment):
         pytest.param('sum_back(p, along=g, window=1) * (p - q)', 'outer product', id='a-window-against-a-difference'),
     ],
 )
-def test_degree_two_is_one_term_against_one_term_and_no_higher(text, fragment):
+def test_degree_two_is_one_term_against_one_term_and_no_more(text, fragment):
     with pytest.raises(LanguageError) as exc:
         check_expression(_ast(text), 'test', ceiling=2)
     assert fragment in str(exc.value)
@@ -1121,7 +1121,7 @@ def test_degree_two_is_one_term_against_one_term_and_no_higher(text, fragment):
         pytest.param('', r'^both factors', id='an-empty-one-leaves-it-bare'),
     ],
 )
-def test_the_context_prefixes_the_sentence_and_an_empty_one_leaves_it_bare(context, opening):
+def test_the_context_starts_the_sentence_and_an_empty_one_leaves_it_bare(context, opening):
     with pytest.raises(LanguageError, match=opening):
         check_binary(_ast('p * q'), context, ceiling=1)
 
@@ -1215,7 +1215,7 @@ READS_A_COLUMN = {
 }
 
 
-def test_a_column_read_and_not_built_is_advised():
+def test_a_column_read_and_not_built_is_in_the_advice():
     (note,) = advice(READS_A_COLUMN)
     assert (note.kind, note.subject) == ('given', 'flow')
     assert 'layered onto provides it' in str(note), 'the note says whose job the column is'
@@ -1252,7 +1252,7 @@ def test_the_answer_does_not_turn_on_which_state_it_is_asked_of(form, tmp_path):
 
 
 @pytest.mark.parametrize('example', ['piecewise', 'piecewise_lp', 'piecewise_ragged', 'sos'])
-def test_every_shipped_formulation_gets_the_answer_its_expansion_gets(example):
+def test_every_formulation_gets_the_answer_its_expansion_gets(example):
     raw = varied(raw_of(EXAMPLES / f'{example}.yaml'), constraints={}, **{'objective.sense': 'maximize'})
     assert [(n.kind, n.subject) for n in advice(varied(raw, piecewise={}))] == [('unbounded', 'op_cost')], (
         'without its curve nothing holds op_cost, so the answer below turns on reading the curve'
@@ -1453,7 +1453,7 @@ def test_every_declared_axis_has_a_verdict_and_nothing_else_does():
 
 
 @pytest.mark.parametrize('dimension', ['t', 'g', 'zone'])
-def test_every_node_a_program_can_carry_is_judged_without_raising(dimension):
+def test_every_node_a_program_can_carry_gets_a_verdict_without_raising(dimension):
     verdict = to_spec(FIXTURE).program.separability[dimension]
     assert isinstance(verdict.ahead, int), 'a verdict comes back for every axis of the widest model there is'
 
@@ -1549,7 +1549,7 @@ _BOOLISH = ['no', 'se', 'on', 'off', 'yes', 'n', 'y']
 _BOOLISH_DIMS = 'dimensions:\n' + ''.join(f'  {name}: {{dtype: str}}\n' for name in _BOOLISH)
 
 
-def test_the_harness_reads_a_model_the_way_the_product_does(tmp_path):
+def test_the_tests_read_a_model_the_way_the_package_does(tmp_path):
     path = _write(tmp_path, _BOOLISH_DIMS)
 
     assert raw_of(path) == read_yaml(path), 'a path is read by the same loader the product uses'
@@ -1584,7 +1584,7 @@ def test_a_complex_key_is_refused_in_our_tree(tmp_path):
         to_spec(path)
 
 
-def test_two_merge_keys_accumulate(tmp_path):
+def test_two_merge_keys_both_apply(tmp_path):
     path = _write(
         tmp_path,
         'anchors:\n  a: &a {dtype: int}\n  b: &b {description: periods}\n'
@@ -1606,7 +1606,7 @@ _EVERY_RULE = (
 
 
 @pytest.mark.skipif(not hasattr(yaml, 'CSafeLoader'), reason='this PyYAML has no libyaml scanner to compare against')
-def test_both_scanners_read_a_file_the_same_way(tmp_path, monkeypatch):
+def test_both_yaml_readers_read_a_file_the_same_way(tmp_path, monkeypatch):
     path = _write(tmp_path, _EVERY_RULE)
     with_libyaml = read_yaml(path)
     duplicate = _write(tmp_path, _EVERY_RULE + 'flags: {}\n', name='dup.yaml')

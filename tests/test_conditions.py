@@ -199,7 +199,7 @@ def test_a_given_condition_prints_in_the_legend_and_no_line_of_its_own(fmt):
         typeset_line(RAMPING, 'stands', fmt)
 
 
-def test_the_fixtures_are_never_mutated():
+def test_the_fixtures_are_never_changed():
     before = copy.deepcopy((CORE, RAMPING))
     merge([CORE, RAMPING])
     assert before == (CORE, RAMPING)
@@ -460,7 +460,7 @@ class TestWillNotDecide:
         [refusal] = refusals(spec, {'one': when, 'two': 'cyclic'})
         assert rewrite in refusal
 
-    def test_a_comparison_of_real_expressions_keeps_the_general_refusal(self, spec: Spec):
+    def test_a_comparison_of_real_expressions_keeps_the_plain_refusal(self, spec: Spec):
         [refusal] = refusals(spec, {'over': 'capacity > soc_initial', 'under': 'capacity <= soc_initial'})
         assert 'it compares expressions, whose values only the data decides' in refusal
 
@@ -658,7 +658,7 @@ class TestSoundness:
         assert proved > 150, f'only {proved} pairs proved apart; the fuzz is not exercising the check'
 
 
-class TestAMissingRow:
+class TestMissingRow:
     CASES: ClassVar[dict[str, str]] = {'lossless': 'efficiency == 1', 'not_given': 'not efficiency'}
 
     def test_a_missing_row_compares_as_the_value_it_reads_as(self):
@@ -668,7 +668,7 @@ class TestAMissingRow:
         assert 'absent' not in refusal, 'the witness does not use the name of a reading for a missing row'
 
 
-class TestAMappingWithNoLabel:
+class TestMappingWithNoLabel:
     """A comparison on a mapping is false where the mapping gives no label, whatever its operator."""
 
     @pytest.mark.parametrize(
@@ -684,7 +684,7 @@ class TestAMappingWithNoLabel:
             ),
         ],
     )
-    def test_the_negations_of_two_complements_both_claim_a_missing_label(self, cases: dict[str, str]):
+    def test_the_negations_of_two_cases_that_cover_every_label_both_claim_a_missing_label(self, cases: dict[str, str]):
         [refusal] = refusals(to_spec(NETWORK), cases)
         assert 'has no label' in refusal, 'the witness is a missing label'
 
@@ -732,7 +732,7 @@ class TestTwoPairsOfColumns:
         assert 'line[bus0] vs line[bus2] is different' in refusal, 'the witness names the columns of each pair'
 
 
-class TestAConditionReadThroughAMapping:
+class TestConditionReadThroughMapping:
     """`at(<condition>, by=d[c])` reads one row of `d`, so two reads through one `by=` reach one label."""
 
     @pytest.mark.parametrize(

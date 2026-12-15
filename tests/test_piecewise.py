@@ -123,7 +123,7 @@ def test_a_program_mirrors_the_model_it_was_lowered_from():
     )
 
 
-def test_expansion_is_idempotent():
+def test_expanding_twice_is_expanding_once():
     spec = spec_of(NONCONVEX_YAML)
     expanded = spec.expand('piecewise')
     assert spec.expand('piecewise') == expanded
@@ -487,7 +487,7 @@ def test_the_checks_still_name_the_values_parameters_a_walked_block_ties():
     assert [link.values for link in curve.links] == ['bp_power', 'bp_fuel'], 'the values parameters, in link order'
 
 
-def test_a_walked_block_round_trips_through_yaml():
+def test_a_walked_block_reads_back_from_yaml():
     spec = spec_of(WALKED)
     assert to_spec(raw_of(spec.to_yaml())).piecewise['coupling'] == spec.piecewise['coupling']
 

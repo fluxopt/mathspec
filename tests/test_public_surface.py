@@ -77,7 +77,7 @@ def test_only_the_public_modules_have_names_without_a_leading_underscore():
 
 
 @pytest.mark.parametrize('module', MODULES)
-def test_every_exported_name_is_bound(module):
+def test_every_public_name_is_bound(module):
     missing = sorted(n for n in module.__all__ if not hasattr(module, n))
     assert not missing, f'{module.__name__}.__all__ names unbound attributes: {missing}'
 

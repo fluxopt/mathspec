@@ -13,7 +13,7 @@ from mathspec import spec
 from tools import schema
 
 
-def test_the_checked_in_json_schema_has_not_drifted():
+def test_the_checked_in_json_schema_has_not_changed():
     assert schema.PATH.read_text() == schema.rendered(), (
         'schema/mathspec.schema.json no longer matches the models — run `pixi run python -m tools.schema`'
     )
@@ -71,7 +71,7 @@ def test_a_closed_vocabulary_is_published_as_an_enum(entry, field, alias):
         pytest.param('VariableSpec', 'absent', id='variable'),
     ],
 )
-def test_the_schema_publishes_the_reading_a_file_gets_by_leaving_missing_out(entry, default):
+def test_the_schema_says_the_reading_a_file_gets_by_leaving_missing_out(entry, default):
     published = json.loads(schema.PATH.read_text())['$defs'][entry]['properties']['missing']
     assert published['default'] == default
 

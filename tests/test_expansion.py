@@ -236,7 +236,7 @@ def test_a_call_stands_wherever_its_expansion_may(patch):
         pytest.param('ws(p, cost)', 'keyword argument', id='a-missing-keyword'),
     ],
 )
-def test_macro_arity_errors(call, match):
+def test_a_macro_called_with_the_wrong_number_of_arguments_is_refused(call, match):
     with pytest.raises(LanguageError, match=match):
         expression_of(call, Namespace(spec(macros={'ws': WEIGHTED_SUM})), 'expression')
 
@@ -416,7 +416,7 @@ def _demand(target: str = 'injection', body: object = '-load', dims: list[str] =
     }
 
 
-def test_a_term_round_trips_with_what_it_adds_to():
+def test_a_term_reads_back_with_what_it_adds_to():
     written = to_spec(DEMAND).to_dict()['expressions']['demand_injection']
     assert written == {'expression': '-load', 'adds_to': 'injection'}, 'a term is written as a mapping to carry it'
     assert to_spec(to_spec(DEMAND).to_yaml()) == to_spec(DEMAND)
@@ -499,7 +499,7 @@ def test_the_advice_says_the_file_adds_a_term():
     assert 'merge()' in note.text, 'merge completes it, not a host model'
 
 
-def test_merging_adds_the_terms_by_name_in_the_order_given_and_keeps_them():
+def test_merge_adds_the_terms_by_name_in_the_order_given_and_keeps_them():
     composed = merge([FLEET, DEMAND, BALANCE])
     assert composed.expressions['injection'].expression == 'generator_injection + demand_injection'
     assert composed.expressions['demand_injection'].expression == '-load', 'each term stays a named expression'
@@ -822,6 +822,6 @@ def test_the_composed_sum_prints_its_terms_by_name():
 
 
 @pytest.mark.parametrize('fmt', sorted(FORMATS))
-def test_a_contributor_and_a_composition_print_in_every_format(fmt):
+def test_a_fragment_that_adds_a_term_and_a_composition_print_in_every_format(fmt):
     assert typeset(DEMAND, fmt), f'{fmt} rendered nothing for the contributor'
     assert typeset(merge([FLEET, DEMAND, BALANCE]), fmt), f'{fmt}: the composition'

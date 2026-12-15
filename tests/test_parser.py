@@ -161,7 +161,7 @@ def test_an_exponent_may_be_negated_and_a_negation_stacked():
     assert parse('--x') == UnaryOperatorNode('-', UnaryOperatorNode('-', NameNode('x')))
 
 
-def test_a_keyword_given_twice_is_refused_not_overwritten():
+def test_a_keyword_given_twice_is_refused():
     with pytest.raises(SchemaError, match='sum\\(over=\\) is given twice'):
         parse('sum(p, over=snapshot, over=generator)')
 
@@ -337,7 +337,7 @@ def test_a_comparison_with_no_left_side_is_no_chain():
     assert 'follows a complete comparison' not in str(caught.value), 'no comparison stands before this one'
 
 
-def test_a_legal_where_operator_is_never_diagnosed():
+def test_a_where_operator_the_language_has_is_never_refused():
     assert parse('status != 0') == ComparisonNode('!=', NameNode('status'), NumberNode(0.0))
     assert parse('p_max < 5') == ComparisonNode('<', NameNode('p_max'), NumberNode(5.0))
 
@@ -558,7 +558,7 @@ def test_the_strings_reach_both_trees_and_refusals():
         assert refusals >= PER_CHUNK // 4, f'{grammar}: {refusals} of {PER_CHUNK} strings are refused, under a quarter'
 
 
-def test_the_examples_give_the_fuzzer_real_strings():
+def test_the_examples_give_the_generator_real_strings():
     parsed = Counter(
         grammar for text in example_strings() for grammar in GRAMMARS if not isinstance(oracle(grammar, text), Refused)
     )
@@ -566,7 +566,7 @@ def test_the_examples_give_the_fuzzer_real_strings():
     assert parsed['condition'] >= 300, f'{parsed["condition"]} example strings parse as conditions, under 300'
 
 
-def test_the_amount_words_cover_every_operator_taking_an_amount():
+def test_the_amount_words_cover_every_operator_with_an_amount():
     """An operator added to `BUILTINS` alone fails as a `KeyError` inside resolution (#401)."""
     keys = frozenset(name for name, builtin in BUILTINS.items() if builtin.required_value_kwargs)
     assert frozenset(AMOUNTS) == keys, (

@@ -156,12 +156,12 @@ def test_a_bare_name_reaches_the_variable_a_dual_the_same_named_constraint():
         ),
     ],
 )
-def test_an_ill_dimensioned_expression_is_rejected(expr, error, match):
+def test_an_expression_over_the_wrong_dims_is_refused(expr, error, match):
     with pytest.raises(error, match=match):
         _dims(expr)
 
 
-def test_an_outer_product_is_legal_and_carries_both_dim_sets():
+def test_an_outer_product_loads_and_carries_both_dim_sets():
     assert _dims('cost + load') == {'generator', 'snapshot', 'bus'}, (
         'a binary operator unions its two sides rather than requiring one to contain the other'
     )
@@ -530,7 +530,7 @@ def _curve(along: str) -> dict[str, Any]:
     }
 
 
-def test_an_alias_per_side_opts_into_every_pair():
+def test_an_alias_per_side_asks_for_every_pair():
     """The allocation of #1011: each side lists its own alias of `region`, so the two share no member."""
     model = {
         'dimensions': {
@@ -558,7 +558,7 @@ def test_tuple_dimensions_without_a_shared_member_share_an_entry():
     assert to_spec(varied(MODEL, **patch)).program.variables['probe'].dims == ('connection', 'scenario_year')
 
 
-def test_a_sparse_set_with_an_ordered_member_is_read_at_a_tuple():
+def test_a_dimension_with_an_ordered_member_is_read_at_a_tuple():
     """Rule 9 of #1011: `active` stays a dimension with members over (unit, period), and an entry over `connection` reads it with `at`."""
     built = {'dims': ['connection', 'period'], 'where': 'at(active[period, unit], by=connection[unit])'}
     spec = to_spec(varied(MODEL, **{'variables.built': built}))
