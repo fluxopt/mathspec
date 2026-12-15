@@ -70,7 +70,6 @@ def test_every_generator_is_asked():
 
 
 def test_no_fold_in_the_readme_prints_its_math_as_a_code_block():
-    """The fold under the equations printed the TeX of every one of them, headed *Objective*."""
     folds = re.findall(r'<details>.*?</details>', home_math.README.read_text(), re.DOTALL)
     assert len(folds) == 1, 'the README folds one block, the whole document with its symbol table'
     hiding = [fold[:60] for fold in folds if '```math' in fold]
@@ -78,7 +77,6 @@ def test_no_fold_in_the_readme_prints_its_math_as_a_code_block():
 
 
 def test_every_piecewise_method_has_a_model_on_the_notation_page():
-    """What the page's `_curves()` claims: one row per `method:`, all of them."""
     assert set(notation.PIECEWISE) == set(get_args(PiecewiseMethod)), (
         'a method added to the language lands here as a missing key rather than as a formulation the page omits'
     )
@@ -126,7 +124,6 @@ def test_a_card_body_is_indented_far_enough_to_stay_in_its_card(page: Path):
 
 
 def test_the_published_grammar_spells_a_name_the_way_the_code_reads_one():
-    """The page said a name opens with a letter; `NAME` has always admitted `_`, and `_x + 1` parsed."""
     from mathspec._grammar import NAME
 
     page = (ROOT / 'docs' / 'reference' / 'language' / 'expressions.md').read_text()
@@ -164,7 +161,6 @@ def _site_markdown():
     ids=lambda p: p.stem,
 )
 def test_the_site_renders_the_math_the_page_prints_for_github(page: Path):
-    """Every span the typesetter prints reaches MathJax on the site, not just on GitHub."""
     source = page.read_text()
     printed = len(_FENCED_MATH.findall(source)) + len(_INLINE_MATH.findall(source))
     html = _site_markdown().convert(source)
@@ -203,7 +199,6 @@ def _rewrite():
     ],
 )
 def test_the_extension_rewrites_math_and_nothing_that_only_quotes_it(source: str, expected: str):
-    """Inline math becomes `$…$`; a fence and a code span are left exactly as they are."""
     assert _rewrite()(source) == expected
 
 
@@ -213,14 +208,12 @@ def test_the_extension_rewrites_math_and_nothing_that_only_quotes_it(source: str
     ids=lambda p: p.stem,
 )
 def test_the_site_substitutes_every_version_placeholder(page: Path):
-    """A page that writes the release or the schema's ref gets the value, not the braces."""
     text = re.sub(r'<[^>]+>', '', _site_markdown().convert(page.read_text()))
     assert '{{ mathspec.' not in text, 'no placeholder reaches the reader, in prose or in a highlighted fence'
 
 
 @pytest.mark.parametrize('page', sorted((ROOT / 'docs').rglob('*.md')), ids=lambda p: p.stem)
 def test_prettier_has_not_split_a_version_placeholder(page: Path):
-    """Prettier formats a YAML fence and spaces `{{ x }}` into `{ { x } }`, which the macros plugin does not read."""
     assert '{ { mathspec.' not in page.read_text(), (
         'a placeholder split by prettier; put <!-- prettier-ignore --> above the fence'
     )
@@ -234,13 +227,11 @@ def test_prettier_has_not_split_a_version_placeholder(page: Path):
     ],
 )
 def test_each_version_placeholder_has_the_shape_its_page_needs(name: str, pattern: str):
-    """The release is bare, so `v` and the release is the tag a raw.githubusercontent.com address resolves."""
     value = macros.values()[name]
     assert re.fullmatch(pattern, value), f'{name} is {value!r}, not {pattern}'
 
 
 def test_an_unknown_version_placeholder_fails_the_build():
-    """An unknown name raises instead of reaching the page as braces, which the shim does only with `on_error_fail`."""
     jinja2 = pytest.importorskip('jinja2', reason='the docs feature; the bare test environment skips it')
     with pytest.raises(jinja2.UndefinedError, match="has no attribute 'tag'"):
         _site_markdown().convert('pin it {{ mathspec.tag }}')
@@ -256,7 +247,6 @@ def _nav_pages(entries: list[dict]) -> Iterator[str]:
 
 
 def test_every_page_under_docs_has_a_nav_entry():
-    """The strict build stopped asking this when the site moved to zensical."""
     nav = set(_nav_pages(_site_config()['nav']))
     pages = {path.relative_to(ROOT / 'docs').as_posix() for path in (ROOT / 'docs').rglob('*.md')}
     assert pages == nav, (
@@ -279,7 +269,6 @@ def _targets(page: Path) -> list[str]:
 
 
 def test_the_api_pages_render_the_public_surface_and_nothing_else():
-    """The API reference is the export surface, and nothing else."""
     from tests.test_public_surface import MODULES
 
     pinned = {module.values[0].__name__: module.values[0] for module in MODULES}
@@ -289,7 +278,6 @@ def test_the_api_pages_render_the_public_surface_and_nothing_else():
 
 
 def test_every_name_the_package_exports_has_an_entry_on_an_api_page():
-    """A name joins `mathspec.__all__` and the Python API page together."""
     import mathspec
 
     rendered = {target for page in API_PAGES.values() for target in _targets(ROOT / page)}
@@ -298,7 +286,6 @@ def test_every_name_the_package_exports_has_an_entry_on_an_api_page():
 
 
 def test_every_api_entry_renders_the_object_python_imports():
-    """`::: mathspec.advice` rendered the module `mathspec/advice.py`, not the function the package exports."""
     import importlib
 
     griffe = pytest.importorskip('griffe', reason='the docs feature; the bare test environment skips it')
@@ -318,7 +305,6 @@ SPHINX_ROLE = re.compile(r':(?:func|class|meth|attr|mod|data|exc|obj):`')
 
 
 def test_no_docstring_links_with_a_sphinx_role():
-    """Every ``:func:`advice``` in `src/` printed on the site as the literal text ``:func:advice``."""
     found = [
         f'{path.relative_to(ROOT)}:{number}'
         for path in sorted((ROOT / 'src').rglob('*.py'))
@@ -326,11 +312,6 @@ def test_no_docstring_links_with_a_sphinx_role():
         if SPHINX_ROLE.search(line)
     ]
     assert found == [], f'write [`name`][] instead of a Sphinx role: {found}'
-
-
-# ---------------------------------------------------------------------------
-# Each tutorial shows what each step prints, and each step prints that.
-# ---------------------------------------------------------------------------
 
 
 TUTORIALS = Path(__file__).resolve().parent.parent / 'docs' / 'tutorials'
@@ -391,7 +372,6 @@ def test_every_step_the_reader_types_is_one_the_test_runs(page):
 
 @pytest.mark.parametrize('page', PAGES)
 def test_every_step_prints_what_the_page_shows(page, tmp_path, monkeypatch):
-    """The steps share one folder and one namespace, as a reader running them in order does."""
     monkeypatch.chdir(tmp_path)
     steps = _steps((TUTORIALS / page).read_text())
     namespace: dict[str, object] = {}
@@ -420,21 +400,10 @@ def test_every_step_prints_what_the_page_shows(page, tmp_path, monkeypatch):
                 assert printed.getvalue().strip() == expected, f'step {index} printed otherwise'
 
 
-# ---------------------------------------------------------------------------
-# The render half of the LaTeX gate: every spec in the tree becomes a document of its own.
-# ---------------------------------------------------------------------------
-
-
 def test_every_spec_renders_to_a_document_of_its_own(tmp_path):
-    """Two specs that share a file name wrote one document, and the second overwrote the first."""
     assert render_tex.main([str(tmp_path)]) == 0
     written = sorted(path.name for path in tmp_path.glob('*.tex'))
     assert len(written) == len(render_tex.models()), 'one document per spec, none overwritten by a namesake'
-
-
-# ---------------------------------------------------------------------------
-# The component library under `examples/library/`, held to what its pages claim.
-# ---------------------------------------------------------------------------
 
 
 LIBRARY = EXAMPLES / 'library'
@@ -445,7 +414,6 @@ PATCHED = override(merge(list(FRAGMENTS.values())), [PATCH])
 
 @pytest.mark.parametrize('name', sorted(FRAGMENTS))
 def test_every_fragment_loads_and_prints_on_its_own(name):
-    """The unit a library ships is the unit somebody reviews, so each one is a spec."""
     assert to_markdown(to_spec(FRAGMENTS[name])), f'{name} rendered nothing'
 
 
@@ -485,7 +453,6 @@ def test_the_balance_is_written_once_however_many_fragments_are_merged(names):
 
 
 def test_the_variant_is_a_patch_rather_than_a_model():
-    """Which is why `render_tex` skips `variants/`: nothing there loads on its own."""
     with pytest.raises(LanguageError):
         to_spec(PATCH)
 
@@ -505,7 +472,6 @@ def test_the_variant_patch_applies_to_the_composition():
 
 @pytest.mark.parametrize('fmt', list(FORMATS), ids=list(FORMATS))
 def test_the_patched_model_prints_the_variant_math(fmt):
-    """A patch is read by the loader through the spec it lands on, so what it declares prints like the rest."""
     printed = typeset(to_spec(PATCHED), fmt).replace(r'\_', '_')
     declared = ('Generator_status', 'Generator_p_min_pu', 'Generator_com_p_upper', 'Generator_com_p_lower')
     missing = [name for name in declared if name not in printed]
@@ -513,22 +479,15 @@ def test_the_patched_model_prints_the_variant_math(fmt):
 
 
 def test_the_variant_needs_the_fragment_it_patches():
-    """Picking commitment without the generator is a patch that lands on nothing, and it is refused at load."""
     without_generator = merge([FRAGMENTS['surface'], FRAGMENTS['load']])
     with pytest.raises(LanguageError, match="edits the variable 'Generator_p', which its base does not declare"):
         override(without_generator, [PATCH])
 
 
 def test_every_variant_in_the_library_is_typeset_on_the_composed_page():
-    """A patch prints only as the spec it lands on, so one with no tab is a patch nothing prints."""
     page = (gallery.PAGES / 'library' / 'composed.md').read_text()
     missing = [path.name for path in (LIBRARY / 'variants').glob('*.yaml') if f'=== "With {path.stem}"' not in page]
     assert not missing, f'the composed page gives {missing} no tab, so what they print is on no page'
-
-
-# ---------------------------------------------------------------------------
-# The headings the release workflow reads, and the release each one asks for.
-# ---------------------------------------------------------------------------
 
 
 PREAMBLE = '# Changelog\n\nProse the tool never reads.\n\n'
@@ -630,7 +589,6 @@ def test_notes_for_a_version_with_no_heading_are_refused():
 
 
 def test_the_repository_changelog_is_one_the_workflow_can_read():
-    """The workflow reads this file on every push to main, and a release PR puts a new heading on top of it."""
     text = PATH.read_text()
     history = {f'v{m["version"]}' for s in sections(text) if (m := LEGACY.fullmatch(s.heading))}
     assert history, 'the release-please history is still in the file'

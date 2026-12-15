@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: mathspec Contributors
+#
+# SPDX-License-Identifier: MIT
+
+verdicts:
+  a-condition-cycle-is-circular: { patch: { conditions: { a: b, b: a } }, says: "circular condition reference: a -> b -> a" }
+  a-condition-that-reads-itself-is-circular: { patch: { conditions: { a: a } }, says: "circular condition reference: a -> a" }
+  a-condition-that-folds-to-true: { patch: { conditions: { a: "True" } }, says: "folds to true, so it admits every row" }
+  a-condition-that-folds-to-false: { patch: { conditions: { a: NOT True } }, says: "folds to false, so it admits no row" }
+  a-condition-in-arithmetic: { patch: { conditions: { a: c > 0 }, expressions: { e: c * a } }, says: "'a' is a named condition, which is true or false where it is read, and not a number" }
+  a-condition-compared:
+    patch: { variables.p.where: a == 1, conditions: { a: c > 0 } }
+    says: "'a' is a named condition, which is true or false where it is read, and not a number"
+  a-given-condition-in-arithmetic:
+    { patch: { given.conditions.m: { dims: [g] }, expressions: { e: c * m } }, says: "'m' is a named condition, which is true or false where it is read, and not a number" }
+  a-condition-reading-a-given-expression: { patch: { given.expressions.ge: { dims: [g] }, conditions: { a: ge > 0 } }, says: where references the given expression 'ge' }
+  a-condition-named-like-a-parameter: { patch: { conditions: { c: flag } }, says: Condition 'c' collides with the parameter }
+  a-condition-reading-an-unknown-name: { patch: { conditions: { a: nope } }, says: "Condition 'a': 'nope' not found" }
+  a-condition-read-outside-its-dims: { patch: { variables.r.where: a, conditions: { a: c > 0 } }, says: "outside the declared dims ['h']" }

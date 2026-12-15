@@ -200,7 +200,6 @@ class TestAWhereSideIsReadInResolution:
     """The grammar hands a comparison's sides over as arithmetic, and the language decides here what a side may be."""
 
     def test_a_signed_literal_is_a_number_on_a_side(self):
-        """`-1` is the expression grammar's literal, so a where reads it as it reads any number."""
         spec = _spec(**{'variables.p.where': 'c > -1 AND c < 10'})
         assert spec.variables['p'].where == 'c > -1 AND c < 10'
 
@@ -353,11 +352,9 @@ class TestAConditionIsAnOperand:
         }
 
     def test_a_read_through_a_mapping_and_its_negation_load_in_a_case_when(self):
-        """A coordinate reads one row of the mapping, so a case split by the read is decided at load."""
         assert _spec(**self._read_beside('not at(r, by=g[h])')).expressions['pick'].cases, 'the two cases load'
 
     def test_a_count_over_a_list_reduces_every_dim_in_it_away(self):
-        """Over a list, the count is of the combinations of their labels, one number per remaining coordinate."""
         mask = where_of('count(q, over=[h, g]) >= 1', Namespace(_spec()), 'probe')
         assert mask is not None
         assert mask.dims == (), "'q' is read over g and h, and both are counted away"
@@ -380,7 +377,6 @@ class TestRulesDecidedWithoutData:
         ],
     )
     def test_the_rewrite_a_sum_grouped_by_the_whole_key_names_is_one_the_language_takes(self, operand, call, patch):
-        """A refusal that names a call is holding out a rewrite, so the rewrite has to load."""
         message = _refusal(**{'constraints.k': {'dims': ['g'], 'expression': f'{call} >= 0'}}, **patch)
         named = re.search(r'Write (.*?), or group', message)
         assert named is not None, f'the refusal holds out no call to write instead: {message}'
@@ -392,7 +388,6 @@ class TestAssumptions:
     """What an ``assumptions:`` entry may state, and what the load refuses."""
 
     def test_an_entry_round_trips_as_the_form_it_was_written_in(self):
-        """A bare string stays one, and a mapping keeps only the keys it carried."""
         spec = _spec(assumptions={'plain': 'c > 0', 'masked': {'holds': 'c > 0', 'where': 'flag'}})
         assert spec.to_dict()['assumptions'] == {'plain': 'c > 0', 'masked': {'holds': 'c > 0', 'where': 'flag'}}, (
             'neither form gains a key the file did not write'
@@ -410,7 +405,6 @@ class TestTheFrontDoor:
         assert to_spec(model.to_yaml().rstrip('\n') + '\ndescription: see notes.yaml') != model
 
     def test_a_one_line_text_is_told_to_end_with_a_newline(self):
-        """A str with no newline is a path, so a one-line flow mapping is a file that does not exist — and the message says why."""
         with pytest.raises(FileNotFoundError, match='End YAML text with a newline'):
             to_spec('{dimensions: {t: {dtype: int}}}')
 
@@ -419,13 +413,11 @@ class TestTheFrontDoor:
             to_spec('- dimensions\n- variables\n')
 
     def test_an_empty_list_survives_the_round_trip(self):
-        """`dims: []` is a scalar entry, not an absence — stripping it would put the variable on every dim it names."""
         model = _spec(**{'variables.p.dims': []})
         assert model.to_dict()['variables']['p']['dims'] == [], 'the empty frame is written out, not dropped'
         assert to_spec(model.to_dict()).variables['p'].dims == (), 'and reads back as the scalar it declares'
 
     def test_a_spec_writes_the_fields_its_file_wrote_and_its_version(self):
-        """A spec wrote back some defaults its file left out, such as `domain: continuous`, and dropped others its file wrote, such as `ordered: false`."""
         parameters = {'c': {'dims': ['g'], 'missing': 'refused'}, 'w': {'dims': ['g'], 'where': 'c > 0'}}
         written = to_spec(
             {
@@ -505,7 +497,6 @@ _PROBED = {
     ],
 )
 def test_a_loaded_spec_cannot_be_written_to(write):
-    """A spec edited after load would write out a file its program was never lowered from."""
     spec = to_spec(_PROBED)
     before = spec.to_yaml()
     with pytest.raises((ValidationError, TypeError, AttributeError)):
@@ -517,12 +508,10 @@ class TestExpressionCases:
     """`cases:` on a named expression — the entry, and the shape it must have."""
 
     def test_it_round_trips(self):
-        """The mapping form goes back out as it came in, `otherwise:` and all."""
         spec = to_spec(_cased(description='what is spare'))
         assert to_spec(spec.to_dict()).to_yaml() == spec.to_yaml()
 
     def test_two_cases_may_not_claim_one_coordinate(self):
-        """Proved before any data is attached, so the arms are read apart rather than in order."""
         cases = {
             'gas': {'when': "generator == 'gas'", 'expression': 'p_max'},
             'opening': {'when': 'position(snapshot) == 0', 'expression': 'p_max * 2'},
@@ -531,7 +520,6 @@ class TestExpressionCases:
             to_spec(_cased(cases))
 
     def test_cases_spelled_apart_load(self):
-        """The same three regions, with the second narrowed by the negation of the first."""
         cases = {
             'gas': {'when': "generator == 'gas'", 'expression': 'p_max'},
             'opening': {'when': "generator != 'gas' and position(snapshot) == 0", 'expression': 'p_max * 2'},
@@ -545,7 +533,6 @@ class TestExpressionCases:
             to_spec(_cased(dims=['snapshot', 'region']))
 
     def test_a_fault_in_an_arm_names_the_entry_and_is_reported_once(self):
-        """The entry is resolved once, and the fault is in one place."""
         model = _cased({'opening': {'when': 'position(snapshot) == 0', 'expression': 'nope'}})
         model['constraints'] = {
             name: {'dims': ['snapshot', 'generator'], 'expression': f'p <= headroom + {n}'}
@@ -616,7 +603,6 @@ class TestAnEntryIsNamed:
     ],
 )
 def test_an_expression_too_deep_to_walk_fails_as_a_language_error(patch):
-    """`to_spec` documents `Raises: LanguageError`, and these raised `RecursionError` — the interpreter's stack, not the language's refusal."""
     with pytest.raises(LanguageError, match='past the 100 levels'):
         to_spec(varied(DISPATCH_MODEL, **patch))
 
@@ -629,7 +615,6 @@ def _chain(n: int, *, deepest_first: bool) -> dict[str, str]:
 
 @pytest.mark.parametrize('deepest_first', [True, False], ids=['declared-deepest-first', 'declared-deepest-last'])
 def test_a_chain_of_named_expressions_is_held_to_the_resolved_depth_and_costs_no_stack(deepest_first):
-    """A chain of entries recursed once per entry, so a long one raised `RecursionError`, or the parser's refusal about a tree that was not deep."""
     chain = _chain(150, deepest_first=deepest_first)
     constraint = {'dims': ['snapshot'], 'expression': 'sum(p, over=generator) <= e149'}
     spec = to_spec(varied(DISPATCH_MODEL, expressions=chain, **{'constraints.c': constraint}))
@@ -717,7 +702,6 @@ def test_each_entry_is_resolved_once_however_many_readers(monkeypatch):
     ],
 )
 def test_a_plain_entry_that_breaks_a_dim_rule_is_refused_at_load_under_its_own_name(constraints):
-    """An entry nothing read loaded and failed only when printed, and one a constraint read was refused under the constraint's name."""
     model = varied(SMALL_MODEL, expressions={'bad': {'expression': 'sum(k, over=g)'}}, constraints=constraints)
     with pytest.raises(DimensionError, match=r"(?m)^Named expression 'bad': sum\(over=g\)"):
         to_spec(model)
@@ -737,7 +721,6 @@ _MASKED = {
 
 
 def test_a_masked_parameter_is_not_read_as_its_fill_outside_the_mask():
-    """Outside its mask a parameter is absent, so a comparison on it is false there, whatever `missing:` says."""
     cases = {
         'low': {'when': 'NOT cost > -1', 'expression': 1},
         'high': {'when': 'NOT cost < 1', 'expression': 2},
@@ -753,7 +736,6 @@ def test_a_masked_parameter_is_not_read_as_its_fill_outside_the_mask():
 
 @pytest.mark.parametrize('fmt', FORMATS)
 def test_the_legend_says_where_a_parameter_has_coordinates(fmt: FormatName):
-    """The mask decides which rows of the data count, so a reader of the legend sees it beside the dims."""
     spec = _spec(**_MASKED, **{'variables.q.bounds': {'upper': 'w'}})
     row = next(line for line in typeset(spec, fmt).splitlines() if 'only where' in line)
     assert 'cal(A)' in row or 'mathcal{A}' in row, 'the legend row names the set of pairs the mask reads'
@@ -785,7 +767,6 @@ _NOT_ABOVE_NOR_BELOW = {
     ],
 )
 def test_cases_apart_under_every_reading_of_a_missing_row_load(missing):
-    """A missing row of a `missing: {by: ...}` parameter reads as each of its readings, not as no row."""
     _spec(**_LABELS, **_NOT_ABOVE_NOR_BELOW, **{'parameters.c.missing': missing})
 
 
@@ -826,12 +807,10 @@ def _up(fill: dict[str, Any], otherwise: Any, a: str, b: str) -> dict[str, Any]:
     ],
 )
 def test_cases_apart_at_one_other_coordinate_load(a, b):
-    """Two reads through the same rows reach one coordinate, which has one label and so one reading."""
     to_spec(_up({'x': 0}, 1, a, b))
 
 
 def test_cases_apart_under_readings_of_several_parameters_load():
-    """A missing row of each parameter reads as each of its readings, which adds to the regions and does not multiply."""
     by = 'gen[carrier]'
     parameters = {
         'p_nom_max': {'by': by, 'fill': {'solar': 100, 'wind': 200, 'gas': 'absent'}, 'otherwise': 0},
@@ -857,7 +836,6 @@ def test_cases_apart_under_readings_of_several_parameters_load():
     [pytest.param({'x': 0}, 1, id='per-label'), pytest.param(None, 0, id='plain')],
 )
 def test_cases_over_the_budget_without_the_readings_get_the_plain_message(fill, otherwise):
-    """Where the pair is over the budget with one cell per missing row, the readings are not why, and go unnamed."""
     names = ['q0', 'q1', 'q2', 'q3']
     when = ' and '.join(f'{n} != {v}' for n in names for v in range(5))
     cases = {
@@ -876,7 +854,6 @@ def test_cases_over_the_budget_without_the_readings_get_the_plain_message(fill, 
 
 
 def test_a_budget_message_names_a_parameter_read_at_two_coordinates_once():
-    """The message named `cap` and `cap through tech[parent]`, a parameter twice and in the form of a path."""
     labels = [f'l{i}' for i in range(8)]
     unequal = ' and '.join(f'cap != {i}.5' for i in range(12))
     a = f'at({unequal}, by=tech[parent]) and {unequal} and q > 0'
@@ -890,7 +867,6 @@ def test_a_budget_message_names_a_parameter_read_at_two_coordinates_once():
 
 
 def test_cases_that_an_absent_reading_lets_both_claim_are_refused():
-    """A label read as `absent` leaves the row with no value, which satisfies both `NOT` cases."""
     missing = {'by': 'g[h]', 'fill': {'north': 0, 'south': 'absent'}, 'otherwise': 1}
     message = _refusal(**_LABELS, **_NOT_ABOVE_NOR_BELOW, **{'parameters.c.missing': missing})
     assert "cases 'high' and 'low' both claim the value where c has no row" in message
@@ -905,7 +881,6 @@ def test_cases_that_an_absent_reading_lets_both_claim_are_refused():
     ],
 )
 def test_a_mapping_says_whether_every_label_of_its_subject_needs_a_label(declared, read):
-    """Each mapping carries its own `missing:`, so one mapping of a dimension may give no label where another must."""
     table = to_spec(varied(SMALL_MODEL, **{'mappings.g.second': declared})).program.dimension_tables['g']
     assert table.missing_at(['second']) == read
     assert table.missing_at(['h']) == 'refused', 'the reading of one mapping leaves the other as declared'
@@ -923,7 +898,6 @@ def test_a_mapping_says_whether_every_label_of_its_subject_needs_a_label(declare
     ],
 )
 def test_a_dimension_with_members_says_whether_every_combination_is_listed(declared, read):
-    """The view keyed by the members carries the `missing:` of the dimension, and the view keyed by it has every row."""
     table = to_spec(varied(SMALL_MODEL, **{'dimensions.pair': declared})).program.dimension_tables['pair']
     assert table.flat is not None and table.flat.missing == read
     assert table.missing == 'refused', 'a label of the dimension is a row of its own table'
@@ -988,7 +962,6 @@ def test_a_dimension_with_members_says_whether_every_combination_is_listed(decla
     ],
 )
 def test_a_divisor_guarded_against_a_missing_row_loads(section):
-    """A missing row of a `missing: 0` divisor was refused even where a `where:`, a case or a mask left it out."""
     assert to_spec(varied(SMALL_MODEL, **{'parameters.c.missing': 0, **section})) is not None
 
 
@@ -1054,7 +1027,6 @@ _ALIASED_ORDER = {'t': 'time', 'bp': 'point'}
 @pytest.mark.parametrize('aliased', [pytest.param(False, id='declared'), pytest.param(True, id='an-alias')])
 @pytest.mark.parametrize(('patch', 'dimension'), _READS_ORDER)
 def test_a_construct_that_reads_order_along_an_unordered_dimension_is_refused(patch, dimension, aliased):
-    """The order an unordered dimension has is the data's row order, which is not part of the model."""
     aliases = {alias: {'alias': target} for alias, target in _ALIASED_ORDER.items()}
     targets = {target: {'dtype': 'int'} for target in _ALIASED_ORDER.values()}
     model = varied(UNORDERED, dimensions={**aliases, **targets}) if aliased else UNORDERED
@@ -1066,7 +1038,6 @@ def test_a_construct_that_reads_order_along_an_unordered_dimension_is_refused(pa
 
 
 def test_the_canonical_form_writes_no_default():
-    """Two files that differ only in a default they write out state one spec, so they write one canonical text."""
     spelled = {
         'dimensions': {'g': {'dtype': 'str', 'ordered': False}},
         'variables': {'p': {'dims': ['g'], 'domain': 'continuous'}},
@@ -1114,7 +1085,6 @@ EDGE_ZERO = 'shift(c, along=g, offset=1, edge=0)'
     ],
 )
 def test_a_divisor_a_shift_fills_with_zero_is_refused(divisor, patch):
-    """`shift(c, edge=0)` loaded as a divisor, so the row at the edge divided by the 0 that `edge=0` stands for."""
     message = _refusal(**patch, **{'constraints.cap': {'dims': ['g'], 'expression': f'p / ({divisor}) <= 1'}})
     vacates = (
         'the divisor is 0 where shift(along=g, edge=0) vacates',
@@ -1260,12 +1230,10 @@ def test_an_or_whose_branch_an_unfilled_spread_cannot_reach_is_refused(where, ex
     ],
 )
 def test_an_or_every_branch_of_which_has_a_row_loads(where, expression):
-    """A branch on labels or data narrows as a plain `where:` does; it was refused as if it tested another set."""
     assert 'exclusive' in to_spec(_exclusive(where, expression)).program.constraints
 
 
 def test_a_spread_in_a_divisor_is_told_to_test_its_set_not_to_fill():
-    """The refusal suggested missing=0, which the divisor rule refuses: each message pointed at the other."""
     with pytest.raises(LanguageError) as caught:
         to_spec(
             _exclusive(
@@ -1339,17 +1307,11 @@ _PLACED: dict[str, Any] = {
     ],
 )
 def test_a_refusal_through_a_dimension_with_members_names_a_rewrite_that_loads(refused, said, rewrite):
-    """The rewrite was itself refused, or held `...` where the operand goes."""
     message = _refusal(_PLACED, **{'expressions.e': refused})
     assert said in message
     assert rewrite in message, 'the refusal prints the rewrite with the operand the file wrote'
     assert '...' not in message, 'a rewrite holds no placeholder for an operand'
     assert 'e' in to_spec(varied(_PLACED, **{'expressions.e': rewrite})).program.expressions
-
-
-# ---------------------------------------------------------------------------
-# The degree ceiling, asked of the resolved AST with no data.
-# ---------------------------------------------------------------------------
 
 
 SPEC = spec_of(SMALL_MODEL)
@@ -1424,11 +1386,6 @@ def test_the_context_prefixes_the_sentence_and_an_empty_one_leaves_it_bare(conte
         check_binary(_ast('p * q'), context, ceiling=1)
 
 
-# ---------------------------------------------------------------------------
-# The text a refusal prints for an operand resolves to the operand.
-# ---------------------------------------------------------------------------
-
-
 _GOLDEN = Path(__file__).parent / 'typesetting' / 'golden' / 'model.yaml'
 
 
@@ -1468,11 +1425,6 @@ def test_every_constraint_reads_back_from_its_spelling(path):
 def test_an_operand_is_spelled_as_a_file_writes_it(expression: str, text: str):
     model: dict[str, Any] = varied(SMALL_MODEL, **{'expressions.e': expression})
     assert spelled(to_spec(model).program.expressions['e'].expression) == text
-
-
-# ---------------------------------------------------------------------------
-# One door for every note that is decidable without data.
-# ---------------------------------------------------------------------------
 
 
 #: ``h`` is the target of ``lk`` and nothing else reaches it; ``g`` is an axis.
@@ -1561,7 +1513,6 @@ def test_the_answer_does_not_turn_on_which_state_it_is_asked_of(form, tmp_path):
 
 @pytest.mark.parametrize('example', ['piecewise', 'piecewise_lp', 'piecewise_ragged', 'sos'])
 def test_every_shipped_formulation_gets_the_answer_its_expansion_gets(example):
-    """The claim of the test above on every model the repository ships with a `piecewise:` or `sos:` entry."""
     raw = varied(raw_of(EXAMPLES / f'{example}.yaml'), constraints={}, **{'objective.sense': 'maximize'})
     assert [(n.kind, n.subject) for n in advice(varied(raw, piecewise={}))] == [('unbounded', 'op_cost')], (
         'without its curve nothing holds op_cost, so the answer below turns on reading the curve'
@@ -1571,11 +1522,6 @@ def test_every_shipped_formulation_gets_the_answer_its_expansion_gets(example):
     assert as_written == [(n.kind, n.subject) for n in advice(spec.expand())] == [], (
         'one model, one answer, entry or rows'
     )
-
-
-# ---------------------------------------------------------------------------
-# What `unbounded_notes` may claim with no data.
-# ---------------------------------------------------------------------------
 
 
 MINIMIZED = varied(
@@ -1602,7 +1548,6 @@ def _notes(**patch) -> list[str]:
     ],
 )
 def test_a_named_constant_coefficient_carries_its_sign(objective, side):
-    """A coefficient written as an ``expressions:`` entry reaches the pass as a ``ExpressionReference`` node over its constant."""
     notes = _notes(
         **{
             'objective.expression': objective,
@@ -1632,7 +1577,6 @@ REPORTED_ONLY = {'dual'}
 
 @pytest.mark.parametrize('builtin', sorted(BUILTIN_NAMES - REPORTED_ONLY))
 def test_every_operator_hands_its_sign_to_its_operand(builtin):
-    """`_record_signs` gives all four built-ins one arm, on a claim each of them has to keep."""
     assert builtin in THROUGH_EACH_OPERATOR, (
         f"the built-in '{builtin}' has no case here. Add the objective that drives a free variable "
         f'through it — or, if it does not hand its sign to its operand, split the shape-node arm of `_record_signs`.'
@@ -1652,11 +1596,6 @@ def test_every_unopposed_variable_is_named():
 def test_the_note_names_the_rewrite():
     (note,) = _notes()
     assert 'Give it a finite bounds.lower, or the constraint that was meant to define it.' in note
-
-
-# ---------------------------------------------------------------------------
-# Whether a horizon may be built in windows, asked before any data is attached.
-# ---------------------------------------------------------------------------
 
 
 FIXTURE = Path(__file__).resolve().parent / 'fixtures' / 'every_program_node.yaml'
@@ -1726,7 +1665,6 @@ def test_resolving_a_name_nothing_waits_on_is_refused():
 
 
 def test_a_sum_over_a_lookup_is_a_sum_and_a_lookup_not_a_grouping():
-    """A plain `sum` over an `at` lowered to the `Sum` over a `Join` that a grouped sum lowered to."""
     variables = {**BASE['variables'], 'q': {'dims': ['h', 'zone'], 'bounds': {'lower': 0}}}
     rows = _rows('sum(at(q, by=u[zone]), over=u) <= budget', dims=['h'])
     program = to_spec({**BASE, 'variables': variables, **rows}).program
@@ -1746,7 +1684,6 @@ def test_a_coupling_names_the_change_that_would_lift_it():
 
 
 def test_a_mask_counting_a_position_is_reported_and_not_refused():
-    """`position(h) == 0` fires once over a horizon and once per window, and a rolling horizon seeding its opening state means the second."""
     verdict = _verdict(**_rows('p >= 0', where='position(h) == 0'))
     assert verdict.windowable, 'a seed is a modelling intent, not a coupling'
     assert verdict.restarts == {"constraint 'k'": 'counts a position along h'}, 'the report names the entry'
@@ -1768,7 +1705,6 @@ def test_a_grouping_that_sums_the_axis_away_couples_it():
 
 
 def test_every_declared_axis_has_a_verdict_and_nothing_else_does():
-    """The mapping is complete over the program's dimensions, so an axis nothing mentions is trivially windowable rather than missing, and a name that is not an axis is a `KeyError` rather than a verdict nobody should trust."""
     program = to_spec({**BASE, **_rows('p >= 0')}).program
     assert sorted(program.separability) == sorted(program.dimensions), 'every declared axis is answered for'
     assert program.separability['zone'].windowable, 'an axis no construct mentions is trivially windowable'
@@ -1778,13 +1714,11 @@ def test_every_declared_axis_has_a_verdict_and_nothing_else_does():
 
 @pytest.mark.parametrize('dimension', ['t', 'g', 'zone'])
 def test_every_node_a_program_can_carry_is_judged_without_raising(dimension):
-    """The fixture the node fence maintains carries every construct, so this is the pass meeting each of them at least once."""
     verdict = to_spec(FIXTURE).program.separability[dimension]
     assert isinstance(verdict.ahead, int), 'a verdict comes back for every axis of the widest model there is'
 
 
 def test_a_reduction_over_several_axes_couples_every_one_of_them():
-    """`sum(p)` with no `over=` collapses every dimension its operand carries, so the verdict for each of them has to say so — a walk that read only the first would call the rest windowable."""
     program = to_spec({**BASE, 'constraints': {'all': {'dims': [], 'expression': 'sum(p) <= budget'}}}).program
     assert not program.separability['h'].windowable, 'the reduction sums h away'
     assert not program.separability['u'].windowable, 'and u, in the same node'
@@ -1808,7 +1742,6 @@ BORDER: dict[str, Any] = {
 
 
 def test_the_border_of_a_block_form_is_what_no_one_block_holds():
-    """The same walk read as a set."""
     verdict = _verdict(**BORDER)
     assert verdict.linking_rows == ('budget', 'peak'), (
         'a row the axis ties together and a row it does not index, in file order, and no third'
@@ -1842,15 +1775,9 @@ def test_the_border_of_a_block_form_is_what_no_one_block_holds():
     ],
 )
 def test_a_coupling_carried_by_an_entry_that_builds_no_row_stays_off_the_border(patch, label):
-    """The objective is one row that no cut of the axis divides, and a set names columns that already exist."""
     verdict = _verdict(**patch)
     assert label in verdict.coupled, 'the coupling is reported against the entry that carries it'
     assert verdict.linking_rows == (), 'and the one constraint here is pointwise, so the border holds no row'
-
-
-# ---------------------------------------------------------------------------
-# What the loader must refuse to do to a file before anyone else sees it.
-# ---------------------------------------------------------------------------
 
 
 MODEL = """dimensions:
@@ -1883,7 +1810,6 @@ _BOOLISH_DIMS = 'dimensions:\n' + ''.join(f'  {name}: {{dtype: str}}\n' for name
 
 
 def test_the_harness_reads_a_model_the_way_the_product_does(tmp_path):
-    """``raw_of`` read YAML 1.1, so a dimension named ``no`` reached a test's schema as ``False`` while ``to_spec`` saw the string."""
     path = _write(tmp_path, _BOOLISH_DIMS)
 
     assert raw_of(path) == read_yaml(path), 'a path is read by the same loader the product uses'
@@ -1891,7 +1817,6 @@ def test_the_harness_reads_a_model_the_way_the_product_does(tmp_path):
 
 
 def test_duplicate_key_is_an_error_naming_both_lines(tmp_path):
-    """PyYAML keeps the last one, discarding an entry the file contains."""
     path = _write(
         tmp_path, MODEL.replace('constraints:\n', 'constraints:\n  balance:\n    dims: []\n    equations: []\n')
     )
@@ -1914,14 +1839,12 @@ def test_an_empty_file_is_an_empty_model(tmp_path):
 
 
 def test_a_complex_key_is_refused_in_our_tree(tmp_path):
-    """A `?"""
     path = _write(tmp_path, MODEL + 'expressions:\n  ? [a, b]\n  : p\n')
     with pytest.raises(SchemaError, match='a key is a list or a mapping'):
         to_spec(path)
 
 
 def test_two_merge_keys_accumulate(tmp_path):
-    """`<<:` twice in one mapping merges both — PyYAML's reading, and not a duplicate."""
     path = _write(
         tmp_path,
         'anchors:\n  a: &a {dtype: int}\n  b: &b {description: periods}\n'
@@ -1944,7 +1867,6 @@ _EVERY_RULE = (
 
 @pytest.mark.skipif(not hasattr(yaml, 'CSafeLoader'), reason='this PyYAML has no libyaml scanner to compare against')
 def test_both_scanners_read_a_file_the_same_way(tmp_path, monkeypatch):
-    """The loader takes libyaml's scanner where the install has one, and PyYAML's own otherwise — a difference no model may be able to see."""
     path = _write(tmp_path, _EVERY_RULE)
     with_libyaml = read_yaml(path)
     duplicate = _write(tmp_path, _EVERY_RULE + 'flags: {}\n', name='dup.yaml')

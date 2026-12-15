@@ -69,7 +69,6 @@ def test_an_expression_is_written_one_way(written, canonical):
 
 
 def test_a_positional_argument_keeps_the_place_the_file_gave_it():
-    """`sum(a, b)` is not `sum(b, a)` for any operator that takes two operands, so position is meaning and only keywords are sorted."""
     assert canonical_text('max(b, a)') == 'max(b, a)', 'the arguments stand where they were written'
 
 
@@ -79,7 +78,6 @@ def test_an_expression_of_one_term_stays_on_one_line():
 
 
 def test_a_sum_is_broken_one_term_to_a_line():
-    """What a term-per-line layout buys: a changed term is one line of a diff rather than a rewritten expression."""
     dumped = _dumped(**{'constraints.balance.expression': 'sum(p, over=generator) - load + 1 == 0'})
     assert '\n      1\n      - load\n      + sum(p, over=generator)\n      == 0\n' in dumped, (
         'the block scalar holds one term per line, each under its own sign, and the comparison closes it'
@@ -131,7 +129,6 @@ def test_every_section_is_sorted_by_name(path):
 
 
 def test_a_macro_passed_missing_absent_keeps_it_in_the_form():
-    """The form dropped `missing='absent'` from every call, so a macro that takes `missing` lost the keyword it requires and the canonical text was refused."""
     spec = ms.to_spec(
         varied(
             SMALL_MODEL,
@@ -237,7 +234,6 @@ def test_a_macro_passed_missing_absent_keeps_it_in_the_form():
     ],
 )
 def test_two_spellings_of_one_spec_write_one_canonical_text(source, key, written, respelled):
-    """A list of names and the columns of a mapping in a call name a set, and the program reads them sorted."""
     texts = {ms.to_spec(varied(source, **{key: text})).to_yaml(canonical=True) for text in (written, respelled)}
     assert len(texts) == 1, 'one canonical text for both spellings'
 
@@ -264,7 +260,6 @@ def test_a_condition_is_printed_one_way(written, canonical):
 
 
 def test_the_shell_writes_the_form_a_reviewer_diffs(tmp_path, capsys):
-    """The command is the whole point of the form: a reviewer works in a shell and a version control diff, not in Python."""
     model = tmp_path / 'spec.yaml'
     model.write_text(ms.to_spec(DISPATCH_MODEL).to_yaml())
     assert main(['canonical', str(model)]) == 0, 'a spec the language accepts exits 0'
@@ -346,7 +341,6 @@ def _value(node: ParsedNode, env: dict[str, float]) -> float:
 
 
 def test_every_spelling_of_one_sum_writes_one_text():
-    """Written in any order, with any term negated, one sum writes one text — which is the whole claim the form makes, over every permutation rather than the one a test author would have picked."""
     for seed in range(150):
         rng = random.Random(seed)
         terms = [str(_tree(rng, 2)) for _ in range(rng.randint(3, 4))]
@@ -386,11 +380,6 @@ def _truth(node: object, env: dict[str, bool]) -> bool:
         return _truth(node.left, env) and _truth(node.right, env)
     assert isinstance(node, OrNode), f'{node} is not a kind this evaluator was given'
     return _truth(node.left, env) or _truth(node.right, env)
-
-
-# ---------------------------------------------------------------------------
-# The layout every spec this package writes shares: short lists and value maps on one line.
-# ---------------------------------------------------------------------------
 
 
 LONG = 'a description that runs past the hundred columns a line of lists holds to, and keeps going after it for a while'
@@ -475,7 +464,6 @@ LONG = 'a description that runs past the hundred columns a line of lists holds t
     ],
 )
 def test_the_layout(data, written):
-    """Each case under a file's description, as a spec's sections sit under its root, which is a block mapping."""
     assert dump_yaml({'description': 'one case', **data}) == f'description: one case\n{written}', (
         'the text written, whole'
     )
@@ -483,7 +471,6 @@ def test_the_layout(data, written):
 
 @pytest.mark.parametrize('path', SPECS, ids=lambda path: path.stem)
 def test_every_spec_written_back_out_reads_as_itself(path):
-    """A folded description reads back as the one-line string it was, so the spec is equal, not merely alike."""
     spec = ms.to_spec(path)
     assert ms.to_spec(spec.to_yaml()) == spec
 
@@ -494,7 +481,6 @@ def _top(rng: random.Random) -> ParsedNode:
 
 
 def test_the_form_is_a_fixed_point_on_any_tree_at_all():
-    """2000 generated trees print to text the grammar reads back as the same tree."""
     for seed in range(2000):
         node = _top(random.Random(seed))
         printed = laid_out(normalised(node))

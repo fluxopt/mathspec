@@ -86,7 +86,6 @@ GENERATOR, STORE = _priced('generator'), _priced('store')
 
 
 def test_a_fragment_reads_what_a_sibling_declares():
-    """`supply` reads `flow` under `given:`, so it is a spec on its own and a piece of the composition."""
     assert to_markdown(SUPPLY), 'a fragment prints as math on its own'
     spec = merge(LIBRARY)
     assert sorted(spec.variables) == ['flow', 'gen_p'], "both fragments' columns are in the one spec"
@@ -95,7 +94,6 @@ def test_a_fragment_reads_what_a_sibling_declares():
 
 
 def test_a_fragment_that_does_not_load_on_its_own_is_refused():
-    """A sibling's entries must not make a broken file load: a fragment is a spec before it is a piece."""
     unread = {key: value for key, value in SUPPLY.items() if key != 'given'}
     with pytest.raises(LanguageError, match=r"fragment '#2' does not load on its own") as raised:
         merge([SURFACE, unread, DEMAND])
@@ -124,7 +122,6 @@ def test_the_fragments_are_never_mutated():
     ],
 )
 def test_a_disagreement_between_fragments_is_refused(fragments, says):
-    """No order of the fragments settles any of these, so each is a refusal rather than a rule."""
     with pytest.raises(LanguageError) as raised:
         merge(fragments)
     message = str(raised.value)
@@ -146,7 +143,6 @@ def _mapped(missing: str | None) -> dict[str, object]:
     ],
 )
 def test_two_fragments_that_read_a_missing_key_apart_are_refused(fragments):
-    """Neither reading settles the other: a key left out is refused under one, and belongs to no group under the other."""
     with pytest.raises(LanguageError, match=r"say different things about the mapping 'port\[bus\]'") as raised:
         merge(fragments)
     assert 'Make the two identical' in str(raised.value), 'the refusal names the rewrite'
@@ -188,7 +184,6 @@ def test_a_composed_objective_reads_the_sum_its_fragments_add_to(composed):
     ],
 )
 def test_two_fragments_that_set_the_objective_are_refused(fragments):
-    """`merge` summed the objectives, by a rule that no other section has; a second objective now collides."""
     with pytest.raises(LanguageError, match=r'both set the objective') as raised:
         merge(fragments)
     message = str(raised.value)
@@ -198,7 +193,6 @@ def test_two_fragments_that_set_the_objective_are_refused(fragments):
 
 
 def test_fragments_written_against_two_language_versions_are_refused(monkeypatch):
-    """This reader knows one version, so a second is stood up for the fragments to disagree about."""
     monkeypatch.setattr(spec_module, 'SUPPORTED_VERSIONS', (0, 1))
     with pytest.raises(LanguageError, match=r'Write every fragment against the same version') as raised:
         merge([{**SUPPLY, 'version': 0}, {**DEMAND, 'version': 1}])
@@ -214,13 +208,11 @@ def test_the_description_belongs_to_the_composition():
 
 
 def test_merge_composes_the_model_and_override_configures_the_run():
-    """The two verbs meet by taking and returning what the other does."""
     run = override(merge(LIBRARY), [{'variables': {'gen_p': {'where': 'gen_p_max > 0'}}}])
     assert to_spec(run).variables['gen_p'].where == 'gen_p_max > 0'
 
 
 def test_every_section_a_fragment_owns_reaches_the_composition():
-    """`merge` listed its sections by hand, so `assumptions:` fell out of every composed spec."""
     assumed = {**DEMAND, 'assumptions': {'dem_load_positive': 'dem_load >= 0'}}
     composed = merge([SURFACE, SUPPLY, assumed])
     assert sorted(composed.assumptions) == ['dem_load_positive'], "the fragment's assumption is in the one spec"
@@ -238,7 +230,6 @@ def _written(folder: Path, fragments: list[dict[str, object]]) -> list[Path]:
     'verb', [pytest.param(merge, id='merge'), pytest.param(lambda p: override(p, p), id='override')]
 )
 def test_one_path_where_a_list_is_asked_for_is_refused(tmp_path, verb):
-    """A string is a sequence of letters, and each letter was read as the path of a file."""
     path = str(_written(tmp_path, [SURFACE])[0])
     with pytest.raises(TypeError, match=r'this is one path') as raised:
         verb(path)
@@ -266,7 +257,6 @@ FEASIBILITY = {k: v for k, v in DISPATCH_MODEL.items() if k != 'objective'}
 
 
 def test_the_base_and_the_patches_are_never_mutated():
-    """The guarantee belongs to the function rather than to the caller's discipline."""
     patches = [CARBON, {'variables': {'p': {'where': 'p_max > 0'}}}]
     before = copy.deepcopy((DISPATCH_MODEL, patches))
     override(DISPATCH_MODEL, patches)
@@ -294,7 +284,6 @@ def test_the_base_and_the_patches_are_never_mutated():
     ],
 )
 def test_a_partial_entry_that_lands_on_nothing_is_refused(patch, says):
-    """The typo case: laying a partial entry on nothing would invent an entry nothing refers to."""
     with pytest.raises(LanguageError, match=r'does not declare') as raised:
         override(DISPATCH_MODEL, [patch])
     assert says in str(raised.value), 'the refusal says what the entry is short of, or what it nearly named'
@@ -325,7 +314,6 @@ def test_a_stale_removal_is_refused():
     ],
 )
 def test_a_null_field_takes_its_default(patch, field, default):
-    """`null` makes what it names absent: an entry is removed, and a field takes its default."""
     base = varied(
         DISPATCH_MODEL,
         **{'description': 'dispatch', 'variables.p.where': 'p_max > 0', 'variables.p.domain': 'integer'},
@@ -365,7 +353,6 @@ def test_a_null_field_takes_its_default(patch, field, default):
     ],
 )
 def test_a_later_patch_is_laid_on_what_the_earlier_ones_make(patches, field, value):
-    """Patches are laid in the order given, so a project patch overrides a pathway patch without a nested call."""
     assert field(override(DISPATCH_MODEL, patches)) == value
 
 
@@ -420,7 +407,6 @@ def test_a_patch_adds_a_dimension_and_may_restate_one_it_shares():
     ],
 )
 def test_a_patch_that_restates_a_shared_entry_gives_it_its_own_description(base, patch, read, description):
-    """A restatement with other prose was refused as a change of the space, and then accepted with its prose dropped."""
     assert read(override(base, [patch])) == description, "the patch's description, not the base's"
 
 
@@ -433,7 +419,6 @@ def test_a_patch_that_restates_a_shared_entry_gives_it_its_own_description(base,
     ],
 )
 def test_a_patch_that_withdraws_ordered_is_refused(restated):
-    """`ordered: null` over an ordered dimension was refused by the schema, without the rewrite."""
     with pytest.raises(LanguageError, match=r"says the dimension 'snapshot' is not ordered") as raised:
         override(DISPATCH_MODEL, [{'dimensions': {'snapshot': restated}}])
     assert 'Leave `ordered` out of the patch' in str(raised.value), 'the refusal names the rewrite'
@@ -460,7 +445,6 @@ def test_a_patch_that_withdraws_ordered_is_refused(restated):
     ],
 )
 def test_a_patch_that_rewrites_a_dimension_is_refused(patch, says):
-    """A dimension changed under the expressions already written over it is a different spec, silently."""
     with pytest.raises(LanguageError) as raised:
         override(DISPATCH_MODEL, [patch])
     assert says in str(raised.value), 'the refusal names the rewrite rather than only what is wrong'
@@ -474,14 +458,12 @@ def test_a_patch_that_rewrites_a_dimension_is_refused(patch, says):
     ],
 )
 def test_a_patch_that_restates_a_mapping_apart_is_refused_with_the_rewrite(restated):
-    """A mapping the schema refuses on its own was refused by the schema, without the patch or the rewrite."""
     with pytest.raises(LanguageError, match=r"patch '#1' declares the mapping 'port\[bus\]'") as raised:
         override(SURFACE, [{'mappings': {'port': {'bus': restated}}}])
     assert 'Restate the mapping as its base declares it' in str(raised.value), 'the refusal names the rewrite'
 
 
 def test_a_misspelled_key_in_a_restated_mapping_names_the_key_it_meant():
-    """A restatement that misspells a key is a typo, not a second declaration, so the near-miss is named."""
     with pytest.raises(SchemaError, match=r"unknown key 'dmi' in a mapping entry. Did you mean 'dim'\?"):
         override(SURFACE, [{'mappings': {'port': {'bus': {'dmi': 'bus'}}}}])
 
@@ -502,7 +484,6 @@ def test_a_patch_adds_a_mapping_and_removes_none():
     ],
 )
 def test_a_whole_section_set_to_null_is_refused(patch):
-    """Nulling a section reads as emptying it, and laying it silently changed nothing at all."""
     with pytest.raises(LanguageError, match=r'removes nothing') as raised:
         override(DISPATCH_MODEL, [patch])
     assert 'one at a time' in str(raised.value), 'the refusal names the rewrite, which is one null per entry'
@@ -544,7 +525,6 @@ def test_an_objective_a_base_does_not_declare_is_refused(patch, says):
 
 
 def test_a_base_that_does_not_load_is_refused_though_a_patch_would_mend_it():
-    """A base is a spec a framework ships, so one that does not load is refused before a patch reaches it."""
     unpriced = {**DISPATCH_MODEL, 'parameters': {k: v for k, v in DISPATCH_MODEL['parameters'].items() if k != 'cost'}}
     with pytest.raises(LanguageError, match=r"'cost' not found"):
         override(unpriced, [{'parameters': {'cost': {'dims': ['generator']}}}])
@@ -558,15 +538,9 @@ def test_a_base_that_does_not_load_is_refused_though_a_patch_would_mend_it():
     ],
 )
 def test_a_patch_creates_a_given_entry_of_every_kind(kind, entry):
-    """`override` lays `given:` over by the kinds `merge` folds, so a kind added to one reaches the other."""
     laid = override(GIVEN_BASE, [{'given': {kind: {'r': entry}}}])
     assert getattr(laid.given, kind)['r'].dims == ('g',), 'the patch creates the entry with the frame it wrote'
     assert sorted(laid.given.variables) == ['p'], 'the kinds the patch did not name are still there'
-
-
-# ---------------------------------------------------------------------------
-# What a file reads and does not build: a parameter, a column, a named expression, and a row family.
-# ---------------------------------------------------------------------------
 
 
 #: One component file: it pins the flow at its own port, and the column it
@@ -576,7 +550,6 @@ def test_a_patch_creates_a_given_entry_of_every_kind(kind, entry):
 
 
 def test_given_holds_five_kinds_and_refuses_a_sixth():
-    """The section is closed, so a kind nobody has admitted yet is the schema's own refusal."""
     with pytest.raises(LanguageError) as raised:
         to_spec({**SUPPLY, 'given': {'macros': {'twice': {'params': ['x'], 'template': '2 * x'}}}})
     assert 'Valid keys: conditions, constraints, expressions, parameters, variables' in str(raised.value), (
@@ -585,7 +558,6 @@ def test_given_holds_five_kinds_and_refuses_a_sixth():
 
 
 def test_a_given_name_is_held_to_the_name_rule():
-    """`_names_are_names` walks the top-level mappings, and `given:` nests its two one level down."""
     with pytest.raises(LanguageError, match=r"given: variables: 'no-flow' is not a name"):
         to_spec({**SUPPLY, 'given': {'variables': {'no-flow': {'dims': ['snapshot', 'port']}}}})
 
@@ -681,7 +653,6 @@ def test_two_fragments_must_read_one_column_the_same_way():
     ],
 )
 def test_a_fragment_that_reads_what_it_builds_is_refused(given, says):
-    """`to_spec` refuses such a file, so a composition refuses it too rather than folding the reading away."""
     with pytest.raises(LanguageError, match=r"fragment '#2' does not load on its own") as raised:
         merge([SURFACE, {**SUPPLY, 'given': given}])
     assert says in str(raised.value), "the fragment's own refusal names the name it reads twice"
@@ -703,7 +674,6 @@ LAYER = {
 
 
 def test_the_dual_takes_its_frame_from_the_given_entry():
-    """Without the frame the reported expression has no dims, and nothing downstream could shape it."""
     assert to_markdown(LAYER).count(r'\lambda_{\mathrm{balance},b,t}') == 1, 'the dual prints once, over its frame'
 
 
@@ -720,16 +690,6 @@ def test_a_row_family_both_built_and_given_is_refused():
         match=r"Given constraint 'balance' is also declared under 'constraints:'. Delete one of the two\.",
     ):
         to_spec(both)
-
-
-def test_a_dual_naming_nothing_says_where_to_declare_it():
-    mistyped = {**LAYER, 'expressions': {'price': {'expression': 'dual(balnce)'}}}
-    with pytest.raises(LanguageError) as raised:
-        to_spec(mistyped)
-    message = str(raised.value)
-    assert "'constraints:'" in message and "'given: constraints:'" in message, (
-        'the message names both places the row family could be declared'
-    )
 
 
 def test_merging_folds_a_row_family_into_the_file_that_builds_it():
@@ -763,7 +723,6 @@ REACHED_ONLY_BY_A_GIVEN_FRAME = {
 
 
 def test_a_dimension_only_a_given_entry_indexes_is_in_use():
-    """The never-an-axis pass reads the frames a build emits, and these two are in neither."""
     unreached = {note.subject for note in advice(REACHED_ONLY_BY_A_GIVEN_FRAME) if note.kind == 'never-an-axis'}
     assert not unreached, 'a dimension a given column or row family is indexed by is used'
 
@@ -799,12 +758,6 @@ def test_a_fragment_reads_a_parameter_it_does_not_declare():
 def test_a_given_parameter_prints_under_the_given_heading():
     given = section(to_markdown(PRICED), 'Given')
     assert '`gen_cost`' in given and '`gen_on`' in given
-
-
-def test_a_parameter_both_declared_and_given_in_one_file_is_refused():
-    both = {**PRICED, 'parameters': {**PRICED['parameters'], 'gen_cost': {'dims': ['generator']}}}
-    with pytest.raises(LanguageError, match=r"Given parameter 'gen_cost' collides with the parameter"):
-        to_spec(both)
 
 
 #: The fleet file, which declares the data `PRICED` reads.
@@ -873,15 +826,7 @@ def test_a_fragment_reading_an_expression_prints_in_every_format(fmt):
     assert typeset(BALANCE, fmt), f'{fmt} rendered nothing'
 
 
-def test_a_given_expression_is_no_mask():
-    """A mask is built before any variable exists, and a given expression may read variables."""
-    masked = {**BALANCE, 'constraints': {'balance': {**BALANCE['constraints']['balance'], 'where': 'injection > 0'}}}
-    with pytest.raises(LanguageError, match='before variables exist'):
-        to_spec(masked)
-
-
 def test_a_definition_over_a_dimension_the_reader_does_not_state_is_refused():
-    """The reader's frame bounds what it reads, so a body carrying more is a disagreement `merge` names."""
     narrow = {**BALANCE, 'given': {'expressions': {'injection': {'dims': ['bus']}}}}
     narrow = {**narrow, 'constraints': {'balance': {'dims': ['bus'], 'expression': 'injection == 0'}}}
     with pytest.raises(
@@ -902,7 +847,6 @@ FLAT_INJECTOR = {
 
 
 def test_the_composed_load_refuses_a_row_a_narrower_definition_repeats():
-    """With nothing else carrying `snapshot`, the row would repeat per snapshot, which the composed spec refuses."""
     with pytest.raises(LanguageError, match='which its dims: declares'):
         merge([BALANCE, FLAT_INJECTOR])
 
@@ -918,11 +862,6 @@ def test_a_given_expression_a_sibling_introduces_as_a_variable_is_refused():
         match=r"reads 'injection' as a given expression, where '#2' introduces it under 'variables:'",
     ):
         merge([BALANCE, as_column])
-
-
-# ---------------------------------------------------------------------------
-# `rename`: one fragment written over placeholder names, serving several classes.
-# ---------------------------------------------------------------------------
 
 
 #: One class written over placeholder names: the `unit` dimension and the
@@ -1049,7 +988,6 @@ def test_a_name_is_renamed_wherever_the_spec_writes_it(where, expected):
     ],
 )
 def test_a_token_that_only_looks_like_a_renamed_name_stays(text, expected):
-    """`p_max` holds `p`, `offset=` is the keyword of `shift`, and the `e6` of `1e6` is an exponent."""
     spec = {
         'dimensions': {'t': {'dtype': 'int', 'ordered': True}},
         'parameters': {'p_max': {'dims': ['t']}, 'offset': {'dims': [], 'dtype': 'int'}, 'e6': {'dims': []}},
@@ -1061,7 +999,6 @@ def test_a_token_that_only_looks_like_a_renamed_name_stays(text, expected):
 
 
 def test_a_quoted_label_spelt_like_a_renamed_name_stays():
-    """A label is data: `'gas'` names a coordinate, not the dimension `gas`."""
     spec = {
         'dimensions': {'gas': {'dtype': 'str'}, 'tech': {'dtype': 'str'}},
         'mappings': {'tech': {'gas': {'dim': 'gas'}}},
@@ -1072,7 +1009,6 @@ def test_a_quoted_label_spelt_like_a_renamed_name_stays():
 
 
 def test_a_fixed_choice_spelt_like_a_renamed_name_stays():
-    """`domain: integer` is one of the words the schema offers, not the parameter `integer`."""
     spec = {
         'dimensions': {'t': {'dtype': 'int'}},
         'parameters': {'integer': {'dims': ['t']}},
@@ -1159,7 +1095,6 @@ def test_a_map_the_spec_cannot_take_is_refused(names, message):
 
 
 def test_a_name_that_is_also_a_column_of_a_mapping_is_refused():
-    """`line[bus0]` selects a column, and a rename of the parameter `bus0` would change it too."""
     spec = {
         'dimensions': {'line': {'dtype': 'str'}, 'bus': {'dtype': 'str'}},
         'mappings': {'line': {'bus0': {'dim': 'bus'}, 'bus1': {'dim': 'bus'}}},
@@ -1193,7 +1128,6 @@ def test_a_name_that_is_also_a_column_of_a_mapping_is_refused():
     ],
 )
 def test_a_missing_row_read_by_a_column_follows_the_rename(dimensions, mappings, parameter, names, by):
-    """`by:` names a mapping and its column, and `fill:` names labels of the data."""
     spec = {'dimensions': dimensions, 'mappings': mappings, 'parameters': {'c': parameter}}
     renamed = rename(spec, names)
     assert renamed.to_dict()['parameters']['c']['missing'] == {
@@ -1216,7 +1150,6 @@ def _ordered(fragment: dict[str, object]) -> dict[str, object]:
     ],
 )
 def test_a_dimension_one_fragment_declares_ordered_is_ordered_in_the_composition(fragments):
-    """Each fragment loads alone, and two that differed only in ``ordered`` were refused as saying different things."""
     assert merge(fragments).dimensions['snapshot'].ordered, 'ordered is a claim one fragment adds to the space'
 
 
@@ -1232,7 +1165,6 @@ def test_a_dimension_one_fragment_declares_ordered_is_ordered_in_the_composition
     ],
 )
 def test_a_label_spelt_like_a_renamed_name_stays(where, expected):
-    """`one_of:` lists labels of the data, and the name of a link labels its row."""
     spec = {
         'dimensions': {'tech': {'dtype': 'str', 'one_of': ['gas', 'wind']}, 'bp': {'dtype': 'int', 'ordered': True}},
         'parameters': {'gas_bp': {'dims': ['tech', 'bp']}, 'cost_bp': {'dims': ['tech', 'bp']}},

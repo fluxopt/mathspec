@@ -1,0 +1,27 @@
+# SPDX-FileCopyrightText: mathspec Contributors
+#
+# SPDX-License-Identifier: MIT
+
+verdicts:
+  an-expression-cycle-is-circular: { spec: DISPATCH_MODEL, patch: { expressions: { a: b + 1, b: a + 1 } }, says: "circular expression reference: a -> b -> a" }
+  an-expression-holding-a-comparison: { spec: DISPATCH_MODEL, patch: { expressions: { bad: p == load } }, says: holds a comparison }
+  an-expression-named-like-a-parameter: { spec: DISPATCH_MODEL, patch: { expressions: { load: p * cost } }, says: collides with the parameter of the same name }
+  an-expression-reading-an-unknown-name: { spec: DISPATCH_MODEL, patch: { expressions: { broken: "sum(nope, over=generator)" } }, says: Named expression 'broken' }
+  a-bad-macro-call-is-listed-beside-other-faults:
+    patch: { variables.p.where: "dbl(c, k) > 1 AND nope > 0", macros.dbl: { args: [x], template: x * 2 } }
+    says: ["Variable 'p': macro 'dbl' expects 1 positional argument(s)", "'nope' not found"]
+  a-macro-named-like-a-parameter: { spec: DISPATCH_MODEL, patch: { macros.load: { args: [a], template: a } }, says: collides with the parameter of the same name }
+  a-macro-named-like-an-expression: { spec: DISPATCH_MODEL, patch: { expressions: { thing: p * cost }, macros.thing: { args: [a], template: a } }, says: collides with the named expression }
+  a-macro-named-like-an-operator: { spec: DISPATCH_MODEL, patch: { macros.sum: { args: [a], template: a } }, says: collides with the built-in operator 'sum' }
+  a-dimension-named-like-an-operator: { spec: DISPATCH_MODEL, patch: { dimensions.sum: { dtype: int } }, says: collides with the built-in operator 'sum' }
+  a-dimension-named-like-a-where-operator:
+    spec: DISPATCH_MODEL
+    patch: { dimensions.position: { dtype: int } }
+    says: Dimension 'position' collides with the built-in operator 'position'
+  a-macro-formal-named-like-a-dimension:
+    { spec: DISPATCH_MODEL, patch: { macros.m: { args: [generator], template: p * generator } }, says: formal 'generator' collides with declared dimension 'generator' }
+  an-expression-nothing-reads-is-still-checked: { patch: { expressions: { e1: sum(k) } }, says: "Named expression 'e1': sum() has no over= or by=, and its operand has no dimensions" }
+  a-macro-reading-a-label-as-a-value: { patch: { macros.m: { args: [x], template: x * tag } }, says: "Macro 'm': 'tag' is declared dtype: str" }
+  a-macro-reading-an-unknown-column: { patch: { macros.m: { args: [x], template: "sum(x, over=g, by=g[nope])" } }, says: "names ['nope'], which is no column of 'g'" }
+  an-unknown-operator-names-the-rewrite:
+    { spec: DISPATCH_MODEL, patch: { constraints.c: { dims: [snapshot], expression: my_python_helper(p) <= load } }, says: [my_python_helper, "macros:", docs/about/limits.md] }

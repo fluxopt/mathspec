@@ -1,0 +1,34 @@
+# SPDX-FileCopyrightText: mathspec Contributors
+#
+# SPDX-License-Identifier: MIT
+
+verdicts:
+  a-link-reading-a-refused-expression:
+    spec: DISPATCH_MODEL
+    patch:
+      {
+        dimensions: { snapshot: { dtype: int, ordered: true }, bp: { dtype: int, ordered: true } },
+        parameters: { load: { dims: [snapshot] }, bp_x: { dims: [bp] }, bp_y: { dims: [bp] } },
+        variables.p.dims: [snapshot],
+        variables.p.bounds.upper: 100,
+        variables.op_cost: { dims: [snapshot], bounds: { lower: 0 } },
+        piecewise.cost_curve: { along: bp, dims: [snapshot], links: { p: [bad, bp_x], op_cost: [op_cost, bp_y] } },
+        constraints.balance.expression: p == load,
+        objective.expression: "sum(op_cost, over=snapshot)",
+        expressions: { bad: nope },
+      }
+    says: ["Named expression 'bad': 'nope' not found", "piecewise 'cost_curve' link 'p': named expression 'bad' does not load. Fix the error listed for 'bad' first."]
+    raises: SchemaError
+  an-activity-over-more-than-the-curve-dims:
+    spec: DISPATCH_MODEL
+    patch:
+      {
+        dimensions.bp: { dtype: int, ordered: true },
+        parameters: { load: { dims: [snapshot] }, bp_x: { dims: [generator, bp] }, bp_y: { dims: [generator, bp] }, bp_z: { dims: [bp] } },
+        variables.p.bounds.upper: 100,
+        variables.op_cost: { dims: [snapshot, generator], bounds: { lower: 0 } },
+        variables.u: { dims: [snapshot, generator], domain: binary },
+        piecewise.cost_curve: { along: bp, dims: [snapshot], links: { p: [load, bp_z], op_cost: [load * 2, bp_z] }, activity: u },
+        objective.expression: sum(op_cost),
+      }
+    says: "activity 'u' is over ['generator'], which is not in dims: ['snapshot']"

@@ -173,7 +173,6 @@ def test_program_structure(dispatch_program):
     ],
 )
 def test_a_where_is_one_resolved_condition_with_every_literal_folded(dispatch_spec, where, expected):
-    """One mask had two lowerings: `True` was dropped at the root and kept under a connective."""
     mask = where_of(where, Namespace(dispatch_spec), 't')
     assert (mask.root if mask is not None else None) == expected, (
         'the Mask carries exactly the resolved condition, folded at resolution however the file spelled it'
@@ -181,7 +180,6 @@ def test_a_where_is_one_resolved_condition_with_every_literal_folded(dispatch_sp
 
 
 def test_an_unknown_where_name_is_an_error_at_lowering_too(dispatch_spec):
-    """It used to be a scalar-False mask in the eager lane: a model that builds, solves, and is silently empty."""
     with pytest.raises(LanguageError, match="'no_such_param' not found"):
         where_of('no_such_param', Namespace(dispatch_spec), 't')
 
@@ -209,7 +207,6 @@ def test_an_unknown_where_name_is_an_error_at_lowering_too(dispatch_spec):
     ],
 )
 def test_a_lowered_mask_answers_its_dims_conjuncts_and_atoms(variable, where, dims, conjuncts, atoms):
-    """`Mask.dims` is read off the leaves, which carry their entries' dims; `atoms` crosses the `OR` that `conjuncts` stops at."""
     mask = to_spec(varied(SMALL_MODEL, **{f'variables.{variable}.where': where})).program.variables[variable].where
 
     assert mask.dims == tuple(sorted(dims))
@@ -238,7 +235,6 @@ def test_condition_children_is_the_one_walk_under_a_condition(where, under):
 
 
 def test_mask_construction_folds_so_a_literal_stands_at_the_root_or_nowhere():
-    """The fold lives in the constructor, so the invariant holds however a mask is built."""
     x = ParameterDefined('committable', ('g',))
     empty, every = Mask(BooleanLiteral(False)), Mask(BooleanLiteral(True))
 
@@ -259,13 +255,11 @@ def test_mask_construction_folds_so_a_literal_stands_at_the_root_or_nowhere():
 
 
 def test_a_mask_over_an_unresolved_tree_is_refused_at_construction():
-    """A tree whose leaves are unresolved is refused where it is wrapped, not where it is read."""
     with pytest.raises(AssertionError, match='reached a condition walk unresolved'):
         Mask(parse('a AND b'))
 
 
 def test_a_comparison_of_expressions_lowers_to_program_expressions_on_both_sides():
-    """The resolved tree holds the core syntax tree; the program holds the vocabulary a consumer reads, and every mask is rebuilt so."""
     program = to_spec(
         varied(
             SHAPES_MODEL,
@@ -297,7 +291,6 @@ def test_a_comparison_of_expressions_lowers_to_program_expressions_on_both_sides
 
 
 def test_a_condition_read_through_a_mapping_is_lowered_and_keeps_the_table_in_reach():
-    """The comparison under the read is rebuilt, and the dimension table is data a tool attaches as well as the operand."""
     program = to_spec(
         varied(
             SHAPES_MODEL,
@@ -324,7 +317,6 @@ def test_a_condition_read_through_a_mapping_is_lowered_and_keeps_the_table_in_re
 
 
 def test_assumptions_carry_the_file_s_entries_and_the_curves_behind_them():
-    """One mapping holds every fact about the data, so a consumer attaching it has one loop and one refusal."""
     program = expanded(EXAMPLES / 'piecewise_lp.yaml', 'piecewise').program
     derived = [name for name in program.assumptions if name.startswith('cost_curve_')]
 
@@ -340,7 +332,6 @@ def test_assumptions_carry_the_file_s_entries_and_the_curves_behind_them():
 
 
 def test_an_assumption_refuses_in_the_words_the_file_wrote():
-    """``description:`` reached no consumer: the entry held it and neither the program nor the sentence did."""
     reason = 'a shape with no room between its bounds cannot be cut'
     program = to_spec(varied(SHAPES_MODEL, assumptions={'sound': {'holds': 'c <= k', 'description': reason}})).program
     assumption = program.assumptions['sound']
@@ -352,7 +343,6 @@ def test_an_assumption_refuses_in_the_words_the_file_wrote():
 
 
 def test_a_cased_side_reads_the_data_its_regions_are_decided_by():
-    """`names_read` promised every parameter and dimension table the sides read, and dropped the `when:` of a cased entry: the walk descends a `Cases` by its values alone."""
     program = to_spec(
         varied(
             SHAPES_MODEL,
@@ -454,7 +444,6 @@ def test_walk_regions_carries_the_regions_a_node_stands_under():
 
 
 def test_the_mappings_of_a_dimension_are_one_table():
-    """One dimension table for each dimension with mappings, its columns and its key, and nothing nested under a dimension."""
     program = to_spec(
         varied(
             TINY,
@@ -481,7 +470,6 @@ def _footprint_of(constraint: str, objective: str) -> Footprint:
 
 
 def test_the_footprint_says_which_position_a_quadratic_stands_in():
-    """A sink may take a quadratic objective and refuse a quadratic constraint."""
     assert _footprint_of('p <= 1', 'sum(p * p, over=g)').quadratic == {'objective'}, 'a quadratic objective alone'
     assert _footprint_of('p * p <= 1', 'sum(p, over=g)').quadratic == {'constraint'}, 'a quadratic constraint alone'
     assert _footprint_of('p * p <= 1', 'sum(p * p, over=g)').quadratic == {'objective', 'constraint'}, (
@@ -517,7 +505,6 @@ def _cases_in(program: Program) -> Cases:
 
 
 def test_a_cased_expression_lowers_to_one_region_per_case():
-    """The regions come out in file order, values lowered like any other expression."""
     cases = _cases_in(to_spec(CASED).program)
 
     assert len(cases.regions) == 3, 'one region per case, the `otherwise` among them'
@@ -527,7 +514,6 @@ def test_a_cased_expression_lowers_to_one_region_per_case():
 
 
 def test_a_lowered_spec_still_pickles_and_lowers_to_the_same_program():
-    """A model crosses a process the same whether or not it has been lowered."""
     import pickle
 
     spec = Spec.model_validate(
@@ -548,7 +534,6 @@ def test_a_lowered_spec_still_pickles_and_lowers_to_the_same_program():
 
 
 def test_a_lowered_program_pickles_and_is_the_same_program():
-    """A program crosses a process as itself, walked or not."""
     import pickle
 
     program = to_spec(
@@ -571,7 +556,6 @@ def test_a_lowered_program_pickles_and_is_the_same_program():
 
 
 def test_two_groups_of_a_program_merge_with_or_as_they_did_behind_the_proxy():
-    """`program.constraints | program.variables` is a dict of both, as it was when the groups were `MappingProxyType`s — a consumer that walks every entry this way (specsolve's parity harness does) broke on alpha.78, where the frozen mapping answered `|` with a `TypeError`."""
     program = to_spec(
         {
             'dimensions': {'t': {'dtype': 'int', 'ordered': True}},
@@ -585,11 +569,6 @@ def test_two_groups_of_a_program_merge_with_or_as_they_did_behind_the_proxy():
     assert isinstance(merged, dict), 'a merge is a plain dict, as the proxy gave'
     assert list(merged) == ['meet', 'p'], 'both groups, the left one first'
     assert list({'q': None} | program.variables) == ['q', 'p'], 'and a dict on the left merges too'
-
-
-# ---------------------------------------------------------------------------
-# Every node a `Program` can carry is one some file actually lowers to.
-# ---------------------------------------------------------------------------
 
 
 FIXTURE = Path(__file__).resolve().parent / 'fixtures' / 'every_program_node.yaml'
@@ -615,7 +594,6 @@ def kinds() -> tuple[set[str], set[str]]:
 
 
 def test_every_program_node_is_one_some_file_lowers_to(kinds):
-    """A node nothing produces is a node no consumer has been asked to build."""
     reached, declared = kinds
     assert declared <= reached, (
         f'{FIXTURE.name} lowers to none of {sorted(declared - reached)}. A node no file reaches is '
@@ -624,6 +602,5 @@ def test_every_program_node_is_one_some_file_lowers_to(kinds):
 
 
 def test_the_fixture_carries_nothing_the_program_has_no_node_for(kinds):
-    """The other direction, so the fixture cannot drift into asserting nothing."""
     reached, declared = kinds
     assert reached <= declared, f'{FIXTURE.name} lowers to {sorted(reached - declared)}, which is not a program node'

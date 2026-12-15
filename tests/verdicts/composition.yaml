@@ -1,0 +1,66 @@
+# SPDX-FileCopyrightText: mathspec Contributors
+#
+# SPDX-License-Identifier: MIT
+
+models:
+  layer: &layer
+    description: A carbon cap laid over a model that already exists.
+    dimensions:
+      snapshot: { dtype: int }
+      bus: { dtype: str }
+    given:
+      variables:
+        p: { dims: [snapshot, bus] }
+      constraints:
+        balance:
+          dims: [snapshot, bus]
+          description: the host clears each bus
+    parameters:
+      rate: { dims: [bus] }
+    constraints:
+      cap:
+        dims: []
+        expression: sum(p * rate) <= 100
+    expressions:
+      price:
+        expression: dual(balance)
+  priced: &priced
+    dimensions:
+      snapshot: { dtype: int }
+      generator: { dtype: str }
+    given:
+      parameters:
+        gen_cost:
+          dims: [generator]
+          description: what one unit of output costs
+        gen_on: { dims: [generator], dtype: bool }
+      variables:
+        gen_p: { dims: [snapshot, generator] }
+    parameters:
+      weight: { dims: [snapshot] }
+    objective:
+      sense: minimize
+      expression: sum(gen_p * gen_cost * weight)
+    constraints:
+      off_units_idle:
+        dims: [snapshot, generator]
+        where: not gen_on
+        expression: gen_p <= 0
+  balance: &balance
+    dimensions:
+      snapshot: { dtype: int }
+      bus: { dtype: str }
+    given:
+      expressions:
+        injection:
+          dims: [snapshot, bus]
+          description: what the components put into a bus
+    constraints:
+      balance:
+        dims: [snapshot, bus]
+        expression: injection == 0
+
+verdicts:
+  a-dual-of-no-constraint-says-where-to-declare-it: { spec: *layer, patch: { expressions.price.expression: dual(balnce) }, says: ["'constraints:'", "'given: constraints:'"] }
+  a-parameter-declared-and-given-collides: { spec: *priced, patch: { parameters.gen_cost: { dims: [generator] } }, says: Given parameter 'gen_cost' collides with the parameter }
+  a-given-expression-is-no-where: { spec: *balance, patch: { constraints.balance.where: injection > 0 }, says: before variables exist }

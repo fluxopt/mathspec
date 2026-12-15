@@ -125,7 +125,6 @@ def test_a_named_condition_is_read_wherever_a_where_string_is(patch):
 
 
 def test_a_named_condition_declares_no_frame():
-    """A declared frame wider than the condition printed a use over an index no quantifier binds."""
     young = {
         'conditions.young': {'dims': FRAME, 'condition': 'lifetime > 10'},
         'constraints.total': {'dims': ['generator'], 'where': 'young', 'expression': 'sum(p, over=period) <= p_nom'},
@@ -135,57 +134,13 @@ def test_a_named_condition_declares_no_frame():
 
 
 def test_a_variable_that_asks_through_a_named_condition_whether_it_exists_is_refused():
-    """The condition resolver refused the bare name only: a named condition is read under its own name."""
     with pytest.raises(
         LanguageError, match=r"variable 'p' asks whether it exists in its own `where:`, through a named condition"
     ):
         to_spec(varied(CORE, **{'conditions.live': 'p', 'variables.p.where': 'live'}))
 
 
-@pytest.mark.parametrize(
-    ('patch', 'says'),
-    [
-        pytest.param({'conditions': {'a': 'b', 'b': 'a'}}, 'circular condition reference: a -> b -> a', id='a-cycle'),
-        pytest.param({'conditions': {'a': 'a'}}, 'circular condition reference: a -> a', id='a-mask-reading-itself'),
-        pytest.param({'conditions': {'a': 'True'}}, 'folds to true, so it admits every row', id='always-true'),
-        pytest.param({'conditions': {'a': 'NOT True'}}, 'folds to false, so it admits no row', id='always-false'),
-        pytest.param(
-            {'conditions': {'a': 'c > 0'}, 'expressions.e': 'c * a'},
-            "'a' is a named condition, which is true or false where it is read, and not a number",
-            id='a-mask-in-arithmetic',
-        ),
-        pytest.param(
-            {'conditions': {'a': 'c > 0'}, 'variables.p.where': 'a == 1'},
-            "'a' is a named condition, which is true or false where it is read, and not a number",
-            id='a-mask-compared',
-        ),
-        pytest.param(
-            {'given.conditions.m': {'dims': ['g']}, 'expressions.e': 'c * m'},
-            "'m' is a named condition, which is true or false where it is read, and not a number",
-            id='a-given-mask-in-arithmetic',
-        ),
-        pytest.param(
-            {'given.expressions.ge': {'dims': ['g']}, 'conditions': {'a': 'ge > 0'}},
-            "where references the given expression 'ge'",
-            id='a-mask-reading-a-given-expression',
-        ),
-        pytest.param({'conditions': {'c': 'flag'}}, "Condition 'c' collides with the parameter", id='a-name-taken'),
-        pytest.param({'conditions': {'a': 'nope'}}, "Condition 'a': 'nope' not found", id='an-unknown-name'),
-        pytest.param(
-            {'conditions': {'a': 'c > 0'}, 'variables.r.where': 'a'},
-            "outside the declared dims ['h']",
-            id='a-use-over-a-frame-the-condition-leaves',
-        ),
-    ],
-)
-def test_what_a_named_condition_may_not_be_is_refused_at_load(patch, says):
-    with pytest.raises(LanguageError, match=None) as raised:
-        to_spec(varied(SMALL_MODEL, **patch))
-    assert says in str(raised.value), 'the refusal names the mask and what to write instead'
-
-
 def test_cases_split_by_a_named_condition_are_proved_apart_through_its_condition():
-    """The overlap check evaluates a when on a grid of the data it reads, and a mask's data is its condition's."""
     case = {
         'dims': ['g'],
         'cases': {'on': {'when': 'a', 'expression': 1}, 'off': {'when': 'flag', 'expression': 2}},
@@ -212,7 +167,6 @@ def test_a_fragment_reads_another_file_s_named_condition_as_boolean_data():
 
 
 def test_check_notes_the_named_condition_a_fragment_reads():
-    """Every other given kind had a note saying who provides it, and a given condition had none."""
     notes = {(note.kind, note.subject): note.text for note in advice(RAMPING)}
     assert "condition 'stands' is read here and declared elsewhere" in notes[('given', 'stands')]
 
@@ -242,7 +196,6 @@ def test_a_reading_the_definer_does_not_answer_is_refused(reader, says):
 
 
 def test_a_reader_that_states_a_frame_wider_than_the_named_condition_s_is_refused():
-    """A reader stated a superset of the condition's dims, and the merge took it."""
     definer = varied(CORE, **{'conditions.stands': 'lifetime > 0'})
     reader = varied(RAMPING, **{'constraints.ramp_up.where': 'stands'})
     with pytest.raises(LanguageError) as raised:
@@ -274,11 +227,6 @@ def test_the_fixtures_are_never_mutated():
     before = copy.deepcopy((CORE, RAMPING))
     merge([CORE, RAMPING])
     assert before == (CORE, RAMPING)
-
-
-# ---------------------------------------------------------------------------
-# What the exclusivity check proves apart, what it refuses, and what it will not decide.
-# ---------------------------------------------------------------------------
 
 
 #: A storage model carrying one atom of every kind a `when` can be built from.
@@ -481,7 +429,6 @@ class TestProvesApart:
         assert refusals(spec, cases) == [], f'{cases} claims no coordinate twice'
 
     def test_a_when_of_true_is_not_a_fallback(self, spec: Spec):
-        """The fallback is the entry's `otherwise:`, and nothing inside `cases:` stands in for it."""
         cases = {'first': 'position(snapshot) == 0', 'everything': 'True'}
         assert refusals(spec, cases), 'a case whose `when` is True claims every coordinate'
 
@@ -495,25 +442,21 @@ def overlap(spec: Spec) -> str:
 
 class TestRefuses:
     def test_every_overlapping_pair_is_named(self, spec: Spec):
-        """Not the first: a set with three problems has three sentences."""
         cases = {'a': 'cyclic', 'b': 'committable', 'c': "kind == 'battery'"}
         assert len(refusals(spec, cases)) == 3, 'each of the three pairs overlaps'
 
     def test_defined_is_not_non_zero(self, spec: Spec):
-        """A bare name and `== 0` are different questions, so a zero capacity is in both."""
         [refusal] = refusals(spec, {'has_initial': 'soc_initial', 'zero': 'soc_initial == 0'})
         assert 'soc_initial is 0.0' in refusal
 
 
 class TestWillNotDecide:
     def test_both_ends_of_one_axis(self, spec: Spec):
-        """The one that matters: first and last are the same row on a one-member horizon, and how many members an axis has is data."""
         [refusal] = refusals(spec, {'first': 'position(snapshot) == 0', 'last': 'position(snapshot) == -1'})
         assert 'cannot be told apart before the data arrives' in refusal
         assert 'Count from one end only' in refusal
 
     def test_a_group_is_named_as_the_group_it_is(self, spec: Spec):
-        """`within=` counts within each group, and the refusal says which."""
         cases = {
             'first': 'position(snapshot, within=snapshot[period]) == 0',
             'last': 'position(snapshot, within=snapshot[period]) == -1',
@@ -522,7 +465,6 @@ class TestWillNotDecide:
         assert 'within each snapshot[period] group' in refusal
 
     def test_a_literal_written_first_is_named_as_the_order_it_is(self, spec: Spec):
-        """The advice was to do what the author had already done."""
         [refusal] = refusals(spec, {'big': '2 < capacity', 'small': '2 >= capacity'})
         assert "cases 'big' and 'small'" in refusal, 'the pair is refused once, not each case on its own'
         assert 'the literal is on the left' in refusal
@@ -539,17 +481,14 @@ class TestWillNotDecide:
         ],
     )
     def test_the_rewrite_is_the_same_test_with_the_sides_swapped(self, spec: Spec, when: str, rewrite: str):
-        """The literal is quoted as the file wrote it: rounded to six digits, `123456789` became `1.23457e+08`, a different test."""
         [refusal] = refusals(spec, {'one': when, 'two': 'cyclic'})
         assert rewrite in refusal
 
     def test_a_comparison_of_real_expressions_keeps_the_general_refusal(self, spec: Spec):
-        """Only the plain shape is named; anything else is still the data's to decide."""
         [refusal] = refusals(spec, {'over': 'capacity > soc_initial', 'under': 'capacity <= soc_initial'})
         assert 'it compares expressions, whose values only the data decides' in refusal
 
     def test_a_bool_compared_to_a_number(self, spec: Spec):
-        """Resolution admits it, and truth is not a magnitude to put in order."""
         [refusal] = refusals(spec, {'on': 'cyclic == 1', 'off': 'not cyclic'})
         assert 'Write the bare name, or `not cyclic`' in refusal
 
@@ -661,7 +600,6 @@ class TestSoundness:
 
     @pytest.mark.parametrize('seed', [1, 7])
     def test_mappings_proved_apart_stay_apart_on_every_row(self, seed: int):
-        """The same walk over the mappings of a line: each holds no label, or one the masks name or never name."""
         namespace = Namespace(to_spec(THREE_ENDS))
         atoms = [_mask(text, namespace, 'a probe') for text in self.MAPPING_ATOMS]
         columns = ('bus0', 'bus1', 'bus2')
@@ -713,7 +651,6 @@ class TestSoundness:
 
     @pytest.mark.parametrize('seed', [1, 7])
     def test_a_read_through_a_mapping_proved_apart_stays_apart_in_every_fleet(self, seed: int):
-        """The same walk, with each atom read straight off every fleet of one unit and two technologies."""
         namespace = Namespace(to_spec(FLEET))
         atoms = [_mask(text, namespace, 'a probe') for text in self.JOINED_ATOMS]
         fleets = list(_fleets())
@@ -749,7 +686,6 @@ class TestAMissingRow:
     CASES: ClassVar[dict[str, str]] = {'lossless': 'efficiency == 1', 'not_given': 'not efficiency'}
 
     def test_a_missing_row_compares_as_the_value_it_reads_as(self):
-        """Both cases claim a storage with no `efficiency` row: it is not given, and it reads 1."""
         spec = to_spec(varied(STORAGE, **{'parameters.efficiency': {'dims': ['storage'], 'missing': 1}}))
         [refusal] = refusals(spec, self.CASES)
         assert 'efficiency has no row' in refusal, 'the witness is the missing row'
@@ -773,7 +709,6 @@ class TestAMappingWithNoLabel:
         ],
     )
     def test_the_negations_of_two_complements_both_claim_a_missing_label(self, cases: dict[str, str]):
-        """Both cases claim a line with no `bus0`: `==` and `!=` are both false there."""
         [refusal] = refusals(to_spec(NETWORK), cases)
         assert 'has no label' in refusal, 'the witness is a missing label'
 
@@ -790,7 +725,6 @@ class TestAMappingWithNoLabel:
         ],
     )
     def test_a_comparison_and_the_missing_label_are_apart(self, cases: dict[str, str], model: dict[str, Any]):
-        """A comparison is true only where the mapping gives a label, so `not` of the bare read excludes it."""
         assert refusals(to_spec(model), cases) == [], 'no line both has a label and has none'
 
     @pytest.mark.parametrize(
@@ -809,7 +743,6 @@ class TestAMappingWithNoLabel:
         ],
     )
     def test_a_label_both_cases_read_is_still_found(self, cases: dict[str, str], witness: str):
-        """The mirror: the label is there for both cases, and the witness says so once."""
         [refusal] = refusals(to_spec(NETWORK), cases)
         assert witness in refusal
 
@@ -818,7 +751,6 @@ class TestTwoPairsOfColumns:
     """Each pair of columns is its own fact: a line can have `bus0 == bus1` and `bus0 != bus2` at once."""
 
     def test_two_pairs_that_share_a_column_both_claim_a_line(self):
-        """Both cases claim a line whose `bus0` is its `bus1` but not its `bus2`."""
         [refusal] = refusals(to_spec(THREE_ENDS), {'a': 'line[bus0] == line[bus1]', 'b': 'line[bus0] != line[bus2]'})
         assert 'line[bus0] vs line[bus1] is equal' in refusal, 'the witness names the columns of each pair'
         assert 'line[bus0] vs line[bus2] is different' in refusal, 'the witness names the columns of each pair'
@@ -858,7 +790,6 @@ class TestAConditionReadThroughAMapping:
         ],
     )
     def test_reads_that_can_reach_two_labels_still_overlap(self, cases: dict[str, str], witness: str):
-        """A unit is claimed by both where its reads reach labels both cases admit."""
         [refusal] = refusals(to_spec(FLEET), cases)
         assert witness in refusal
 

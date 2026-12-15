@@ -1,0 +1,29 @@
+# SPDX-FileCopyrightText: mathspec Contributors
+#
+# SPDX-License-Identifier: MIT
+
+verdicts:
+  an-expression-not-over-its-dims:
+    spec: DISPATCH_MODEL
+    patch: { expressions.limit: { dims: [snapshot, generator], expression: p_max } }
+    says: "Named expression 'limit': dims: gives ['snapshot'], but the expression is not indexed over ['snapshot']"
+    raises: DimensionError
+  a-cased-expression-not-over-its-dims:
+    spec: DISPATCH_MODEL
+    patch: { parameters.flag: { dims: [generator], dtype: bool }, expressions.limit: { dims: [snapshot, generator], cases: { flagged: { when: flag, expression: p_max } }, otherwise: 5 } }
+    says: "Named expression 'limit': dims: gives ['snapshot'], but no case value and no `when:` is indexed over ['snapshot']"
+    raises: DimensionError
+  a-row-over-more-dims-than-the-entry-it-reads:
+    spec: DISPATCH_MODEL
+    patch: { constraints.capped: { dims: [snapshot, generator], expression: cap <= 10 }, expressions: { cap: "sum(p, over=snapshot) - p_max" } }
+    says: "does not carry ['snapshot'], which its dims: declares"
+    raises: DimensionError
+  an-alias-with-a-dtype: { patch: { dimensions.from_g: { alias: g, dtype: int } }, says: "is an alias of 'g', and takes its dtype, labels and order from it. Delete dtype:, or set it on 'g'." }
+  an-alias-with-ordered: { patch: { dimensions.from_g: { alias: g, ordered: false } }, says: "Delete ordered:" }
+  an-alias-with-members: { patch: { dimensions.from_g: { alias: g, over: [g] } }, says: "Delete over:" }
+  an-alias-of-no-dimension: { patch: { dimensions.from_g: { alias: nope } }, says: "Dimension 'from_g': alias: 'nope' is no declared dimension." }
+  an-alias-of-itself: { patch: { dimensions.from_g: { alias: from_g } }, says: "Dimension 'from_g': alias: 'from_g' is the dimension itself." }
+  an-alias-of-an-alias: { patch: { dimensions.from_g: { alias: g }, dimensions.to_g: { alias: from_g } }, says: "Dimension 'to_g': alias: 'from_g' is an alias of 'g' itself. Write alias: g." }
+  a-mapping-under-an-alias:
+    patch: { dimensions.from_g: { alias: g }, mappings.from_g.h: { dim: h } }
+    says: "mappings: 'from_g' is an alias of 'g', and an alias has no mappings of its own. Declare them on the dimension it is an alias of: mappings: g:."

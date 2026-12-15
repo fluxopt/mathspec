@@ -145,7 +145,6 @@ def _bodies(resolved):
     ],
 )
 def test_a_call_expands_to_core_ast(expressions, macros, call, want):
-    """The math a call expands to is what `want` spells; a named expression's body arrives under the `ExpressionReference` node carrying its name, which `_bodies` inlines, as lowering does."""
     ns = Namespace(spec(expressions=expressions, macros=macros))
     assert _bodies(_resolved(call, ns)) == _resolved(want, ns)
 
@@ -160,24 +159,6 @@ def test_a_named_expression_arrives_under_the_node_carrying_its_name():
     ), 'the body is inlined resolved and the name kept, for the typesetter to define it once'
     assert isinstance(resolved, Sum)
     assert resolved.operand is expression_of('gen_cost', ns, 'another use'), 'every use reads the one node'
-
-
-@pytest.mark.parametrize(
-    ('expressions', 'match'),
-    [
-        pytest.param({'a': 'b + 1', 'b': 'a + 1'}, 'circular expression reference: a -> b -> a', id='a-cycle'),
-        pytest.param({'bad': 'p == load'}, 'holds a comparison', id='a-comparison'),
-        pytest.param({'load': 'p * cost'}, 'collides with the parameter of the same name', id='a-parameter-collision'),
-        pytest.param(
-            {'broken': 'sum(nope, over=generator)'},
-            "Named expression 'broken'",
-            id='a-typo-in-a-named-expression',
-        ),
-    ],
-)
-def test_a_bad_named_expression_is_refused_at_load(expressions, match):
-    with pytest.raises(LanguageError, match=match):
-        spec(expressions=expressions)
 
 
 @pytest.mark.parametrize(
@@ -205,7 +186,6 @@ def test_a_bad_named_expression_is_refused_at_load(expressions, match):
     ],
 )
 def test_a_cycle_is_reported_with_the_chain_that_closes_it(expressions, macros, chain):
-    """A cycle closed through a macro was reported as `a -> a`, the macro left out, and one closed through a case's `when` was a `RecursionError`."""
     with pytest.raises(
         LanguageError, match=rf'circular expression reference: {chain}\. Remove one reference\.$'
     ) as exc:
@@ -246,18 +226,7 @@ def test_a_refusal_names_its_context_once():
     ],
 )
 def test_a_call_stands_wherever_its_expansion_may(patch):
-    """Every call is substituted before anything reads the tree, so one may stand where an operator reads a name or a literal."""
     assert spec_of(SMALL_MODEL, **patch).program is not None, 'the spec loads, each call read as what it expands to'
-
-
-def test_a_bad_call_is_listed_beside_the_other_faults_of_its_entry():
-    """A call that does not fit its macro is one refusal among the entry's, on a side of a where as in an expression."""
-    macros = {'dbl': {'args': ['x'], 'template': 'x * 2'}}
-    with pytest.raises(LanguageError) as caught:
-        spec_of(SMALL_MODEL, macros=macros, **{'variables.p.where': 'dbl(c, k) > 1 AND nope > 0'})
-    message = str(caught.value)
-    assert "Variable 'p': macro 'dbl' expects 1 positional argument(s)" in message, 'the bad call, under its entry'
-    assert "'nope' not found" in message, 'and the fault beside it, which a raised refusal would have hidden'
 
 
 @pytest.mark.parametrize(
@@ -289,47 +258,6 @@ def test_no_macro_is_named_after_an_operator(name):
 def test_an_operator_only_a_where_string_calls_is_a_taken_name(name, where):
     assert where_of(where, Namespace(spec_of(SMALL_MODEL)), 'probe') is not None, 'the where string calls the operator'
     assert name in OPERATOR_NAMES - BUILTIN_NAMES, 'which no expression calls, and no entry is named after'
-
-
-@pytest.mark.parametrize(
-    ('patch', 'match'),
-    [
-        pytest.param(
-            {'macros': {'load': {'args': ['a'], 'template': 'a'}}},
-            'collides with the parameter of the same name',
-            id='a-parameter',
-        ),
-        pytest.param(
-            {'expressions': {'thing': 'p * cost'}, 'macros': {'thing': {'args': ['a'], 'template': 'a'}}},
-            'collides with the named expression',
-            id='a-named-expression',
-        ),
-        pytest.param(
-            {'macros': {'sum': {'args': ['a'], 'template': 'a'}}},
-            "collides with the built-in operator 'sum'",
-            id='a-built-in-operator',
-        ),
-        pytest.param(
-            {'dimensions.sum': {'dtype': 'int'}},
-            "collides with the built-in operator 'sum'",
-            id='a-built-in-operator-taken-by-a-dimension',
-        ),
-        pytest.param(
-            {'dimensions.position': {'dtype': 'int'}},
-            "Dimension 'position' collides with the built-in operator 'position'",
-            id='an-operator-of-a-where-string-taken-by-a-dimension',
-        ),
-        pytest.param(
-            {'macros': {'m': {'args': ['generator'], 'template': 'p * generator'}}},
-            "formal 'generator' collides with declared dimension 'generator'",
-            id='a-formal-named-after-a-dimension',
-        ),
-    ],
-)
-def test_macro_collisions_rejected(patch, match):
-    """Helper names are reserved for every kind of entry, not just macros."""
-    with pytest.raises(LanguageError, match=match):
-        spec(**patch)
 
 
 @pytest.mark.parametrize(
@@ -393,39 +321,8 @@ def test_macro_collisions_rejected(patch, match):
     ],
 )
 def test_macro_templates_validated_even_when_unused(macros, match):
-    """A typo in a template the model never calls is still caught at load."""
     with pytest.raises(LanguageError, match=match):
         spec(macros=macros)
-
-
-def test_an_entry_nothing_reads_is_held_to_the_rules_a_use_is():
-    """`sum(k)` over a scalar loaded as an unread entry, since the bare sum was only decided where the math read it."""
-    with pytest.raises(
-        LanguageError, match=r"Named expression 'e1': sum\(\) has no over= or by=, and its operand has no dimensions"
-    ):
-        spec_of(SMALL_MODEL, expressions={'e1': 'sum(k)'})
-
-
-@pytest.mark.parametrize(
-    ('template', 'match'),
-    [
-        pytest.param('x * tag', "Macro 'm': 'tag' is declared dtype: str", id='a-label-parameter-as-a-value'),
-        pytest.param(
-            'sum(x, over=g, by=g[nope])', r"names \['nope'\], which is no column of 'g'", id='a-typo-in-a-column'
-        ),
-    ],
-)
-def test_a_template_is_held_to_the_rules_a_call_site_is(template, match):
-    """A template nothing calls was checked for names only: a label parameter or an unknown column passed load."""
-    with pytest.raises(LanguageError, match=match):
-        spec_of(SMALL_MODEL, macros={'m': {'args': ['x'], 'template': template}})
-
-
-@pytest.mark.parametrize('fragment', ['my_python_helper', 'macros:', 'docs/about/limits.md'])
-def test_an_unknown_operator_is_refused_at_load_with_the_rewrite(fragment):
-    with pytest.raises(LanguageError) as exc:
-        spec(constraints={'c': {'dims': ['snapshot'], 'expression': 'my_python_helper(p) <= load'}})
-    assert fragment in str(exc.value)
 
 
 @pytest.mark.parametrize(
@@ -442,7 +339,6 @@ def test_an_unknown_operator_is_refused_at_load_with_the_rewrite(fragment):
     ],
 )
 def test_a_formal_stands_where_a_call_site_will_bind_it(formals, template):
-    """A formal has no kind until a call binds it, so the template check leaves it bare in every slot."""
     assert spec_of(SMALL_MODEL, macros={'m': {'args': formals, 'template': template}}).macros['m'].template == template
 
 
@@ -458,14 +354,12 @@ def test_a_formal_stands_where_a_call_site_will_bind_it(formals, template):
     ],
 )
 def test_a_formal_inside_a_list_binds_a_name_or_a_list_of_names(call, match):
-    """A list holds names, so what the call binds there is a name, or a list spliced in, and the list is checked once bound."""
     macros = {'tot': {'args': ['x'], 'kwargs': ['d'], 'template': 'sum(x, over=[d, snapshot])'}}
     with pytest.raises(LanguageError, match=match):
         expression_of(call, Namespace(spec(macros=macros)), 'expression')
 
 
 def test_a_named_expression_is_resolved_once_however_many_uses(monkeypatch):
-    """Every use parsed, expanded and resolved the entry again, and a cased one's arms with it."""
     from mathspec import _resolution as resolution
 
     resolved: list[str] = []
@@ -508,7 +402,6 @@ GROUPED_MODEL = {
     ],
 )
 def test_a_call_site_binds_the_mapping_and_its_columns(template, call):
-    """A formal inside `rel[col]` takes the bare name the call passes, as a whole selection bound to one formal does."""
     kwargs = [k for k in ('d', 'rel', 'col', 'cols') if f'{k}=' in call]
     model = GROUPED_MODEL | {
         'macros': {'grouped': {'args': ['x'], 'kwargs': kwargs, 'template': template}},
@@ -523,7 +416,6 @@ def test_a_call_site_binds_the_mapping_and_its_columns(template, call):
 
 
 def test_a_selection_bound_into_arithmetic_is_refused():
-    """A selection names columns, not values, so a formal bound to one cannot stand as a term."""
     model = GROUPED_MODEL | {
         'macros': {'plus': {'args': ['x'], 'kwargs': ['cols'], 'template': 'x + cols'}},
         'constraints': {'k': {'dims': ['generator'], 'expression': 'plus(p, cols=generator[bus]) <= 1'}},
@@ -545,11 +437,6 @@ def test_a_formal_inside_a_selection_takes_a_name_and_nothing_else():
         LanguageError, match=r"the formal 'col' is inside generator\[col\], where only a name is allowed"
     ):
         to_spec(model)
-
-
-# ---------------------------------------------------------------------------
-# A named expression several files add terms to.
-# ---------------------------------------------------------------------------
 
 
 #: A generator fleet: what it puts in is its term.
@@ -691,7 +578,6 @@ def test_what_a_term_may_not_be_is_refused_at_load(spec, message):
 
 
 def test_a_frame_with_no_body_names_where_a_sum_is_read():
-    """A sum no file defines is read under `given:`, so a bodiless entry is refused with that rewrite."""
     spec = {**BALANCE, 'given': {}, 'expressions': {'injection': {'dims': BUS_FRAME}}}
     with pytest.raises(
         LanguageError, match=r"has neither `expression:` nor `cases:`.*'given: expressions:'.*`adds_to:`"
@@ -731,7 +617,6 @@ def test_merging_adds_the_terms_by_name_in_the_order_given_and_keeps_them():
     ],
 )
 def test_a_term_follows_the_body_a_fragment_defines(definer, body):
-    """A term on a name a fragment defined was refused, so a merged spec took no further term."""
     composed = merge([definer, STORAGE])
     assert composed.expressions['injection'].expression == body
     assert composed.expressions['store_injection'].adds_to is None
@@ -767,14 +652,12 @@ def test_a_term_follows_the_body_a_fragment_defines(definer, body):
     ],
 )
 def test_a_sum_merged_in_steps_is_the_sum_merged_in_one(stepped, flat, body):
-    """The terms join with a plain `+`, so no bracket marks which merge wrote which term."""
     assert stepped.expressions['injection'].expression == body
     assert flat.expressions['injection'].expression == body
     assert canonical_yaml(stepped) == canonical_yaml(flat)
 
 
 def test_a_step_where_no_other_file_reads_the_sum_is_refused():
-    """A merge closes every sum it has terms for, so the step that first closes one needs a reader."""
     with pytest.raises(LanguageError, match=r"add a term to 'injection', and no other fragment reads it"):
         merge([merge([FLEET, DEMAND]), BALANCE])
 
@@ -856,20 +739,17 @@ def _adding(term: str, body: str, target: str, reads: str) -> dict[str, object]:
     ],
 )
 def test_a_term_that_reads_its_sum_through_another_fragment_is_refused(fragments, message):
-    """Each file loads alone, and the composed load named the loop but not the fragments that close it."""
     with pytest.raises(LanguageError, match=message):
         merge(fragments)
 
 
 def test_a_file_adds_its_own_part_as_a_term_of_what_it_reads():
-    """What a definition once carried, the slack, is a term of the network's own reading."""
     composed = merge([SLACK_TERM, FLEET, DEMAND])
     assert composed.expressions['injection'].expression == 'slack_injection + generator_injection + demand_injection'
     assert composed.expressions['injection'].description == INJECTION
 
 
 def test_a_cased_term_is_added_like_any_other():
-    """The sum names the term, so how the term is written is its own file's business."""
     cased = _demand(
         body={
             'dims': BUS_FRAME,
@@ -938,13 +818,11 @@ def test_a_cased_term_is_added_like_any_other():
     ],
 )
 def test_terms_only_their_own_files_read_are_refused(fragments, message):
-    """A misspelt `given:` entry loads in its own file, and is refused where nothing else reads the name."""
     with pytest.raises(LanguageError, match=message):
         merge(fragments)
 
 
 def test_a_sum_a_sibling_declares_as_another_kind_names_that_kind():
-    """A term on a name a sibling declares as a variable was refused as a misspelling nothing else reads."""
     network = {
         'dimensions': BUS_DIMS,
         'variables': {'injection': {'dims': BUS_FRAME}},
@@ -959,12 +837,10 @@ def test_a_sum_a_sibling_declares_as_another_kind_names_that_kind():
 
 
 def test_the_composed_sum_is_read_over_the_readers_frame():
-    """The frame the readers state holds the terms to it when the composed spec loads."""
     assert merge([BALANCE, FLEET, DEMAND]).expressions['injection'].dims == tuple(sorted(BUS_FRAME)), 'sorted by name'
 
 
 def test_a_composed_sum_is_indexed_only_over_dims_a_term_is_indexed_over():
-    """A sum built only from terms took every dim its readers state, and repeated along one no term is indexed over."""
     fixed = {
         'dimensions': BUS_DIMS,
         'variables': {'fixed_injection': {'dims': ['bus']}},
@@ -990,7 +866,6 @@ def test_two_definitions_collide_and_the_message_names_adds_to():
 
 
 def test_two_terms_of_one_name_collide():
-    """A term is an ordinary named expression, so two fragments name theirs apart."""
     twin = {**FLEET, 'expressions': {'demand_injection': FLEET['expressions']['generator_injection']}}
     with pytest.raises(
         LanguageError,
@@ -1011,7 +886,6 @@ def test_two_readers_that_disagree_about_the_frame_are_refused():
     'body', [pytest.param({'expression': '-2 * load'}, id='a-mapping'), pytest.param('-2 * load', id='one-line')]
 )
 def test_a_patch_changes_a_term_s_body_and_keeps_what_it_adds_to(body):
-    """A one-line patch replaced the whole entry, so the term lost its `adds_to:` and left the sum unannounced."""
     doubled = override(DEMAND, [{'expressions': {'demand_injection': body}}])
     assert doubled.expressions['demand_injection'].expression == '-2 * load'
     assert doubled.expressions['demand_injection'].adds_to == 'injection'
@@ -1027,7 +901,6 @@ def test_the_legend_names_the_term_the_file_adds():
 
 
 def test_inlining_keeps_the_definition_of_a_term():
-    """A term is read only through the sum it adds to, and that reads as a symbol, so substitution never reaches the term's body: `defined()` dropped it as read by the math, and the page named a term it never defined."""
     inlined = to_markdown(DEMAND, inline_expressions=True)
     assert '#### Definitions' in inlined, 'the term is the one definition the file has'
     assert '`demand_injection` over' in inlined.split('#### Definitions')[1], (
@@ -1037,7 +910,6 @@ def test_inlining_keeps_the_definition_of_a_term():
 
 @pytest.mark.parametrize('spec', [BALANCE, FLEET], ids=['a-reader', 'a-contributor'])
 def test_a_given_expression_prints_no_line_of_its_own(spec):
-    """The term prints as the definition it is; the name it adds to prints in the legend."""
     with pytest.raises(LanguageError, match=r"'injection' is a given expression, which prints no line of its own"):
         typeset_line(spec, 'injection', 'latex')
 

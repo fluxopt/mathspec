@@ -6,7 +6,6 @@
 
 from __future__ import annotations
 
-import re
 from collections.abc import Iterator, Mapping
 from dataclasses import fields, is_dataclass
 from pathlib import Path
@@ -244,7 +243,6 @@ def _dims_with(expr: str, **overrides) -> frozenset[str]:
 
 
 def test_a_value_column_added_to_a_mapping_changes_no_call():
-    """A name in `over=` is a column of the mapping, so `rep_of` gaining `alt` over `snapshot` leaves every call as it was."""
     wider = {'mappings.snapshot.rep': {'dim': 'snapshot'}, 'mappings.snapshot.alt': {'dim': 'snapshot'}}
     before = _dims('sum(p, over=snapshot, by=snapshot[rep])')
     assert _dims_with('sum(p, over=snapshot, by=snapshot[rep])', **wider) == before == {'snapshot', 'generator'}
@@ -254,12 +252,10 @@ def test_a_value_column_added_to_a_mapping_changes_no_call():
 
 
 def test_a_lookup_carries_the_whole_key_and_what_the_operand_brings_beside_it():
-    """A lookup groups by the key however the call splits it, and a dim the operand carries and the lookup does not join on rides along."""
     assert _dims('at(zone_load, by=generator[zone])') == {'generator', 'snapshot'}
 
 
 def test_a_sum_joins_on_a_key_column_and_a_value_column_together():
-    """The columns a sum joins on and sums away are not one kind: it needs one key column, and may name a value column beside it."""
     assert _dims('sum(p * load, over=[generator, bus], by=generator[zone])') == {'snapshot', 'zone'}
 
 
@@ -372,13 +368,11 @@ def test_a_bare_name_reaches_the_variable_a_dual_the_same_named_constraint():
     ],
 )
 def test_an_ill_dimensioned_expression_is_rejected(expr, error, match):
-    """The class says what is wrong: a dim rule broken is a `DimensionError`, and anything else a `SchemaError`."""
     with pytest.raises(error, match=match):
         _dims(expr)
 
 
 def test_an_outer_product_is_legal_and_carries_both_dim_sets():
-    """Binary ops union."""
     assert _dims('cost + load') == {'generator', 'snapshot', 'bus'}, (
         'a binary operator unions its two sides rather than requiring one to contain the other'
     )
@@ -489,12 +483,10 @@ class TestTheEdgeRulesAreDecidedAtLoad:
 
 
 def test_a_condition_that_admits_every_row_has_no_leaves_left_to_read(namespace):
-    """`where_of` folds an always-true mask to `None`, so there is no node to ask."""
     assert where_of('True', namespace, 'test') is None, 'folded away, not a condition over nothing'
 
 
 def test_the_frame_check_and_the_reading_walk_the_same_leaves(namespace):
-    """One rule, two readers — the check reports per leaf and so cannot take the union."""
     where = where_of('p_max > 0', namespace, 'test')
     assert where is not None
 
@@ -504,7 +496,6 @@ def test_the_frame_check_and_the_reading_walk_the_same_leaves(namespace):
 
 
 def test_names_read_takes_both_sides_of_a_column_pair():
-    """The one leaf that names two entries — two maps compared on the dimension they share."""
     where = DimensionTablePairComparison('from_bus', 'bus', 'to_bus', 'bus', '!=', ('line',))
 
     assert Mask(where).names_read == {'from_bus', 'to_bus'}, 'a column pair names both maps it compares'
@@ -518,46 +509,6 @@ def test_a_body_outside_its_declared_frame_is_refused():
     wide = varied(DISPATCH_MODEL, **{'expressions.limit': {'dims': ['generator'], 'expression': 'p * p_max'}})
     with pytest.raises(DimensionError, match=r"the body carries dims \['snapshot'\] outside the dims: \['generator'\]"):
         to_spec(wide)
-
-
-@pytest.mark.parametrize(
-    ('patch', 'extra', 'subject'),
-    [
-        pytest.param(
-            {'expressions.limit': {'dims': ['snapshot', 'generator'], 'expression': 'p_max'}},
-            "['snapshot']",
-            'the expression is not',
-            id='a-plain-expression',
-        ),
-        pytest.param(
-            {
-                'parameters.flag': {'dims': ['generator'], 'dtype': 'bool'},
-                'expressions.limit': {
-                    'dims': ['snapshot', 'generator'],
-                    'cases': {'flagged': {'when': 'flag', 'expression': 'p_max'}},
-                    'otherwise': 5,
-                },
-            },
-            "['snapshot']",
-            'no case value and no `when:` is',
-            id='cases',
-        ),
-    ],
-)
-def test_a_dims_that_gives_a_dim_the_expression_is_not_indexed_over_is_refused(patch, extra, subject):
-    """Such a `dims:` loaded, and a reference read the expression as constant along the extra dim."""
-    with pytest.raises(
-        DimensionError,
-        match=re.escape(f"Named expression 'limit': dims: gives {extra}, but {subject} indexed over {extra}"),
-    ):
-        to_spec(varied(DISPATCH_MODEL, **patch))
-
-
-def test_a_row_over_more_dims_than_the_entry_it_reads_is_refused():
-    """A row over `snapshot` that reads an entry over `generator` alone would be the same row once per snapshot."""
-    row = {'constraints.capped': {'dims': ['snapshot', 'generator'], 'expression': 'cap <= 10'}}
-    with pytest.raises(DimensionError, match=r"does not carry \['snapshot'\], which its dims: declares"):
-        to_spec(varied(DISPATCH_MODEL, **row, **{'expressions.cap': 'sum(p, over=snapshot) - p_max'}))
 
 
 # ---------------------------------------------------------------------------
@@ -616,7 +567,6 @@ def _expressions(root: object) -> Iterator[Expression]:
 
 @pytest.mark.parametrize('path', EVERY_SPEC, ids=lambda path: str(path.relative_to(Path(__file__).parent.parent)))
 def test_every_expression_node_states_its_dims_sorted_by_name(path):
-    """A consumer read a node's dims by deriving them again, as the loader did to check them and then threw away."""
     spec = spec_of(path)
     for loaded in (spec, spec.expand()):
         nodes = list(_expressions(loaded.program))
@@ -664,7 +614,6 @@ TWO_DIM_FAULTS = {
     ],
 )
 def test_every_fault_resolution_meets_is_listed_under_the_class_of_what_is_wrong(patch, error, listed):
-    """A dim fault met while a node was built was a `SchemaError`, and the same fault met later a `DimensionError`."""
     with pytest.raises(error) as raised:
         _spec(**patch)
     missing = [text for text in listed if text not in str(raised.value)]
@@ -705,11 +654,6 @@ def test_every_dims_of_the_program_is_sorted_by_name(path):
         assert not unsorted, f'{path.name}: these dims are not sorted by name: {unsorted[:3]}'
 
 
-# ---------------------------------------------------------------------------
-# A dimension that is an alias of another: the same labels under a second name, so an entry is over them twice.
-# ---------------------------------------------------------------------------
-
-
 #: `g` twice: `from_g` is an alias of it, `link` a parameter over both, and a constraint reading the far end.
 TWICE: dict[str, Any] = varied(
     SMALL_MODEL,
@@ -723,57 +667,9 @@ TWICE: dict[str, Any] = varied(
 
 @pytest.mark.parametrize('fmt', ['markdown', 'latex', 'typst'])
 def test_an_alias_prints_as_a_primed_index_over_the_same_set(fmt: str):
-    """The read through the alias is the identity, so the far end prints at the primed index, not through a function."""
     out = typeset(to_spec(TWICE), fmt)
     assert "g'" in out, 'the alias is the index of g, primed'
     assert 'from_g(' not in out and 'g(' not in out.replace("g'", ''), 'the identity table prints no function'
-
-
-@pytest.mark.parametrize(
-    ('patch', 'message'),
-    [
-        pytest.param(
-            {'dimensions.from_g': {'alias': 'g', 'dtype': 'int'}},
-            "is an alias of 'g', and takes its dtype, labels and order from it. Delete dtype:, or set it on 'g'.",
-            id='a-dtype-of-its-own',
-        ),
-        pytest.param(
-            {'dimensions.from_g': {'alias': 'g', 'ordered': False}},
-            'Delete ordered:',
-            id='an-order-of-its-own',
-        ),
-        pytest.param(
-            {'dimensions.from_g': {'alias': 'g', 'over': ['g']}},
-            'Delete over:',
-            id='members-of-its-own',
-        ),
-        pytest.param(
-            {'dimensions.from_g': {'alias': 'nope'}},
-            "Dimension 'from_g': alias: 'nope' is no declared dimension.",
-            id='an-undeclared-dimension',
-        ),
-        pytest.param(
-            {'dimensions.from_g': {'alias': 'from_g'}},
-            "Dimension 'from_g': alias: 'from_g' is the dimension itself.",
-            id='itself',
-        ),
-        pytest.param(
-            {'dimensions.from_g': {'alias': 'g'}, 'dimensions.to_g': {'alias': 'from_g'}},
-            "Dimension 'to_g': alias: 'from_g' is an alias of 'g' itself. Write alias: g.",
-            id='an-alias-of-an-alias',
-        ),
-        pytest.param(
-            {'dimensions.from_g': {'alias': 'g'}, 'mappings.from_g.h': {'dim': 'h'}},
-            "mappings: 'from_g' is an alias of 'g', and an alias has no mappings of its own. Declare them on the "
-            'dimension it is an alias of: mappings: g:.',
-            id='a-mapping-under-the-alias',
-        ),
-    ],
-)
-def test_an_alias_that_says_more_or_less_than_its_dimension_is_refused(patch: dict[str, Any], message: str):
-    with pytest.raises(LanguageError) as caught:
-        to_spec(varied(SMALL_MODEL, **patch))
-    assert message in str(caught.value)
 
 
 @pytest.mark.parametrize(
@@ -787,7 +683,6 @@ def test_an_alias_that_says_more_or_less_than_its_dimension_is_refused(patch: di
 def test_a_sum_inside_an_entry_over_the_alias_takes_an_index_of_its_own(
     frame: list[str], expression: str, indexed: str
 ):
-    """A sum over `g` inside a sum over its alias printed `w_{g',g'}`: its dummy took the alias's own index."""
     spec = to_spec(
         varied(
             SMALL_MODEL,
@@ -803,14 +698,8 @@ def test_a_sum_inside_an_entry_over_the_alias_takes_an_index_of_its_own(
 
 
 def test_a_condition_compares_the_label_an_alias_reads():
-    """`from_g[g] == 'a'` was refused as a column of a dimension: a condition did not read the mapping the alias implies."""
     out = typeset(to_spec(varied(TWICE, **{'parameters.link.where': "from_g[g] == 'a'"})), 'markdown')
     assert "only where $`g' = " in out, 'the condition reads the label at the primed index'
-
-
-# ---------------------------------------------------------------------------
-# A dimension that lists its members under `over:`: what loads, what it implies, and what is refused.
-# ---------------------------------------------------------------------------
 
 
 #: The example of #1011: `connection` lists (unit, port) pairs, `trade` lists
@@ -899,7 +788,6 @@ def test_a_member_column_is_compared_with_a_column_of_a_mapping_keyed_alike():
 
 
 def test_two_tuple_dimensions_compare_no_member_column():
-    """Two mappings keyed over different dimensions compare nowhere, as on main: no entry is over both keys."""
     constraint = {'dims': ['connection'], 'expression': 'sent <= 1', 'where': 'connection[unit] == assignment[unit]'}
     message = _refusal(**SHARED_MEMBER, **{'constraints.probe': constraint})
     assert "keyed over different dimensions ('connection' by ['connection'], 'assignment' by ['assignment'])" in message
@@ -922,7 +810,6 @@ def test_two_tuple_dimensions_compare_no_member_column():
     ],
 )
 def test_a_case_tests_a_member_column_against_another_column(cases, fragment):
-    """The exclusivity check reads the comparison as one fact per tuple: true, false, or a row missing."""
     entry = {
         'dims': ['connection'],
         'cases': {name: {'when': when, 'expression': 'sent'} for name, when in cases.items()},
@@ -976,7 +863,6 @@ _KEYED = 'with where: assignment[period, unit] AND connection[port, unit]'
     ],
 )
 def test_an_overlap_refusal_suggests_a_spread_only_to_an_entry_with_an_expression(kind, rewrite):
-    """An entry without an expression has no operand to spread, so its join over the members is a `where:`."""
     message = _refusal(**SHARED_MEMBER, **_entry(kind, ['connection', 'assignment']))
     assert f'Write the entry over the members, dims: [period, port, unit], {rewrite}.' in message
 
@@ -1207,7 +1093,6 @@ def _curve(along: str) -> dict[str, Any]:
     ],
 )
 def test_the_rewrite_a_refusal_suggests_loads(refused, fragment, rewrite):
-    """A refusal that suggests a rewrite holds it out as one that loads."""
     with pytest.raises(LanguageError) as caught:
         to_spec(varied(PAIRED, **refused))
     assert fragment in str(caught.value)
@@ -1284,7 +1169,6 @@ def test_at_spreads_an_operand_over_the_dimension_onto_its_members(by):
 
 
 def test_a_sum_by_every_member_still_adds_up():
-    """The sum is 0 where no tuple exists and the spread is absent there, so the two stay two programs."""
     patch = _constraint('w <= sum(flow, over=connection, by=connection[unit, port])', ['unit', 'port', 'snapshot'])
     summed = to_spec(varied(SPREAD, **patch)).program.constraints['probe'].rhs
     assert isinstance(summed, Sum)
@@ -1524,7 +1408,6 @@ def test_a_spread_loads_in_an_entry_that_is_no_constraint(patch, read, dims):
     ],
 )
 def test_a_spread_that_does_not_load_is_refused_with_the_rewrite(patch, error, fragments):
-    """A refusal names the rewrite, and its class says whether a dim rule refused it."""
     with pytest.raises(LanguageError) as caught:
         to_spec(varied(SPREAD, **patch))
     assert type(caught.value) is error, f'{error.__name__}, the class a dim rule or the language raises here'
@@ -1572,7 +1455,6 @@ def _stray(**entry: Any) -> dict[str, Any]:
     ],
 )
 def test_no_spread_is_suggested_where_a_dimension_would_stay_outside(patch, message):
-    """A spread brings the members of one dimension, so it is the rewrite only where that dimension is all that is outside."""
     with pytest.raises(DimensionError) as caught:
         to_spec(varied(SPREAD, **patch))
     assert str(caught.value) == message
@@ -2014,7 +1896,6 @@ def _flat_probe(expression: str, dims: list[str], **keys: Any) -> dict[str, Any]
     ],
 )
 def test_a_test_of_the_tuples_names_every_member_and_its_rewrite_loads(where, fragment):
-    """A tuple is one label of the dimension, so an entry over the members reaches the tuples only by naming them."""
     with pytest.raises(LanguageError) as caught:
         to_spec(_flat_probe('flow <= 1', _PAIRS, where=where))
     message = str(caught.value)
@@ -2042,7 +1923,6 @@ def test_a_test_of_the_tuples_names_every_member_and_its_rewrite_loads(where, fr
     ],
 )
 def test_a_test_of_the_tuples_in_an_entry_short_of_a_member_suggests_a_count_that_loads(dims, where, rewrite):
-    """The refusal suggests a rewrite that loads, rather than a test of the tuples the entry is not over."""
     with pytest.raises(LanguageError) as caught:
         to_spec(varied(FLAT, **{'variables.half': {'dims': dims, 'where': where}}))
     assert str(caught.value).rstrip('.').endswith(rewrite), 'the refusal ends in the count over the missing members'
@@ -2157,7 +2037,6 @@ _MEETS_UNIT = "capacity is over 'unit', a member of 'connection', and flow is ov
     ],
 )
 def test_where_two_operands_meet_the_refusal_gives_the_rewrite_for_the_entry(model, patch, message):
-    """The refusal gives the one rewrite that fits the dims of the entry, and both only where the entry has none."""
     with pytest.raises(DimensionError) as caught:
         to_spec(varied(model, **patch))
     assert str(caught.value) == message

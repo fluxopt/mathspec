@@ -28,7 +28,6 @@ if TYPE_CHECKING:
 
 @EVERY_FORMAT
 def test_a_format_spells_every_operator_the_walk_can_emit(name: FormatName, fmt: Format):
-    """A missing spelling is a KeyError deep in a walk, on whichever model first happens to use that operator."""
     assert set(fmt.operators) == OPERATOR_NAMES
 
 
@@ -77,7 +76,6 @@ def _storage(shift: str) -> dict[str, object]:
 
 @pytest.mark.parametrize('name', ['latex', 'typst', 'markdown'])
 def test_a_translation_by_nothing_takes_no_legend_row(name: FormatName):
-    """A shift by 0 prints no operator, but the legend read every partitioned translation as printed and explained a grouped operator the page never shows."""
     model = {
         'dimensions': {'snapshot': {'dtype': 'int', 'ordered': True}, 'season': {'dtype': 'str'}},
         'mappings': {'snapshot': {'season': {'dim': 'season'}}},
@@ -131,14 +129,12 @@ def _selected(mask: str) -> dict[str, Any]:
 def test_a_legend_row_prints_only_where_its_symbol_does(
     name: FormatName, fmt: Format, row: str, printing: dict, silent: dict
 ):
-    """Each row is introduced where its symbol is used, and nowhere else."""
     assert row in typeset(printing, name), 'the symbol prints, so the legend explains it'
     assert row not in typeset(silent, name), 'a row explaining a contrast the page does not draw is a dead end'
 
 
 @EVERY_FORMAT
 def test_a_description_is_joined_to_its_name_by_a_dash_the_format_renders(name: FormatName, fmt: Format):
-    """``---`` is TeX's em-dash ligature and Typst's, and nothing in Markdown."""
     described = varied(DISPATCH_MODEL, **{'parameters.cost.description': 'marginal cost'})
     text = typeset(described, name)
     assert f'{fmt.dash} marginal cost' in text
@@ -189,7 +185,6 @@ def test_a_dual_prints_the_constraint_symbol_not_a_same_named_variable(name: For
     ],
 )
 def test_an_underscore_is_only_a_qualifier_when_its_head_is_a_symbol(name: str, expected: str):
-    """`marginal_cost` is not *marginal* raised to *cost*."""
     assert _derive_name_symbol(name, frozenset({'p', 'soc'}), LATEX) == expected
 
 
@@ -203,7 +198,6 @@ def test_an_underscore_is_only_a_qualifier_when_its_head_is_a_symbol(name: str, 
     ],
 )
 def test_a_given_quantity_is_upright(name: str, expected: str):
-    r"""Upright is what the data supplies, and it admits no exception — not for a single letter, and not for a Greek name, where an italic `\eta` that might be either is worse than an upright `\mathrm{eta}` that is one."""
     assert _derive_name_symbol(name, frozenset({'p', 'soc'}), LATEX, upright=True) == expected
 
 
@@ -219,7 +213,6 @@ def summations(text: str, fmt: Format) -> int:
 @pytest.mark.parametrize('path', OPERATOR_PROBES, ids=lambda p: p.stem)
 @EVERY_FORMAT
 def test_every_operator_probe_renders(path, name: FormatName, fmt: Format):
-    """The walk consumes the same AST the language produces, so anything `to_spec` accepts it must print — a node it forgot is an exception, not a blank."""
     assert typeset(path, name).strip(), f'{path.name} rendered empty as {name}'
 
 
@@ -259,7 +252,6 @@ def _grouped(dims: list[str], expression: str) -> str:
 
 
 def test_a_value_column_the_call_consumes_is_a_condition_like_a_produced_one():
-    """`sum(f, over=[generator, bus], by=generator[technology])` bound `b` and then said nothing about it, so the sum ran over every bus rather than over the one the dimension table puts each generator on."""
     row = _grouped(['technology'], 'sum(f, over=[generator, bus], by=generator[technology]) <= cap')
     assert (
         r'\sum_{g \in \mathcal{G},\ b \in \mathcal{B} \,:\, '
@@ -310,7 +302,6 @@ def _row(expression: str, where: str | None = None, **patch: object) -> str:
     ],
 )
 def test_a_reduction_under_its_own_dimension_takes_a_fresh_dummy(expression: str, expected: str):
-    """Reusing `g` makes `bus_of(g) = bus_of(g)` a tautology — the sum of everything."""
     assert expected in _row(expression), "the reduction's dummy is primed, so it is not the row's own g"
 
 
@@ -386,7 +377,6 @@ def test_a_float_prints_as_a_number_not_as_python(literal, expected):
 
 
 def test_a_count_along_a_dim_the_frame_carries_takes_a_primed_dummy():
-    """The set's index would otherwise shadow the frame's, and the two stand for different coordinates."""
     model = varied(
         DISPATCH_MODEL,
         **{
@@ -402,7 +392,6 @@ def test_a_count_along_a_dim_the_frame_carries_takes_a_primed_dummy():
 
 
 def test_an_assumption_is_an_entry_a_line_may_be_asked_for():
-    """`typeset_line` prints one line for a name; an assumption is now one of the names it takes."""
     model = varied(DISPATCH_MODEL, assumptions={'costs_are_positive': 'cost > 0'})
     assert typeset_line(model, 'costs_are_positive', 'latex') == (
         r'\mathrm{cost}_{g} > 0 \qquad \forall\, g \in \mathcal{G}'
@@ -480,12 +469,10 @@ _CURVE = {
     ],
 )
 def test_a_curve_prints_as_the_curve_it_states(patch: dict[str, Any], expected: str):
-    """The entry, not the rows it stands for: `typeset(spec.expand())` prints those."""
     assert expected in typeset_line(varied(_CURVE, **patch), 'curve', 'latex')
 
 
 def test_a_gate_that_does_not_exist_everywhere_prints_the_two_arms_the_expansion_writes_two_rows_for():
-    """The one place the walk decides what the weights sum to, which the expansion decides again."""
     spec = to_spec(varied(_CURVE, **{'piecewise.curve.activity': 'warm'}))
 
     rows = [name for name in spec.expand('piecewise').constraints if name.startswith('curve_convexity')]
@@ -536,7 +523,6 @@ _START = r'\left( \mathrm{bp\_x}_{\min \mathcal{B}},\ \mathrm{bp\_y}_{\min \math
     ],
 )
 def test_an_integer_gate_prints_the_curve_it_moves_off_its_first_breakpoint(name: FormatName, expected: str):
-    """The gate printed as a factor on the curve, which is exact only for a binary."""
     assert typeset_line(_MODULAR, 'curve', name) == expected
 
 
@@ -576,12 +562,10 @@ def test_an_integer_gate_prints_the_curve_it_moves_off_its_first_breakpoint(name
     ],
 )
 def test_an_integer_gate_moves_the_curve_in_every_form_a_curve_prints_in(patch: dict[str, Any], expected: str):
-    """A ragged curve, a bounded link, a cone and a gate that leaves some curves ungated each print the moved curve."""
     assert expected in typeset_line(varied(_MODULAR, **patch), 'curve', 'latex')
 
 
 def test_a_walked_link_prints_as_the_family_of_rows_that_read_one_curve():
-    """Printed off the union of the links' dims, every flow sat on every converter's curve and no mapping showed."""
     printed = typeset_line(to_spec(EXAMPLES / 'piecewise_coupling.yaml'), 'operating_point', 'latex')
 
     family = r'_{f \in \mathcal{F} \,:\, \mathrm{converter}(f) = o}'
@@ -594,7 +578,6 @@ def test_a_walked_link_prints_as_the_family_of_rows_that_read_one_curve():
 
 @EVERY_FORMAT
 def test_a_set_is_labelled_by_the_entry_that_declares_it(name: FormatName, fmt: Format):
-    """The line was labelled ``<variable> sos``, a name the file never wrote, while every other line carries its key."""
     picked = varied(
         DISPATCH_MODEL,
         **{
@@ -606,11 +589,6 @@ def test_a_set_is_labelled_by_the_entry_that_declares_it(name: FormatName, fmt: 
 
     assert 'pick' in text, 'the set carries the key it was declared under'
     assert 'p sos' not in text
-
-
-# ---------------------------------------------------------------------------
-# A cased expression is the one named expression that prints: once, as a definition, and its uses name it.
-# ---------------------------------------------------------------------------
 
 
 #: One region and the fallback. `opening` is a column and `otherwise` a scalar,
@@ -648,7 +626,6 @@ _NESTED = varied(
 
 @EVERY_FORMAT
 def test_a_cased_expression_is_the_exception_that_keeps_its_name(name: FormatName, fmt: Format):
-    """The other way round — the block inlined at each use — is what the AST does and the wrong thing to print: a block three arms tall puts whatever follows it beside its middle row."""
     rendered = typeset(CASED, name, legend=False)
     indexed = fmt.subscript(fmt.upright('headroom'), ['g', 't'])
     assert rendered.count(indexed) == 2, (
@@ -662,25 +639,18 @@ def test_a_cased_expression_is_the_exception_that_keeps_its_name(name: FormatNam
 
 
 def test_a_variable_reached_through_another_cased_expression_still_prints_chosen():
-    """The given/chosen cut follows the whole chain, not one link of it."""
     assert chosen_expressions(to_spec(_NESTED).program) == {'headroom', 'opening_cost'}, (
         'the chain is followed to its end, so both are chosen'
     )
 
 
 def test_the_table_may_rename_a_named_expression_cased_or_plain():
-    """Both print under their own name, so both are the table's to spell."""
     tex = to_latex(CASED, symbols={'notation': 'latex', 'names': {'headroom': r'\bar h'}}, legend=False)
     assert r'\bar h_{g,t}' in tex
 
     plain = varied(DISPATCH, **{'expressions.supply': 'sum(p, over=generator)'})
     tex = to_latex(plain, symbols={'notation': 'latex', 'names': {'supply': 's'}}, legend=False)
     assert 's_{t} & =' in tex, 'the definition prints under the spelling the table gave'
-
-
-# ---------------------------------------------------------------------------
-# One entry typesets to the bare line the whole-model render prints for it.
-# ---------------------------------------------------------------------------
 
 
 #: A variable-carrying reduction, a scalar reduction, a data-only body, and a
@@ -740,13 +710,11 @@ PLAIN = varied(
     ],
 )
 def test_an_entry_prints_the_line_the_whole_model_render_prints(model: dict, name: str, expected: str):
-    """The frame comes from the declared `dims` of a cased expression, a constraint or a variable, and from the body's own dims of a plain expression; the given/chosen cut a variable inside it decides."""
     assert typeset_line(model, name, 'latex') == expected
 
 
 @EVERY_FORMAT
 def test_the_line_is_bare_math_with_its_quantifier(name: FormatName, fmt: Format):
-    """No label, no delimiters, no number: the caller lays it out."""
     line = typeset_line(PLAIN, 'budgeted', name)
     assert fmt.operators['forall'] in line and fmt.operators['such_that'] in line, 'quantifier and mask'
     assert 'budgeted' not in line, 'the label is the name the caller already holds'
@@ -754,7 +722,6 @@ def test_the_line_is_bare_math_with_its_quantifier(name: FormatName, fmt: Format
 
 
 def test_a_line_on_its_own_inlines_the_expressions_it_uses_unless_told_otherwise():
-    """No Definitions section stands beside one line, so `budgeted` reads `spend` by body by default and by symbol on request."""
     by_symbol = typeset_line(PLAIN, 'budgeted', 'latex', inline_expressions=False)
     by_body = typeset_line(PLAIN, 'budgeted', 'latex')
     assert by_symbol.startswith(r'\mathit{spend}_{t} \le 10')
@@ -772,7 +739,6 @@ def test_a_symbol_table_renames_an_expression_either_way():
 
 
 def test_a_body_naming_another_expression_inlines_it_on_its_own_and_names_it_in_the_document():
-    """On its own, `double_spend` is complete only with `spend` substituted; in the document both are defined, each once, so a use prints the symbol."""
     model = varied(PLAIN, **{'expressions.double_spend': 'spend * 2'})
     assert typeset_line(model, 'double_spend', 'latex') == (
         r'\mathit{double\_spend}_{t} = \left( \sum_{g \in \mathcal{G}} p_{g,t} \cdot \mathrm{cost}_{g} \right) '
@@ -794,7 +760,6 @@ NEGATED_TERM = varied(
 
 
 def test_a_substituted_term_that_opens_with_a_minus_prints_as_a_subtraction():
-    """`spend + drawn`, with `drawn: -spend + total`, printed `spend + -spend + total` once substituted."""
     assert typeset_line(NEGATED_TERM, 'net', 'latex') == (
         r'\sum_{g \in \mathcal{G}} p_{g,t} \cdot \mathrm{cost}_{g} '
         r'- \left( \sum_{g \in \mathcal{G}} p_{g,t} \cdot \mathrm{cost}_{g} \right) '
@@ -846,7 +811,6 @@ def test_a_name_that_prints_no_line_of_its_own_is_refused(model: dict[str, Any],
 
 
 def test_a_name_shared_by_a_constraint_and_a_variable_is_refused_rather_than_guessed():
-    """Constraints sit outside the flat namespace, so the model admits the pair; one line prints one of them."""
     model = varied(PLAIN, **{'constraints.p': {'dims': ['snapshot', 'generator'], 'expression': 'p <= 1'}})
     with pytest.raises(SchemaError, match="'p' is declared twice, as constraint and as variable"):
         typeset_line(model, 'p', 'latex')
@@ -855,11 +819,6 @@ def test_a_name_shared_by_a_constraint_and_a_variable_is_refused_rather_than_gue
 def test_a_format_nobody_spells_is_refused():
     with pytest.raises(ValueError, match="'docx' is not a format this package prints"):
         typeset_line(PLAIN, 'spend', 'docx')  # pyrefly: ignore[bad-argument-type]  # the refusal under test
-
-
-# ---------------------------------------------------------------------------
-# The symbol table.
-# ---------------------------------------------------------------------------
 
 
 DEFAULTED = varied(
@@ -880,7 +839,6 @@ DEFAULTED = varied(
 
 @EVERY_FORMAT
 def test_the_legend_prints_what_a_missing_row_means(name: FormatName, fmt: Format):
-    """The legend printed a value and left out a reading, so `absent`, `0` and a partial map looked complete."""
     out = typeset(DEFAULTED, name)
     for shown in (
         fmt.math(number(1000, fmt)),
@@ -931,7 +889,6 @@ CURVED = varied(
 
 
 def test_one_table_spells_the_entries_a_file_states_and_the_rows_they_state():
-    """The weights are named after the entry, which no equation can carry, and the table that renames them has to render the file they came from too."""
     spec = to_spec(CURVED)
     table = {'notation': 'latex', 'names': {'curve_lam': r'\lambda'}}
 
@@ -971,9 +928,6 @@ def _names(spec: Spec) -> set[str]:
     ],
 )
 def test_a_table_spells_the_names_the_expansion_declares_and_no_other(patch):
-    """A name any method could write counted as declared, so a table naming the
-    chord of a curve that has none, or the curve's own set, was ignored rather
-    than refused."""
     spec = to_spec(varied(CURVED, **patch))
     written = _names(spec.expand()) - _names(spec)
     reserved = {
@@ -1015,7 +969,6 @@ def test_a_table_spells_the_names_the_expansion_declares_and_no_other(patch):
     ],
 )
 def test_an_entry_naming_nothing_is_an_error_with_the_near_miss(symbols, match):
-    """A silent typo means a symbol that never applies and a reader who never finds out — so it fails, and says what it probably meant."""
     with pytest.raises(SchemaError, match=match):
         to_latex(DISPATCH_MODEL, symbols={'notation': 'latex', **symbols})
 
@@ -1055,7 +1008,6 @@ def test_an_empty_override_is_used_not_fallen_through():
 
 @EVERY_FORMAT
 def test_typeset_symbols_returns_the_symbols_the_document_prints(name: FormatName, fmt: Format):
-    """A tool that lays out its own legend reads each symbol as `typeset` prints it."""
     symbols = typeset_symbols(golden.MODEL, name)
     printed = typeset(golden.MODEL, name)
     returned = [*symbols.name.values(), *symbols.index.values(), *symbols.set.values()]

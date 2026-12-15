@@ -48,7 +48,6 @@ def test_typst_output_with_a_symbol_table_compiles(typst, tmp_path: Path):
 
 
 def test_every_typst_operator_compiles(typst, tmp_path: Path):
-    """Only a handful of operators appear in `examples/`; the rest would otherwise first fail on somebody's own model."""
     probe = tmp_path / 'operators.typ'
     probe.write_text('\n'.join(f'$ a {FORMATS["typst"].operators[name]} b $' for name in sorted(OPERATOR_NAMES)))
     typst.compile(str(probe), output=str(tmp_path / 'operators.pdf'))
@@ -59,7 +58,6 @@ def test_every_typst_operator_compiles(typst, tmp_path: Path):
     'options', [pytest.param({}, id='with-a-legend'), pytest.param({'legend': False}, id='without-one')]
 )
 def test_the_model_description_opens_the_document(name: FormatName, fmt: Format, options: dict):
-    """What the file says it is, printed before anything it declares — and printed with `legend=False` too, since it is not a symbol table."""
     described = varied(DISPATCH_MODEL, description='least-cost dispatch of a generator fleet')
     out = typeset(described, name, **options)
     assert 'least-cost dispatch of a generator fleet' in out
@@ -140,7 +138,6 @@ def test_a_backticked_name_in_a_description_sets_in_monospace(notation: str):
     ],
 )
 def test_a_description_of_every_special_compiles(typst, tmp_path: Path, model):
-    """Escapes that are *present* are not necessarily *right*, and only a compiler says which."""
     source = tmp_path / 'specials.typ'
     source.write_text(to_typst(model, standalone=True))
     typst.compile(str(source), output=str(tmp_path / 'specials.pdf'))
@@ -172,11 +169,6 @@ def test_latex_glossary_item_guards_a_bracket_in_the_symbol():
     )
 
 
-# ---------------------------------------------------------------------------
-# The shell front — `python -m mathspec <command> spec.yaml`.
-# ---------------------------------------------------------------------------
-
-
 #: The golden model, not `examples/dispatch.yaml`: the CLI travels with the
 #: renderer and this fixture travels with both.
 MODEL = str(golden.MODEL)
@@ -191,7 +183,6 @@ def _commands() -> dict[str, argparse.ArgumentParser]:
 
 
 def test_the_commands_are_the_three_readers_and_the_formats_and_nothing_else():
-    """The one claim the module makes about itself, in both directions."""
     assert set(_commands()) == set(FORMATS) | {'check', 'canonical', 'diff'}
 
 
@@ -213,13 +204,11 @@ def test_check_prints_nothing_for_a_clean_file(capsys):
 
 
 def test_check_accepts_the_model_that_carries_every_construct(capsys):
-    """The golden model exercises every operator and every edge policy, so `check` accepting it is the claim that the whole language loads through one door — and that none of it draws advice."""
     assert front.main(['check', str(golden.MODEL)]) == 0, 'the whole language loads'
     assert capsys.readouterr() == ('', ''), 'no advice, no output'
 
 
 def test_check_reads_a_curve_as_written(capsys):
-    """`check` expanded every curve on the user's behalf, then refused a curve without `--expand`; either way it read a file differently from the typeset commands, which print it as written."""
     assert front.main(['check', str(EXAMPLES / 'piecewise.yaml')]) == 0, 'a curve left as written is checked as written'
     assert capsys.readouterr() == ('', ''), 'no advice, no output'
     with pytest.raises(SystemExit) as left:
@@ -251,7 +240,6 @@ def test_check_puts_advice_on_stdout_and_a_refusal_on_stderr(tmp_path, capsys, y
 
 
 def test_the_shell_front_costs_no_dependency():
-    """It is stdlib argparse over `typeset`, and that is a decision: an optional extra would stop `python -m mathspec latex` working on a bare install."""
     tree = ast.parse(Path(front.__file__).read_text())
     roots = set()
     for node in ast.walk(tree):
@@ -265,7 +253,6 @@ def test_the_shell_front_costs_no_dependency():
 
 @pytest.mark.parametrize('fmt', sorted(FORMATS))
 def test_every_format_renders_to_stdout_and_to_a_file(fmt, tmp_path, capsys):
-    """Both outputs, because `-o` is the one a Makefile actually uses."""
     assert front.main([fmt, MODEL]) == 0
     streamed = capsys.readouterr().out
     assert streamed.strip(), f'{fmt} rendered nothing'
@@ -276,7 +263,6 @@ def test_every_format_renders_to_stdout_and_to_a_file(fmt, tmp_path, capsys):
 
 
 def test_inline_expressions_substitutes_the_named_expressions_away(capsys):
-    """`spend` is the golden model's plain expression: defined once by default, gone once inlined."""
     assert front.main(['latex', MODEL, '--no-legend']) == 0
     defined = capsys.readouterr().out
     assert front.main(['latex', MODEL, '--no-legend', '--inline-expressions']) == 0
@@ -285,7 +271,6 @@ def test_inline_expressions_substitutes_the_named_expressions_away(capsys):
 
 
 def test_expand_prints_the_rows_the_entries_state_rather_than_the_entries(capsys):
-    """A shell cannot write `spec.expand()`, so the flag is the composition."""
     assert front.main(['latex', MODEL, '--no-legend']) == 0
     stated = capsys.readouterr().out
     assert front.main(['latex', MODEL, '--no-legend', '--expand']) == 0
@@ -297,14 +282,12 @@ def test_expand_prints_the_rows_the_entries_state_rather_than_the_entries(capsys
 
 
 def test_a_format_nothing_can_render_is_refused_rather_than_guessed():
-    """The failure worth excluding is a front that writes an empty file."""
     with pytest.raises(SystemExit) as raised:
         front.main(['docx', MODEL])
     assert raised.value.code != 0
 
 
 def test_no_verb_binds_data():
-    """The rule the module docstring states, checked rather than asserted."""
     banned = {'--source', '--coords', '--data'}
     for name, command in _commands().items():
         flags = {option for action in command._actions for option in action.option_strings}

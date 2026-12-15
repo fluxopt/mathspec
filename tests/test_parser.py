@@ -112,7 +112,6 @@ def test_precedence(text, tree):
 
 
 def test_a_parsed_node_pickles_and_stays_frozen():
-    """A node crosses a process, and its keyword arguments still refuse a write on the far side."""
     import pickle
 
     node = parse('sum(p, over=snapshot)')
@@ -153,7 +152,6 @@ def test_a_parsed_expression_cannot_be_rewritten_under_another_pass(rewrite, err
     ],
 )
 def test_a_parse_failure_names_the_rewrite(text, rewrite):
-    """The predictable mistakes are refused with their rewrite, not the grammar's complaint alone."""
     with pytest.raises(SchemaError, match=rewrite):
         parse(text)
 
@@ -169,7 +167,6 @@ def test_a_keyword_given_twice_is_refused_not_overwritten():
 
 
 def test_a_keyword_may_stand_before_a_positional_argument():
-    """A call's arguments are read in any order, whether it reads arithmetic or a condition."""
     assert parse('sum(over=g, p)') == parse('sum(p, over=g)')
     assert parse('shift(along=t, offset=1, a > 0)') == parse('shift(a > 0, along=t, offset=1)')
 
@@ -185,7 +182,6 @@ def test_a_keyword_may_stand_before_a_positional_argument():
     ],
 )
 def test_a_number_is_not_written_against_a_name(text):
-    """`p > 0AND q` read as `p > 0 AND q`, and before the grammars became one `1.AND` did where `0AND` did not."""
     with pytest.raises(SchemaError, match='Write a space or an operator between them'):
         parse(text)
 
@@ -218,7 +214,6 @@ def test_and_binds_tighter_than_or():
 
 
 def test_not_takes_one_comparison():
-    """`NOT` binds tighter than `AND` and looser than a comparison, and a second `NOT` needs its brackets."""
     assert parse('NOT a > 0 AND b') == AndNode(
         NotNode(ComparisonNode('>', NameNode('a'), NumberNode(0))), NameNode('b')
     )
@@ -265,7 +260,6 @@ def test_a_quoted_right_hand_side_is_a_label(text, right):
 
 
 def test_a_mapping_column_is_named_in_brackets():
-    """`ends[bus0]` names a column on a where side, as the node a call's `by=` names its columns in."""
     assert parse('ends[bus0] != ends[bus1]') == ComparisonNode(
         '!=', ColumnsNode('ends', ('bus0',)), ColumnsNode('ends', ('bus1',))
     )
@@ -304,12 +298,10 @@ def test_position_is_a_call_on_the_left_hand_side(text, op, right, kwargs):
 
 
 def test_a_bracketed_condition_is_still_a_condition():
-    """`(a > 0) AND b` groups a comparison; only `(a + b) <= c` brackets arithmetic."""
     assert isinstance(parse('(a > 0) AND b'), AndNode)
 
 
 def test_a_condition_is_an_argument_of_a_call():
-    """`count`, `shift` and `at` read a condition, which arrives as the call's argument like any other."""
     assert parse('count(c > 0, over=g) >= 2') == ComparisonNode(
         '>=',
         FunctionCallNode('count', (ComparisonNode('>', NameNode('c'), NumberNode(0)),), {'over': NameNode('g')}),
@@ -335,26 +327,22 @@ def test_a_where_side_is_held_to_the_depth_an_expression_is():
     ],
 )
 def test_a_where_parse_failure_names_the_rewrite(text, rewrite):
-    """The connective habits of pandas and C are refused with their rewrite, not the grammar's complaint alone."""
     with pytest.raises(SchemaError, match=rewrite):
         parse(text)
 
 
 def test_a_comparison_with_no_left_side_is_no_chain():
-    """The comparator after `AND` stands where a name was due, so the chain rewrite would send the reader the wrong way."""
     with pytest.raises(SchemaError) as excinfo:
         parse('a > 0 AND > 1')
     assert 'follows a complete comparison' not in str(excinfo.value), 'no comparison stands before this one'
 
 
 def test_a_legal_where_operator_is_never_diagnosed():
-    """`!=`, `<` and `>` are conditions here, unlike on the expression side, so no diagnosis may fire on them."""
     assert parse('status != 0') == ComparisonNode('!=', NameNode('status'), NumberNode(0.0))
     assert parse('p_max < 5') == ComparisonNode('<', NameNode('p_max'), NumberNode(5.0))
 
 
 def test_a_parse_failure_is_raised_every_time_it_is_asked_for():
-    """A memo that cached the failure would hand the second caller a traceback from the first."""
     for _ in range(2):
         with pytest.raises(SchemaError, match=r"power is written '\*\*'"):
             parse('p ^ 2')
@@ -368,7 +356,6 @@ def test_a_parse_failure_is_raised_every_time_it_is_asked_for():
     ],
 )
 def test_a_tree_too_deep_to_walk_is_refused_with_its_rewrite(text):
-    """These raised `RecursionError` out of `to_spec`, which documents `LanguageError` — a crash, not a refusal."""
     with pytest.raises(SchemaError) as excinfo:
         parse(text)
     message = str(excinfo.value)
@@ -450,11 +437,6 @@ def test_a_label_prints_as_text_that_reads_back_as_the_label(label):
 def test_parentheses_cost_no_depth():
     """Sixty redundant parentheses were refused as nesting past 100 levels, when pyparsing ran out of stack (#1041)."""
     assert parse('(' * 5000 + 'x' + ')' * 5000) == NameNode('x'), 'five thousand parentheses around a name are the name'
-
-
-# ---------------------------------------------------------------------------
-# The grammar reads every string the frozen pyparsing grammars read, as the tree they built (#1041, #1040, #1054).
-# ---------------------------------------------------------------------------
 
 
 ROUNDS = int(os.environ.get('MATHSPEC_GRAMMAR_FUZZ', '1'))
@@ -568,7 +550,6 @@ def test_written_and_mutated_strings_read_as_the_oracle_reads_them(chunk):
 
 @pytest.mark.parametrize('grammar', GRAMMARS)
 def test_each_way_of_nesting_stops_where_the_oracle_stops(grammar):
-    """The seeded strings land on the cap itself too rarely to pin it, so each shape is read at either side of it."""
     found = [
         line for n in range(98, 103) for text in nested_shapes(grammar, n) if (line := disagreement(grammar, text))
     ]
@@ -576,7 +557,6 @@ def test_each_way_of_nesting_stops_where_the_oracle_stops(grammar):
 
 
 def test_the_strings_reach_both_trees_and_refusals():
-    """A fuzzer whose strings all fail to parse compares only refusals; one whose strings all parse never sees one."""
     tally: Counter[tuple[Grammar, bool]] = Counter()
     for grammar, text in strings(Random('reach'), PER_CHUNK):
         tally[grammar, isinstance(oracle(grammar, text), Refused)] += 1
@@ -587,17 +567,11 @@ def test_the_strings_reach_both_trees_and_refusals():
 
 
 def test_the_examples_give_the_fuzzer_real_strings():
-    """The corpus is read off the YAML without the parser, so a broken walk would leave it with prose alone."""
     parsed = Counter(
         grammar for text in example_strings() for grammar in GRAMMARS if not isinstance(oracle(grammar, text), Refused)
     )
     assert parsed['expression'] >= 300, f'{parsed["expression"]} example strings parse as expressions, under 300'
     assert parsed['condition'] >= 300, f'{parsed["condition"]} example strings parse as conditions, under 300'
-
-
-# ---------------------------------------------------------------------------
-# The closed operator set, and every table keyed by it.
-# ---------------------------------------------------------------------------
 
 
 def test_the_amount_words_cover_every_operator_taking_an_amount():

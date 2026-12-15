@@ -56,7 +56,6 @@ MODULES = [
 
 
 def test_spec_promises_the_pinned_methods_and_nothing_else():
-    """A method on `Spec` is as public as a name in `__all__`, so adding one is the same decision."""
     found = {name for name in vars(Spec) if not name.startswith(('_', 'model_')) and name not in Spec.model_fields}
     assert found == SPEC_SURFACE, (
         f'only on Spec: {sorted(found - SPEC_SURFACE)}; only in SPEC_SURFACE: {sorted(SPEC_SURFACE - found)}'
@@ -64,7 +63,6 @@ def test_spec_promises_the_pinned_methods_and_nothing_else():
 
 
 def test_all_matches_the_pinned_surface():
-    """Both directions, because either alone rots."""
     declared = set(mathspec.__all__)
     assert declared == SURFACE, (
         f'only in __all__: {sorted(declared - SURFACE)}; only in SURFACE: {sorted(SURFACE - declared)}'
@@ -72,7 +70,6 @@ def test_all_matches_the_pinned_surface():
 
 
 def test_only_the_public_modules_have_names_without_a_leading_underscore():
-    """A module named without an underscore reads as public, so a new one is the same decision as a name in `__all__`."""
     named = {info.name for info in pkgutil.iter_modules(mathspec.__path__) if not info.name.startswith('_')}
     assert named == PUBLIC_MODULES, (
         f'only in the package: {sorted(named - PUBLIC_MODULES)}; only in PUBLIC_MODULES: {sorted(PUBLIC_MODULES - named)}'
@@ -81,7 +78,6 @@ def test_only_the_public_modules_have_names_without_a_leading_underscore():
 
 @pytest.mark.parametrize('module', MODULES)
 def test_every_exported_name_is_bound(module):
-    """`__all__` naming something the module does not bind is a broken import."""
     missing = sorted(n for n in module.__all__ if not hasattr(module, n))
     assert not missing, f'{module.__name__}.__all__ names unbound attributes: {missing}'
 
@@ -115,7 +111,6 @@ def _defined_by(module: object) -> set[str]:
     ],
 )
 def test_a_public_module_exports_exactly_what_it_defines(module, reexports):
-    """The API pages render every public name a module defines, so a name defined without a decision fails here."""
     declared = set(module.__all__)
     defined = _defined_by(module) | reexports
     assert declared == defined, (
@@ -124,7 +119,6 @@ def test_a_public_module_exports_exactly_what_it_defines(module, reexports):
 
 
 def test_the_top_level_is_what_a_consumer_calls():
-    """A type a consumer receives lives in `spec` or `program`, and an error in `errors`."""
     held = {n for n in mathspec.__all__ if n not in NOT_CALLED and not inspect.isfunction(getattr(mathspec, n))}
     assert not held, f'not a function, so not top level: {sorted(held)}'
     modules = {n for n in mathspec.__all__ if isinstance(getattr(mathspec, n), types.ModuleType)}
@@ -132,7 +126,6 @@ def test_the_top_level_is_what_a_consumer_calls():
 
 
 def test_the_errors_module_exports_the_error_tree():
-    """Every exception class is one a consumer catches, so none is left out."""
     raised = {n for n, obj in vars(errors).items() if inspect.isclass(obj) and issubclass(obj, Exception)}
     assert raised <= set(errors.__all__), f'unexported errors: {sorted(raised - set(errors.__all__))}'
     others = {n for n in errors.__all__ if not inspect.isclass(getattr(errors, n))}

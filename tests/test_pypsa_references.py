@@ -111,7 +111,6 @@ def test_every_rung_script_adds_to_the_spine(rung: str):
 
 @pytest.mark.parametrize('rung', RUNGS)
 def test_no_rung_fetches_the_network_it_records(rung: str):
-    """`reference.py` reads the model under review off the script, which needs the data in it."""
     text = (REFERENCES / f'{rung}.py').read_text()
     assert 'pypsa.examples' not in text, (
         'a rung states its network rather than downloading one — write out the n.add calls that build it'
@@ -180,7 +179,6 @@ def _entries(spec: Spec, section: str) -> dict[str, Any]:
 
 @pytest.mark.parametrize('page', sorted(PATCHED))
 def test_a_patch_keeps_the_pypsa_name_of_what_it_changes(page: str):
-    """A patch rewrites entries of the base; a rewritten name keeps its PyPSA name and its dtype, or it has drifted."""
     own = SPECS[page]
     drifted = []
     for section in ('parameters', 'mappings', 'variables', 'constraints'):
@@ -241,7 +239,6 @@ def test_a_fixed_modular_committable_unit_gets_only_its_per_module_commitment_ro
     ],
 )
 def test_the_cvar_entries_stand_exactly_where_a_risk_preference_is_set(section: str, name: str):
-    """PyPSA builds the CVaR columns and rows, and refuses a quadratic cost, under any risk preference (`optimize.py:497`, `:506-513`)."""
     mask = getattr(BASE.program, section)[name].where
     assert mask is not None, 'the entry stands only where a risk preference is set'
     grid = _Grid({}, {((), id(atom)): _subject_of(atom) for atom in mask.atoms}, {})
@@ -306,7 +303,6 @@ def test_a_build_stands_only_for_an_extendable_unit_that_is_active(component: st
 
 
 def test_the_spine_weightings_are_generic():
-    """At weighting 1.0 a missing hours factor builds the identical matrix and passes every gate."""
     sys.path.insert(0, str(REFERENCES))
     weightings = importlib.import_module('spine').WEIGHTINGS
     for name, values in weightings.items():
@@ -324,11 +320,6 @@ def test_a_global_constraint_row_has_an_entry_of_its_recorded_type_and_sense(lab
         if _stands_for(name, entry.description) == gc['type'] and f"'{gc['sense']}'" in (entry.where or '')
     ]
     assert matching, f'no declared entry takes a {gc["type"]} row of sense {gc["sense"]}'
-
-
-# ---------------------------------------------------------------------------
-# `examples/pypsa.yaml` is the superset that collapses to the standard PyPSA model.
-# ---------------------------------------------------------------------------
 
 
 STANDARD = read_yaml(Path(__file__).resolve().parent / 'fixtures' / 'pypsa_standard_shape.yaml')
@@ -386,7 +377,6 @@ def test_a_standard_constraint_changes_frame_only_by_scenario():
 
 
 def test_a_standard_parameter_changes_frame_only_by_scenario_and_period():
-    """A transformer's phase-shift cycle weight gains both: it is read per scenario, over each period's cycles."""
     gains = ([], ['scenario'], ['period'], ['scenario', 'period'])
     wrong = {
         name: _dims(ALL.parameters[name])
@@ -425,11 +415,6 @@ def test_omega_blends_expectation_and_tail_in_the_objective():
     assert all(term in expr for term in ('CVaR_omega', 'scenario_weight', 'scenario_opex', 'CVaR')), (
         'the objective prices expected opex by scenario weight and blends the tail by omega'
     )
-
-
-# ---------------------------------------------------------------------------
-# `examples/pypsa/` is `examples/pypsa.yaml` cut into topic fragments, and `merge` gives the same model back.
-# ---------------------------------------------------------------------------
 
 
 FOLDER = Path(__file__).resolve().parent.parent / 'examples' / 'pypsa'
@@ -528,7 +513,6 @@ def test_every_sum_is_read_with_its_description_in_one_fragment_that_adds_nothin
     ],
 )
 def test_leaving_out_the_reader_of_a_sum_no_model_goes_without_is_refused(dropped, sum_name):
-    """Only the terms read the sum without its reader, so they write into a name nothing else reads."""
     kept = {name: path for name, path in PATHS.items() if name != dropped}
     with pytest.raises(LanguageError, match=rf"add a term to '{sum_name}', and no other fragment reads it"):
         merge(list(kept.values()))
@@ -551,12 +535,10 @@ def test_every_fragment_and_the_composition_print(fmt):
     ],
 )
 def test_a_term_entry_carries_its_body_in_every_source_form(source):
-    """A body the head line does not hold whole was dropped or nested."""
     assert yaml.safe_load(_term_entry(source, 'hub')) == {'Name': {'expression': 'a + b', 'adds_to': 'hub'}}
 
 
 def test_the_split_index_names_a_hub_once_per_fragment_and_needs_a_described_reader():
-    """A fragment with two terms into one sum adds to it once, and a sum nobody reads with a description has no reader to name."""
     twice = {
         **FLEET,
         'expressions': {
