@@ -16,11 +16,13 @@ import yaml
 
 import mathspec as ms
 from mathspec.__main__ import main
-from mathspec._canonical import canonical_condition, canonical_text
+from mathspec._canonical import canonical_condition, canonical_text, laid_out, normalised
+from mathspec._grammar import parse
 from mathspec._syntax import (
     AndNode,
     BinaryOperatorNode,
     BooleanNode,
+    ComparisonNode,
     FunctionCallNode,
     NameNode,
     NotNode,
@@ -484,3 +486,18 @@ def test_every_spec_written_back_out_reads_as_itself(path):
     """A folded description reads back as the one-line string it was, so the spec is equal, not merely alike."""
     spec = ms.to_spec(path)
     assert ms.to_spec(spec.to_yaml()) == spec
+
+
+def _top(rng: random.Random) -> ParsedNode:
+    node = _tree(rng)
+    return ComparisonNode(rng.choice(['<=', '>=', '==']), node, _tree(rng, 2)) if rng.random() < 0.3 else node
+
+
+def test_the_form_is_a_fixed_point_on_any_tree_at_all():
+    """2000 generated trees print to text the grammar reads back as the same tree."""
+    for seed in range(2000):
+        node = _top(random.Random(seed))
+        printed = laid_out(normalised(node))
+        assert normalised(parse(printed)) == normalised(node), (
+            f'seed {seed}: `{node}` printed as `{printed}`, which reads back as another tree'
+        )

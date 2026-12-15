@@ -861,3 +861,8 @@ class TestAConditionReadThroughAMapping:
         """A unit is claimed by both where its reads reach labels both cases admit."""
         [refusal] = refusals(to_spec(FLEET), cases)
         assert witness in refusal
+
+
+def test_the_one_line_form_writes_back_as_written():
+    spec = to_spec(varied(CORE, **{'conditions.stands': STANDS}))
+    assert spec.to_dict()['conditions'] == {'stands': STANDS}, 'a mask with no words is one where string'

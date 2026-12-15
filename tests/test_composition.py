@@ -1201,3 +1201,44 @@ def test_a_missing_row_read_by_a_column_follows_the_rename(dimensions, mappings,
         'fill': {'north': 0.0},
         'otherwise': 'absent',
     }, 'the mapping and its column are renamed, and the label stays'
+
+
+def _ordered(fragment: dict[str, object]) -> dict[str, object]:
+    """*fragment* with ``snapshot`` declared ordered."""
+    return {**fragment, 'dimensions': {**fragment['dimensions'], 'snapshot': {'dtype': 'int', 'ordered': True}}}
+
+
+@pytest.mark.parametrize(
+    'fragments',
+    [
+        pytest.param([SUPPLY, _ordered(DEMAND)], id='the-second-says-ordered'),
+        pytest.param([_ordered(SUPPLY), DEMAND], id='the-first-says-ordered'),
+    ],
+)
+def test_a_dimension_one_fragment_declares_ordered_is_ordered_in_the_composition(fragments):
+    """Each fragment loads alone, and two that differed only in ``ordered`` were refused as saying different things."""
+    assert merge(fragments).dimensions['snapshot'].ordered, 'ordered is a claim one fragment adds to the space'
+
+
+@pytest.mark.parametrize(
+    ('where', 'expected'),
+    [
+        pytest.param(lambda s: s['dimensions']['tech']['one_of'], ['gas', 'wind'], id='one-of'),
+        pytest.param(
+            lambda s: s['piecewise']['curve']['links'],
+            {'cost': ['cost', 'cost_bp'], 'gas': ['fuel', 'gas_bp']},
+            id='link-name',
+        ),
+    ],
+)
+def test_a_label_spelt_like_a_renamed_name_stays(where, expected):
+    """`one_of:` lists labels of the data, and the name of a link labels its row."""
+    spec = {
+        'dimensions': {'tech': {'dtype': 'str', 'one_of': ['gas', 'wind']}, 'bp': {'dtype': 'int', 'ordered': True}},
+        'parameters': {'gas_bp': {'dims': ['tech', 'bp']}, 'cost_bp': {'dims': ['tech', 'bp']}},
+        'variables': {'gas': {'dims': ['tech']}, 'cost': {'dims': ['tech']}},
+        'piecewise': {
+            'curve': {'along': 'bp', 'dims': ['tech'], 'links': {'gas': ['gas', 'gas_bp'], 'cost': ['cost', 'cost_bp']}}
+        },
+    }
+    assert where(rename(spec, {'gas': 'fuel'}).to_dict()) == expected
