@@ -70,3 +70,7 @@ verdicts:
     says: "Valid keys: conditions, constraints, expressions, parameters, variables"
   a-given-name-is-held-to-the-name-rule: { spec: SUPPLY, patch: { given.variables.no-flow: { dims: [snapshot, port] } }, says: "given: variables: 'no-flow' is not a name" }
   a-name-both-introduced-and-given-in-one-file-is-refused: { spec: SUPPLY, patch: { variables.flow: { dims: [snapshot, port] } }, says: Given variable 'flow' collides with the variable }
+  a-row-family-both-built-and-given-is-refused:
+    spec: LAYER
+    patch: { constraints.balance: { dims: [], expression: sum(p) >= 0 } }
+    says: Given constraint 'balance' is also declared under 'constraints:'. Delete one of the two.

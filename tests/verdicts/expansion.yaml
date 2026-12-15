@@ -59,3 +59,7 @@ verdicts:
     spec: DISPATCH_MODEL
     patch: { macros: { lag: { args: [x], template: "shift(x, along=snapshot, offset=0.5)" } } }
     says: [Macro 'lag', shift(offset=...) must be a whole number]
+  a-frame-with-no-body-names-where-a-sum-is-read:
+    spec: BALANCE
+    patch: { given: {}, expressions: { injection: { dims: [snapshot, bus] } } }
+    says: ["has neither `expression:` nor `cases:`", "'given: expressions:'", "`adds_to:`"]

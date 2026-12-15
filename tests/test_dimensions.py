@@ -37,7 +37,6 @@ from mathspec.program import (
     children,
 )
 from tests.fixtures import (
-    DISPATCH_MODEL,
     EXAMPLES,
     SMALL_MODEL,
     SPECS,
@@ -184,12 +183,6 @@ def test_names_read_takes_both_sides_of_a_column_pair():
     where = DimensionTablePairComparison('from_bus', 'bus', 'to_bus', 'bus', '!=', ('line',))
 
     assert Mask(where).names_read == {'from_bus', 'to_bus'}, 'a column pair names both maps it compares'
-
-
-def test_a_body_outside_its_declared_frame_is_refused():
-    wide = varied(DISPATCH_MODEL, **{'expressions.limit': {'dims': ['generator'], 'expression': 'p * p_max'}})
-    with pytest.raises(DimensionError, match=r"the body carries dims \['snapshot'\] outside the dims: \['generator'\]"):
-        to_spec(wide)
 
 
 #: Every spec in the repository, before and after each expansion pair.

@@ -664,15 +664,6 @@ def test_a_given_row_family_prints_under_the_given_heading():
     assert 'reads the dual of' in given, 'the legend says what the file may do with it'
 
 
-def test_a_row_family_both_built_and_given_is_refused():
-    both = {**LAYER, 'constraints': {**LAYER['constraints'], 'balance': {'dims': [], 'expression': 'sum(p) >= 0'}}}
-    with pytest.raises(
-        LanguageError,
-        match=r"Given constraint 'balance' is also declared under 'constraints:'. Delete one of the two\.",
-    ):
-        to_spec(both)
-
-
 def test_merge_folds_a_row_family_into_the_file_that_builds_it():
     builder = {
         'dimensions': {'snapshot': {'dtype': 'int'}, 'bus': {'dtype': 'str'}},

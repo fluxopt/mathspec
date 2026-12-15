@@ -484,14 +484,6 @@ def test_what_a_term_may_not_be_is_refused_at_load(spec, message):
         to_spec(spec)
 
 
-def test_a_frame_with_no_body_names_where_a_sum_is_read():
-    spec = {**BALANCE, 'given': {}, 'expressions': {'injection': {'dims': BUS_FRAME}}}
-    with pytest.raises(
-        LanguageError, match=r"has neither `expression:` nor `cases:`.*'given: expressions:'.*`adds_to:`"
-    ):
-        to_spec(spec)
-
-
 def test_the_advice_says_the_file_adds_a_term():
     (note,) = [note for note in advice(DEMAND) if note.kind == 'given']
     assert note.subject == 'injection'

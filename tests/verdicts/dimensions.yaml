@@ -756,3 +756,8 @@ verdicts:
     patch: { variables.w.bounds.upper: "at(limit, by=connection[unit, port])" }
     expression: at(limit, by=connection[unit, port])
     dims: [port, unit]
+  a-body-outside-its-declared-frame-is-refused:
+    spec: DISPATCH_MODEL
+    patch: { expressions.limit: { dims: [generator], expression: p * p_max } }
+    says: "the body carries dims ['snapshot'] outside the dims: ['generator']"
+    raises: DimensionError
