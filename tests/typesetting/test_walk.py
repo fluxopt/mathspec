@@ -400,58 +400,6 @@ _CURVE = {
 }
 
 
-@pytest.mark.parametrize(
-    ('patch', 'expected'),
-    [
-        pytest.param(
-            {},
-            r'\left( p_{t},\ \mathit{op\_cost}_{t} \right) \in \mathrm{pwl}_{b \in \mathcal{B}}'
-            r'(\mathrm{bp\_x}_{b},\ \mathrm{bp\_y}_{b})',
-            id='the-links-are-a-point-on-the-curve',
-        ),
-        pytest.param(
-            {'piecewise.curve.method': 'convex'},
-            r'\in \mathrm{conv}_{b \in \mathcal{B}}',
-            id='the-convex-method-relaxes-it-onto-the-hull',
-        ),
-        pytest.param(
-            {
-                'piecewise.curve.links': {'p': ['p', 'bp_x'], 'op_cost': ['op_cost', 'bp_y', '>=']},
-                'piecewise.curve.method': 'lp',
-            },
-            r'\mathit{op\_cost}_{t} \ge \mathrm{pwl}_{b \in \mathcal{B}}'
-            r'(\mathrm{bp\_x}_{b},\ \mathrm{bp\_y}_{b})(p_{t})',
-            id='a-bounded-link-states-one-side-of-the-curve',
-        ),
-        pytest.param(
-            {
-                'piecewise.curve.links': {
-                    'p': ['p', 'bp_x'],
-                    'op_cost': ['op_cost', 'bp_y', '>='],
-                    'twice': ['p * 2', 'bp_x', '<='],
-                },
-            },
-            r'\left( p_{t},\ \mathit{op\_cost}_{t},\ p_{t} \cdot 2 \right) \in \mathrm{pwl}_{b \in \mathcal{B}}'
-            r'(\mathrm{bp\_x}_{b},\ \mathrm{bp\_y}_{b},\ \mathrm{bp\_x}_{b}) + \{0\} \times \mathbb{R}_{\ge 0} '
-            r'\times \mathbb{R}_{\le 0}',
-            id='bounded-links-beside-more-than-one-other-add-the-cone-their-signs-span',
-        ),
-        pytest.param(
-            {'piecewise.curve.where': 'reaches', 'parameters.bp_x.missing': 0, 'parameters.bp_y.missing': 0},
-            r'\mathrm{pwl}_{b \in \mathcal{B} \,:\, \mathrm{reaches}_{b}}',
-            id='a-ragged-where-narrows-the-breakpoints-to-the-ones-it-admits',
-        ),
-        pytest.param(
-            {'piecewise.curve.activity': 'on'},
-            r'\in \mathit{on}_{t} \cdot \mathrm{pwl}',
-            id='a-gate-multiplies-the-curve',
-        ),
-    ],
-)
-def test_a_curve_prints_as_the_curve_it_states(patch: dict[str, Any], expected: str):
-    assert expected in typeset_line(varied(_CURVE, **patch), 'curve', 'latex')
-
-
 def test_a_gate_that_does_not_exist_everywhere_prints_the_two_arms_the_expansion_writes_two_rows_for():
     spec = to_spec(varied(_CURVE, **{'piecewise.curve.activity': 'warm'}))
 
@@ -465,84 +413,13 @@ def test_a_gate_that_does_not_exist_everywhere_prints_the_two_arms_the_expansion
     ) in typeset_line(spec, 'curve', 'latex'), 'and the factor on the curve carries the same two arms'
 
 
-#: The curve stated incrementally, switched by how many of its modules run.
-_MODULAR = varied(
-    _CURVE,
-    **{
-        'variables.modules': {'dims': ['snapshot'], 'domain': 'integer', 'bounds': {'lower': 0}},
-        'piecewise.curve.method': 'incremental',
-        'piecewise.curve.activity': 'modules',
-    },
-)
-#: Where the integer-gated curve starts in LaTeX, which Markdown sets its math in too.
-_START = r'\left( \mathrm{bp\_x}_{\min \mathcal{B}},\ \mathrm{bp\_y}_{\min \mathcal{B}} \right)'
-
-
-@pytest.mark.parametrize(
-    ('name', 'expected'),
-    [
-        *(
-            pytest.param(
-                name,
-                rf'\left( p_{{t}},\ \mathit{{op\_cost}}_{{t}} \right) \in \mathit{{modules}}_{{t}} \cdot {_START} + '
-                rf'\min(\mathit{{modules}}_{{t}},\ 1) \cdot \left( \mathrm{{pwl}}_{{b \in \mathcal{{B}}}}'
-                rf'(\mathrm{{bp\_x}}_{{b}},\ \mathrm{{bp\_y}}_{{b}}) - {_START} \right) \qquad \forall\, t \in '
-                r'\mathcal{T}',
-                id=name,
-            )
-            for name in ('latex', 'markdown')
-        ),
-        pytest.param(
-            'typst',
-            '(p_(t), italic("op_cost")_(t)) in italic("modules")_(t) dot (upright("bp_x")_(min cal(B)), '
-            'upright("bp_y")_(min cal(B))) + min(italic("modules")_(t), 1) dot (upright("pwl")_(b in cal(B))'
-            '(upright("bp_x")_(b), upright("bp_y")_(b)) - (upright("bp_x")_(min cal(B)), '
-            'upright("bp_y")_(min cal(B)))) quad forall t in cal(T)',
-            id='typst',
-        ),
-    ],
-)
-def test_an_integer_gate_prints_the_curve_it_moves_off_its_first_breakpoint(name: FormatName, expected: str):
-    assert typeset_line(_MODULAR, 'curve', name) == expected
-
-
-@pytest.mark.parametrize(
-    ('patch', 'expected'),
-    [
-        pytest.param(
-            {'piecewise.curve.where': 'reaches', 'parameters.bp_x.missing': 0, 'parameters.bp_y.missing': 0},
-            r'\mathrm{bp\_x}_{\min \{ b \in \mathcal{B} \,:\, \mathrm{reaches}_{b} \}}',
-            id='a-ragged-curve-starts-at-the-first-breakpoint-it-runs-through',
-        ),
-        pytest.param(
-            {'piecewise.curve.links': {'p': ['p', 'bp_x'], 'op_cost': ['op_cost', 'bp_y', '>=']}},
-            r'\mathit{op\_cost}_{t} \ge \left( \mathit{modules}_{t} \cdot ' + _START,
-            id='a-bounded-link-reads-the-whole-moved-curve-as-a-function',
-        ),
-        pytest.param(
-            {
-                'piecewise.curve.links': {
-                    'p': ['p', 'bp_x'],
-                    'op_cost': ['op_cost', 'bp_y', '>='],
-                    'twice': ['p * 2', 'bp_x', '<='],
-                },
-            },
-            r' \right) + \{0\} \times \mathbb{R}_{\ge 0} \times \mathbb{R}_{\le 0}',
-            id='bounded-links-add-their-cone-to-the-moved-curve',
-        ),
-        pytest.param(
-            {
-                'parameters.committable': {'dims': ['snapshot'], 'dtype': 'bool'},
-                'variables.modules.where': 'committable',
-            },
-            r'\min(\begin{cases} \mathit{modules}_{t} & \text{if } \mathrm{committable}_{t} \\ 1 '
-            r'& \text{otherwise} \end{cases},\ 1)',
-            id='a-masked-gate-is-1-where-it-does-not-exist',
-        ),
-    ],
-)
-def test_an_integer_gate_moves_the_curve_in_every_form_a_curve_prints_in(patch: dict[str, Any], expected: str):
-    assert expected in typeset_line(varied(_MODULAR, **patch), 'curve', 'latex')
+def test_an_integer_gate_that_does_not_exist_everywhere_moves_the_curve_as_1_there():
+    gate = {'dims': ['snapshot'], 'domain': 'integer', 'bounds': {'lower': 0}, 'where': 'committable'}
+    patch = {'variables.modules': gate, 'piecewise.curve.method': 'incremental', 'piecewise.curve.activity': 'modules'}
+    assert (
+        r'\min(\begin{cases} \mathit{modules}_{t} & \text{if } \mathrm{committable}_{t} \\ 1 '
+        r'& \text{otherwise} \end{cases},\ 1)'
+    ) in typeset_line(varied(_CURVE, **patch), 'curve', 'latex')
 
 
 def test_a_walked_link_prints_as_the_family_of_rows_that_read_one_curve():

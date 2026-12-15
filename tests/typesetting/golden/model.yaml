@@ -180,6 +180,23 @@ piecewise:
     links:
       p: [p, bp_x]
       fuel: [fuel, bp_y, ">="]
+  moved_curve: # an integer gate on a point the curve pins: off at 0, and from 1 up the curve moved by its first point
+    along: bp
+    dims: [snapshot, generator]
+    method: incremental
+    activity: units
+    links:
+      p: [p, bp_x]
+      op_cost: [op_cost, bp_y]
+  moved_cone_curve: # bounds on two sides of the moved curve, which add their cone to it
+    along: bp
+    dims: [snapshot, generator]
+    method: incremental
+    activity: units
+    links:
+      p: [p, bp_x]
+      fuel: [fuel, bp_y, ">="]
+      heat: [heat, bp_heat, "<="]
   bus_curve: # one curve per bus, read by each generator on it: a link that walks a mapping prints as the family it ties, and the mask is read through the mapping too
     along: bp
     dims: [snapshot, bus]
