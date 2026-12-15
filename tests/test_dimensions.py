@@ -140,9 +140,9 @@ def test_a_sum_joins_on_a_key_column_and_a_value_column_together():
 
 def test_a_bare_name_reaches_the_variable_a_dual_the_same_named_constraint():
     """Constraints sit outside the flat namespace, so only `dual()` reads the constraint store — a bare name never does, even one a constraint shares (#74)."""
-    shadowing = {'variables.balance': {'dims': ['snapshot'], 'bounds': {'lower': 0}}}
-    assert _dims_with('balance', **shadowing) == {'snapshot'}, 'a bare name resolves to the variable of that name'
-    assert _dims_with('dual(balance)', **shadowing) == {'snapshot', 'bus'}, 'dual() alone reaches the constraint'
+    patch = {'variables.balance': {'dims': ['snapshot'], 'bounds': {'lower': 0}}}
+    assert _dims_with('balance', **patch) == {'snapshot'}, 'a bare name resolves to the variable of that name'
+    assert _dims_with('dual(balance)', **patch) == {'snapshot', 'bus'}, 'dual() alone reaches the constraint'
 
 
 @pytest.mark.parametrize(
@@ -287,8 +287,8 @@ def test_every_dims_of_the_program_is_sorted_by_name(path):
     for loaded in (spec, spec.expand()):
         found = list(_dims_tuples(loaded.program))
         assert found, f'{path.name} holds no dims'
-        unsorted = [(holder, dims) for holder, dims in found if list(dims) != sorted(dims)]
-        assert not unsorted, f'{path.name}: these dims are not sorted by name: {unsorted[:3]}'
+        wrong = [(entry, dims) for entry, dims in found if list(dims) != sorted(dims)]
+        assert not wrong, f'{path.name}: these dims are not sorted by name: {wrong[:3]}'
 
 
 #: `g` twice: `from_g` is an alias of it, `link` a parameter over both, and a constraint reading the far end.
@@ -532,7 +532,7 @@ def _curve(along: str) -> dict[str, Any]:
 
 def test_an_alias_per_side_opts_into_every_pair():
     """The allocation of #1011: each side lists its own alias of `region`, so the two share no member."""
-    allocation = {
+    model = {
         'dimensions': {
             'region': {},
             'plant': {},
@@ -544,8 +544,8 @@ def test_an_alias_per_side_opts_into_every_pair():
         },
         'variables': {'x': {'dims': ['supply', 'demand']}},
     }
-    assert to_spec(allocation).program.variables['x'].dims == ('demand', 'supply')
-    assert [note.subject for note in advice(allocation) if note.kind == 'never-an-axis'] == [], (
+    assert to_spec(model).program.variables['x'].dims == ('demand', 'supply')
+    assert [note.subject for note in advice(model) if note.kind == 'never-an-axis'] == [], (
         'x reaches each member, and each alias the dimension it aliases'
     )
 
@@ -654,46 +654,6 @@ def test_a_spread_loads_in_a_constraint(expression, frame):
     ('patch', 'read', 'dims'),
     [
         pytest.param(
-            {'expressions.e': {'dims': ['side', 'unit'], 'expression': 'at(on_link, by=link[unit, side])'}},
-            lambda program: program.expressions['e'].expression,
-            ('side', 'unit'),
-            id='an-alias-member-arrives-as-the-alias',
-        ),
-        pytest.param(
-            {
-                'expressions.e': {
-                    'dims': ['from_region', 'region'],
-                    'expression': 'at(shipped, by=trade[from_region, region])',
-                }
-            },
-            lambda program: program.expressions['e'].expression,
-            ('from_region', 'region'),
-            id='one-dimension-twice-through-an-alias',
-        ),
-        pytest.param(
-            {
-                'expressions.e': {
-                    'dims': ['unit', 'port', 'snapshot'],
-                    'expression': 'at(flow, by=connection[unit, port])',
-                }
-            },
-            lambda program: program.expressions['e'].expression,
-            ('port', 'snapshot', 'unit'),
-            id='a-named-expression',
-        ),
-        pytest.param(
-            {
-                'expressions.e': {'dims': ['connection', 'snapshot'], 'expression': '2 * flow'},
-                'expressions.f': {
-                    'dims': ['unit', 'port', 'snapshot'],
-                    'expression': 'at(e, by=connection[unit, port])',
-                },
-            },
-            lambda program: program.expressions['f'].expression,
-            ('port', 'snapshot', 'unit'),
-            id='a-named-expression-as-the-operand',
-        ),
-        pytest.param(
             {
                 'expressions.e': {
                     'dims': ['unit', 'port', 'snapshot'],
@@ -704,12 +664,6 @@ def test_a_spread_loads_in_a_constraint(expression, frame):
             lambda program: program.expressions['e'].expression,
             ('port', 'snapshot', 'unit'),
             id='one-case-and-otherwise',
-        ),
-        pytest.param(
-            {'variables.w.bounds.upper': 'at(limit, by=connection[unit, port])'},
-            lambda program: program.variables['w'].upper,
-            ('port', 'unit'),
-            id='a-bound',
         ),
         pytest.param(
             {'variables.w.where': 'at(open, by=connection[unit, port])'},

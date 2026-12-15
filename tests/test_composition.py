@@ -525,9 +525,9 @@ def test_an_objective_a_base_does_not_declare_is_refused(patch, says):
 
 
 def test_a_base_that_does_not_load_is_refused_though_a_patch_would_mend_it():
-    unpriced = {**DISPATCH_MODEL, 'parameters': {k: v for k, v in DISPATCH_MODEL['parameters'].items() if k != 'cost'}}
+    model = {**DISPATCH_MODEL, 'parameters': {k: v for k, v in DISPATCH_MODEL['parameters'].items() if k != 'cost'}}
     with pytest.raises(LanguageError, match=r"'cost' not found"):
-        override(unpriced, [{'parameters': {'cost': {'dims': ['generator']}}}])
+        override(model, [{'parameters': {'cost': {'dims': ['generator']}}}])
 
 
 @pytest.mark.parametrize(

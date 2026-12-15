@@ -296,9 +296,9 @@ def test_diff_exits_2_when_either_file_is_refused(tmp_path, capsys, broken):
             else ms.to_spec(DISPATCH_MODEL).to_yaml()
         )
     assert main(['diff', str(paths['before']), str(paths['after'])]) == 2, 'a refused file exits 2, as diff does'
-    captured = capsys.readouterr()
-    assert captured.err, 'with the message on stderr'
-    assert captured.out == '', 'and no diff on stdout'
+    output = capsys.readouterr()
+    assert output.err, 'with the message on stderr'
+    assert output.out == '', 'and no diff on stdout'
 
 
 #: The leaves a generated tree draws from. Two names that share a prefix and one
@@ -322,18 +322,18 @@ def _tree(rng: random.Random, depth: int = 0) -> ParsedNode:
     return BinaryOperatorNode(rng.choice(['+', '-', '*', '/', '**']), _tree(rng, depth + 1), _tree(rng, depth + 1))
 
 
-def _value(node: ParsedNode, env: dict[str, float]) -> float:
+def _value(node: ParsedNode, values: dict[str, float]) -> float:
     """What the tree computes, for the one question a normal form must answer the same."""
     if isinstance(node, NumberNode):
         return node.value
     if isinstance(node, NameNode):
-        return env[node.name]
+        return values[node.name]
     if isinstance(node, UnaryOperatorNode):
-        return -_value(node.operand, env) if node.op == '-' else _value(node.operand, env)
+        return -_value(node.operand, values) if node.op == '-' else _value(node.operand, values)
     if isinstance(node, FunctionCallNode):
-        return sum(_value(argument, env) for argument in node.args)
+        return sum(_value(argument, values) for argument in node.args)
     assert isinstance(node, BinaryOperatorNode), f'{node} is not a kind this evaluator was given'
-    left, right = _value(node.left, env), _value(node.right, env)
+    left, right = _value(node.left, values), _value(node.right, values)
     return {'+': left + right, '-': left - right, '*': left * right, '/': left / right, '**': left**right}[node.op]
 
 
@@ -366,17 +366,17 @@ def _condition_tree(rng: random.Random, depth: int = 0) -> str:
     return f'({_condition_tree(rng, depth + 1)}) {word} ({_condition_tree(rng, depth + 1)})'
 
 
-def _truth(node: object, env: dict[str, bool]) -> bool:
+def _truth(node: object, values: dict[str, bool]) -> bool:
     if isinstance(node, NameNode):
-        return env[node.name]
+        return values[node.name]
     if isinstance(node, BooleanNode):
         return node.value
     if isinstance(node, NotNode):
-        return not _truth(node.operand, env)
+        return not _truth(node.operand, values)
     if isinstance(node, AndNode):
-        return _truth(node.left, env) and _truth(node.right, env)
+        return _truth(node.left, values) and _truth(node.right, values)
     assert isinstance(node, OrNode), f'{node} is not a kind this evaluator was given'
-    return _truth(node.left, env) or _truth(node.right, env)
+    return _truth(node.left, values) or _truth(node.right, values)
 
 
 LONG = 'a description that runs past the hundred columns a line of lists holds to, and keeps going after it for a while'

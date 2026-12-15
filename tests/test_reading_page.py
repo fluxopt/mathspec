@@ -15,15 +15,15 @@ PAGE = Path(__file__).resolve().parents[1] / 'docs' / 'reference' / 'reading.md'
 _FENCE = re.compile(r'^```(?P<lang>yaml|python)[^\n]*\n(?P<code>.*?)^```$', re.DOTALL | re.MULTILINE)
 
 
-def _blocks(lang: str) -> list[str]:
+def _blocks(language: str) -> list[str]:
     """Every fenced block in *lang*, in page order."""
-    return [m.group('code') for m in _FENCE.finditer(PAGE.read_text()) if m.group('lang') == lang]
+    return [m.group('code') for m in _FENCE.finditer(PAGE.read_text()) if m.group('lang') == language]
 
 
-def _block(lang: str) -> str:
+def _block(language: str) -> str:
     """The page's single fenced block in *lang*."""
-    blocks = _blocks(lang)
-    assert len(blocks) == 1, f'reading.md has {len(blocks)} {lang} blocks — this test reads exactly one'
+    blocks = _blocks(language)
+    assert len(blocks) == 1, f'reading.md has {len(blocks)} {language} blocks — this test reads exactly one'
     return blocks[0]
 
 

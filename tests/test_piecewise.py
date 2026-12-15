@@ -129,8 +129,8 @@ def test_expansion_is_idempotent():
     assert spec.expand('piecewise') == expanded
     assert expanded.expand('piecewise') is expanded
 
-    curveless = spec_of(DISPATCH_MODEL)
-    assert curveless.expand() is curveless, 'a model with no formulation is the one that comes back'
+    spec = spec_of(DISPATCH_MODEL)
+    assert spec.expand() is spec, 'a model with no formulation is the one that comes back'
 
 
 @pytest.mark.parametrize(

@@ -230,9 +230,9 @@ def test_check_puts_advice_on_stdout_and_a_refusal_on_stderr(tmp_path, capsys, y
     model = tmp_path / 'm.yaml'
     model.write_text(yaml)
     assert front.main(['check', str(model)]) == status, 'advice is not a refusal, and a refusal is status one'
-    captured = capsys.readouterr()
-    assert _carries(captured.out, out), 'advice goes to stdout, and nothing else does'
-    assert _carries(captured.err, err), 'a refusal goes to stderr, and nothing else does'
+    output = capsys.readouterr()
+    assert _carries(output.out, out), 'advice goes to stdout, and nothing else does'
+    assert _carries(output.err, err), 'a refusal goes to stderr, and nothing else does'
 
 
 def test_the_shell_front_costs_no_dependency():
@@ -250,12 +250,12 @@ def test_the_shell_front_costs_no_dependency():
 @pytest.mark.parametrize('fmt', sorted(FORMATS))
 def test_every_format_renders_to_stdout_and_to_a_file(fmt, tmp_path, capsys):
     assert front.main([fmt, MODEL]) == 0
-    streamed = capsys.readouterr().out
-    assert streamed.strip(), f'{fmt} rendered nothing'
+    printed = capsys.readouterr().out
+    assert printed.strip(), f'{fmt} rendered nothing'
 
     out = tmp_path / f'model.{fmt}'
     assert front.main([fmt, MODEL, '-o', str(out)]) == 0
-    assert out.read_text() == streamed
+    assert out.read_text() == printed
 
 
 def test_inline_expressions_substitutes_the_named_expressions_away(capsys):
@@ -284,7 +284,7 @@ def test_a_format_nothing_can_render_is_refused_rather_than_guessed():
 
 
 def test_no_verb_binds_data():
-    banned = {'--source', '--coords', '--data'}
+    refused = {'--source', '--coords', '--data'}
     for name, command in _commands().items():
         flags = {option for action in command._actions for option in action.option_strings}
-        assert not (flags & banned), f'{name} attaches data: {sorted(flags & banned)}'
+        assert not (flags & refused), f'{name} attaches data: {sorted(flags & refused)}'

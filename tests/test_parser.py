@@ -332,9 +332,9 @@ def test_a_where_parse_failure_names_the_rewrite(text, rewrite):
 
 
 def test_a_comparison_with_no_left_side_is_no_chain():
-    with pytest.raises(SchemaError) as excinfo:
+    with pytest.raises(SchemaError) as caught:
         parse('a > 0 AND > 1')
-    assert 'follows a complete comparison' not in str(excinfo.value), 'no comparison stands before this one'
+    assert 'follows a complete comparison' not in str(caught.value), 'no comparison stands before this one'
 
 
 def test_a_legal_where_operator_is_never_diagnosed():
@@ -356,9 +356,9 @@ def test_a_parse_failure_is_raised_every_time_it_is_asked_for():
     ],
 )
 def test_a_tree_too_deep_to_walk_is_refused_with_its_rewrite(text):
-    with pytest.raises(SchemaError) as excinfo:
+    with pytest.raises(SchemaError) as caught:
         parse(text)
-    message = str(excinfo.value)
+    message = str(caught.value)
     assert 'nests 400 deep, past the 100 levels' in message, 'the refusal names the depth and the limit'
     assert 'name a part of it under expressions: or conditions:' in message, 'and the rewrite that avoids it'
 
@@ -549,11 +549,11 @@ def test_each_way_of_nesting_stops_where_the_oracle_stops(grammar):
 
 
 def test_the_strings_reach_both_trees_and_refusals():
-    tally: Counter[tuple[Grammar, bool]] = Counter()
+    count: Counter[tuple[Grammar, bool]] = Counter()
     for grammar, text in strings(Random('reach'), PER_CHUNK):
-        tally[grammar, isinstance(oracle(grammar, text), Refused)] += 1
+        count[grammar, isinstance(oracle(grammar, text), Refused)] += 1
     for grammar in GRAMMARS:
-        trees, refusals = tally[grammar, False], tally[grammar, True]
+        trees, refusals = count[grammar, False], count[grammar, True]
         assert trees >= PER_CHUNK // 4, f'{grammar}: {trees} of {PER_CHUNK} strings parse, under a quarter'
         assert refusals >= PER_CHUNK // 4, f'{grammar}: {refusals} of {PER_CHUNK} strings are refused, under a quarter'
 

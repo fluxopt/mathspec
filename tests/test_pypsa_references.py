@@ -62,12 +62,12 @@ def _piecewise_names(model: Spec) -> tuple[set[str], set[str]]:
     """The rows and the columns the expansion of *model*'s `piecewise:` entries writes, by the names linopy gives them."""
     names = {}
     for name, entry in model.piecewise.items():
-        aux = _stands_for(name, entry.description)
+        prefix = _stands_for(name, entry.description)
         curve = model.program.piecewise[name]
         emitted = Emitted.of(name, curve)
-        names |= {getattr(emitted, field): f'{aux}_{suffix}' for field, suffix in LINOPY_SUFFIX.items()}
+        names |= {getattr(emitted, field): f'{prefix}_{suffix}' for field, suffix in LINOPY_SUFFIX.items()}
         for row, link in zip(emitted.links, curve.links, strict=True):
-            names[row] = names[row + _UNGATED] = f'{aux}_{"link" if link.sign == "==" else "output_link"}'
+            names[row] = names[row + _UNGATED] = f'{prefix}_{"link" if link.sign == "==" else "output_link"}'
     expanded = model.expand('piecewise')
     return (
         {linopy for name, linopy in names.items() if name in expanded.constraints},
@@ -154,13 +154,13 @@ def test_a_divergence_names_its_issue_and_what_pypsa_gives_instead(stem: str):
 
 
 def test_pypsa_builds_no_variable_the_files_do_not_declare():
-    unmatched = RECORDED_COLUMNS - COLUMNS_DECLARED - {'objective_constant'}
-    assert not unmatched, f'pypsa builds these and the files declare nothing that stands for them: {sorted(unmatched)}'
+    extra = RECORDED_COLUMNS - COLUMNS_DECLARED - {'objective_constant'}
+    assert not extra, f'pypsa builds these and the files declare nothing that stands for them: {sorted(extra)}'
 
 
 def test_every_declared_variable_is_built_by_some_reference():
-    unbuilt = COLUMNS_DECLARED - RECORDED_COLUMNS
-    assert not unbuilt, f'no reference network builds these declared variables — extend a fixture: {sorted(unbuilt)}'
+    missing = COLUMNS_DECLARED - RECORDED_COLUMNS
+    assert not missing, f'no reference network builds these declared variables — extend a fixture: {sorted(missing)}'
 
 
 def _stated(name: str, row: str) -> bool:
@@ -182,24 +182,24 @@ def test_a_patch_keeps_the_pypsa_name_of_what_it_changes(page: str):
     own = SPECS[page]
     drifted = []
     for section in ('parameters', 'mappings', 'variables', 'constraints'):
-        theirs, ours = _entries(BASE, section), _entries(own, section)
-        for name in set(theirs) & set(ours):
-            if (theirs[name].description or '').split(' — ')[0] != (ours[name].description or '').split(' — ')[0]:
+        reference, ours = _entries(BASE, section), _entries(own, section)
+        for name in set(reference) & set(ours):
+            if (reference[name].description or '').split(' — ')[0] != (ours[name].description or '').split(' — ')[0]:
                 drifted.append(f'{section}.{name}: description')
-            if section == 'parameters' and theirs[name].dtype != ours[name].dtype:
+            if section == 'parameters' and reference[name].dtype != ours[name].dtype:
                 drifted.append(f'{section}.{name}: dtype')
     assert not drifted, f'{page} drifted from pypsa.yaml on {sorted(drifted)}'
 
 
 def test_pypsa_builds_no_row_the_files_do_not_declare():
     named = {row for row in RECORDED_ROWS if not row.startswith('GlobalConstraint-')}
-    unmatched = {row for row in named if not any(_stated(name, row) for name in ROWS_DECLARED)}
-    assert not unmatched, f'pypsa builds these and the files declare nothing that stands for them: {sorted(unmatched)}'
+    extra = {row for row in named if not any(_stated(name, row) for name in ROWS_DECLARED)}
+    assert not extra, f'pypsa builds these and the files declare nothing that stands for them: {sorted(extra)}'
 
 
 def test_every_declared_row_is_built_by_some_reference():
-    unbuilt = {name for name in ROWS_DECLARED - GC_TYPES if not any(_stated(name, row) for row in RECORDED_ROWS)}
-    assert not unbuilt, f'no reference network builds these declared rows — extend a fixture: {sorted(unbuilt)}'
+    missing = {name for name in ROWS_DECLARED - GC_TYPES if not any(_stated(name, row) for row in RECORDED_ROWS)}
+    assert not missing, f'no reference network builds these declared rows — extend a fixture: {sorted(missing)}'
 
 
 def _admits(mask: Mask, component: str, unit: dict[str, bool | float]) -> bool:

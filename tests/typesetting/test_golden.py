@@ -32,8 +32,8 @@ if TYPE_CHECKING:
 @pytest.mark.parametrize('name', list(FORMATS), ids=list(FORMATS))
 def test_the_output_matches_the_committed_golden_file(name: str):
     expected = golden.path_for(name)
-    actual = typeset(golden.MODEL, name, standalone=True)
-    assert actual == expected.read_text(), (
+    rendered = typeset(golden.MODEL, name, standalone=True)
+    assert rendered == expected.read_text(), (
         f'tests/typesetting/golden/{expected.name} is stale.\n'
         f'If the change was intended: `pixi run python -m tests.typesetting.golden`, then read the diff.'
     )
@@ -67,13 +67,13 @@ class _Asked(Mapping):
 
 
 def test_the_golden_model_asks_for_every_operator_the_vocabulary_spells(monkeypatch: pytest.MonkeyPatch):
-    recorder = _Recorded(LATEX)
-    monkeypatch.setitem(FORMATS, 'latex', recorder)
+    recorded = _Recorded(LATEX)
+    monkeypatch.setitem(FORMATS, 'latex', recorded)
     typeset(golden.MODEL, 'latex', standalone=True)
-    assert recorder.asked == OPERATOR_NAMES, (
+    assert recorded.asked == OPERATOR_NAMES, (
         f'tests/typesetting/golden/model.yaml no longer prints every operator: '
-        f'{sorted(OPERATOR_NAMES - recorder.asked)} unrendered, '
-        f'{sorted(recorder.asked - OPERATOR_NAMES)} unspelled. '
+        f'{sorted(OPERATOR_NAMES - recorded.asked)} unrendered, '
+        f'{sorted(recorded.asked - OPERATOR_NAMES)} unspelled. '
         f'Add the construct that prints it, or drop the spelling.'
     )
 

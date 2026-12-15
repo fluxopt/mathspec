@@ -78,9 +78,9 @@ BALANCE: dict[str, Any] = {
 def varied(base: dict[str, Any], **patch: Any) -> dict[str, Any]:
     """A deep copy of ``base`` with dotted paths replaced, missing parents created."""
     raw = copy.deepcopy(base)
-    for dotted, value in patch.items():
+    for path, value in patch.items():
         node = raw
-        *parents, leaf = dotted.split('.')
+        *parents, leaf = path.split('.')
         for key in parents:
             node = node.setdefault(key, {})
         node[leaf] = value

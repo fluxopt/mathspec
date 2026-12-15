@@ -60,7 +60,7 @@ def _bodies(resolved):
 
 
 @pytest.mark.parametrize(
-    ('expressions', 'macros', 'call', 'want'),
+    ('expressions', 'macros', 'call', 'expected'),
     [
         pytest.param(
             {'gen_cost': 'p * cost'},
@@ -144,9 +144,9 @@ def _bodies(resolved):
         ),
     ],
 )
-def test_a_call_expands_to_core_ast(expressions, macros, call, want):
+def test_a_call_expands_to_core_ast(expressions, macros, call, expected):
     ns = Namespace(spec(expressions=expressions, macros=macros))
-    assert _bodies(_resolved(call, ns)) == _resolved(want, ns)
+    assert _bodies(_resolved(call, ns)) == _resolved(expected, ns)
 
 
 def test_a_named_expression_arrives_under_the_node_carrying_its_name():
@@ -769,13 +769,13 @@ def test_two_definitions_collide_and_the_message_names_adds_to():
 
 
 def test_two_terms_of_one_name_collide():
-    twin = {**FLEET, 'expressions': {'demand_injection': FLEET['expressions']['generator_injection']}}
+    copy = {**FLEET, 'expressions': {'demand_injection': FLEET['expressions']['generator_injection']}}
     with pytest.raises(
         LanguageError,
         match=r"both declare the expression 'demand_injection', which a fragment adds to 'injection' as a term\. "
         r"Give each fragment's term a name of its own",
     ):
-        merge([BALANCE, DEMAND, twin])
+        merge([BALANCE, DEMAND, copy])
 
 
 def test_two_readers_that_disagree_about_the_frame_are_refused():

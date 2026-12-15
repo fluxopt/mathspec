@@ -190,10 +190,10 @@ class TestPositionResolves:
         ids=['a parameter', 'undeclared', 'within= is not a mapping', 'within= is over another dim'],
     )
     def test_it_refuses(self, mask: str, fragments: list[str]):
-        with pytest.raises(LanguageError) as excinfo:
+        with pytest.raises(LanguageError) as caught:
             where_of(mask, Namespace(POSITION_SPEC), 'the mask')
         for fragment in fragments:
-            assert fragment in str(excinfo.value)
+            assert fragment in str(caught.value)
 
 
 class TestAWhereSideIsReadInResolution:

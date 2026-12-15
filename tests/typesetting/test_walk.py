@@ -286,7 +286,7 @@ def test_a_reduction_under_its_own_dimension_takes_a_fresh_dummy(expression: str
 
 
 @pytest.mark.parametrize(
-    ('where', 'expected', 'forbidden'),
+    ('where', 'expected', 'unsaid'),
     [
         pytest.param(
             'not (load >= 3)',
@@ -308,14 +308,14 @@ def test_a_reduction_under_its_own_dimension_takes_a_fresh_dummy(expression: str
         ),
     ],
 )
-def test_a_condition_is_bracketed_exactly_where_it_could_read_otherwise(where: str, expected: str, forbidden: str):
+def test_a_condition_is_bracketed_exactly_where_it_could_read_otherwise(where: str, expected: str, unsaid: str):
     tex = _row('p <= q', where=where)
     assert expected in tex, 'the condition is bracketed where its scope could read otherwise'
-    assert forbidden not in tex, 'a bracket a reader needs is missing, or one is there for nothing'
+    assert unsaid not in tex, 'a bracket a reader needs is missing, or one is there for nothing'
 
 
 @pytest.mark.parametrize(
-    ('expression', 'expected', 'forbidden'),
+    ('expression', 'expected', 'unsaid'),
     [
         pytest.param('p == q - -(q + k)', r'q_{g,t} + q_{g,t} + \mathrm{k}', '- -', id='minus-minus-folds-to-plus'),
         pytest.param(
@@ -337,10 +337,10 @@ def test_a_condition_is_bracketed_exactly_where_it_could_read_otherwise(where: s
         pytest.param('p == -q * 2', r'-q_{g,t} \cdot 2', r'\left(', id='a-negated-first-factor'),
     ],
 )
-def test_a_sign_beside_an_operator_is_bracketed_or_folded(expression, expected, forbidden):
+def test_a_sign_beside_an_operator_is_bracketed_or_folded(expression, expected, unsaid):
     tex = _row(expression)
     assert expected in tex, 'the sign folds into the operator or is bracketed beside it'
-    assert forbidden not in tex, 'a sign beside an operator is what a reader misparses'
+    assert unsaid not in tex, 'a sign beside an operator is what a reader misparses'
 
 
 @pytest.mark.parametrize(
@@ -612,8 +612,8 @@ def test_a_cased_expression_is_the_exception_that_keeps_its_name(name: FormatNam
         'one use and one definition, no more — counted indexed, because Typst spells a row label and an upright '
         'symbol the same way and only the symbol carries the dims'
     )
-    titles = ('Variable domains', 'Definitions', 'Objective', 'Subject to')
-    assert sorted(titles, key=rendered.find) == list(titles), (
+    headings = ('Variable domains', 'Definitions', 'Objective', 'Subject to')
+    assert sorted(headings, key=rendered.find) == list(headings), (
         'the definition has a section of its own, after the domains and before the objective'
     )
 
@@ -990,5 +990,5 @@ def test_an_empty_override_is_used_not_fallen_through():
 def test_typeset_symbols_returns_the_symbols_the_document_prints(name: FormatName, fmt: Format):
     symbols = typeset_symbols(golden.MODEL, name)
     printed = typeset(golden.MODEL, name)
-    returned = [*symbols.name.values(), *symbols.index.values(), *symbols.set.values()]
-    assert [s for s in returned if s not in printed] == [], 'every returned symbol appears in the typeset document'
+    names = [*symbols.name.values(), *symbols.index.values(), *symbols.set.values()]
+    assert [s for s in names if s not in printed] == [], 'every returned symbol appears in the typeset document'

@@ -72,8 +72,8 @@ def test_every_generator_is_asked():
 def test_no_fold_in_the_readme_prints_its_math_as_a_code_block():
     folds = re.findall(r'<details>.*?</details>', home_math.README.read_text(), re.DOTALL)
     assert len(folds) == 1, 'the README folds one block, the whole document with its symbol table'
-    hiding = [fold[:60] for fold in folds if '```math' in fold]
-    assert not hiding, f'a `math` fence inside a fold prints its TeX rather than its math: {hiding}'
+    found = [fold[:60] for fold in folds if '```math' in fold]
+    assert not found, f'a `math` fence inside a fold prints its TeX rather than its math: {found}'
 
 
 def test_every_piecewise_method_has_a_model_on_the_notation_page():
@@ -117,10 +117,8 @@ def _card_bodies(page: Path) -> list[tuple[int, str]]:
 )
 def test_a_card_body_is_indented_far_enough_to_stay_in_its_card(page: Path):
     """Two spaces built a page whose six cards were six loose rules and paragraphs (#87)."""
-    shallow = [number for number, line in _card_bodies(page) if not line.startswith('    ')]
-    assert not shallow, (
-        f'{page.relative_to(ROOT)} lines {shallow}: a card body indented under four spaces leaves the list'
-    )
+    wrong = [number for number, line in _card_bodies(page) if not line.startswith('    ')]
+    assert not wrong, f'{page.relative_to(ROOT)} lines {wrong}: a card body indented under four spaces leaves the list'
 
 
 def test_the_published_grammar_spells_a_name_the_way_the_code_reads_one():
@@ -163,12 +161,12 @@ def _site_markdown():
 def test_the_site_renders_the_math_the_page_prints_for_github(page: Path):
     source = page.read_text()
     printed = len(_FENCED_MATH.findall(source)) + len(_INLINE_MATH.findall(source))
-    html = _site_markdown().convert(source)
-    assert html.count('class="arithmatex"') >= printed, (
+    rendered = _site_markdown().convert(source)
+    assert rendered.count('class="arithmatex"') >= printed, (
         f'{page.relative_to(ROOT)} prints {printed} math spans and the site renders '
-        f'{html.count('class="arithmatex"')} — the rest reach the reader as literal text'
+        f'{rendered.count('class="arithmatex"')} — the rest reach the reader as literal text'
     )
-    assert '$`' not in html and 'language-math' not in html, 'no delimiter is left for the reader to see'
+    assert '$`' not in rendered and 'language-math' not in rendered, 'no delimiter is left for the reader to see'
 
 
 def _rewrite():
@@ -240,9 +238,9 @@ def test_an_unknown_version_placeholder_fails_the_build():
 def _nav_pages(entries: list[dict]) -> Iterator[str]:
     """Every page the nav points at, depth first, as the site resolves the URL."""
     for entry in entries:
-        url = entry['url']
-        if url and url.endswith('.md'):
-            yield url
+        link = entry['url']
+        if link and link.endswith('.md'):
+            yield link
         yield from _nav_pages(entry['children'])
 
 
@@ -290,14 +288,14 @@ def test_every_api_entry_renders_the_object_python_imports():
 
     griffe = pytest.importorskip('griffe', reason='the docs feature; the bare test environment skips it')
     package = griffe.load('mathspec', search_paths=[ROOT / 'src'])
-    mismatched = []
+    wrong = []
     for target in (target for page in API_PAGES.values() for target in _targets(ROOT / page)):
         module, _, name = target.rpartition('.')
         imported = getattr(importlib.import_module(module), name) if module else importlib.import_module(target)
         read = package[target.removeprefix('mathspec.')] if target != 'mathspec' else package
         if read.is_module != inspect.ismodule(imported):
-            mismatched.append(target)
-    assert mismatched == [], f'an API entry renders a module where Python imports something else: {mismatched}'
+            wrong.append(target)
+    assert wrong == [], f'an API entry renders a module where Python imports something else: {wrong}'
 
 
 #: A Sphinx role, which mkdocstrings prints as it stands.
