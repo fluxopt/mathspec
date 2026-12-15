@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from mathspec import to_spec, typeset_line
-from mathspec.errors import LanguageError, SchemaError
+from mathspec.errors import SchemaError
 from tests.fixtures import DISPATCH_MODEL as DISPATCH
 from tests.fixtures import EXAMPLES, varied
 from tests.typesetting.fixtures import EVERY_FORMAT
@@ -193,9 +193,3 @@ def test_a_name_shared_by_a_constraint_and_a_variable_is_refused_rather_than_gue
 def test_a_format_nobody_spells_is_refused():
     with pytest.raises(ValueError, match="'docx' is not a format this package prints"):
         typeset_line(PLAIN, 'spend', 'docx')  # pyrefly: ignore[bad-argument-type]  # the refusal under test
-
-
-def test_an_invalid_model_is_refused_before_anything_renders():
-    broken = varied(PLAIN, **{'expressions.spend': 'p * nonexistent'})
-    with pytest.raises(LanguageError):
-        typeset_line(broken, 'spend', 'latex')

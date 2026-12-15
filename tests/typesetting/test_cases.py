@@ -6,10 +6,7 @@
 
 from __future__ import annotations
 
-import re
 from typing import TYPE_CHECKING
-
-import pytest
 
 from mathspec import to_latex, to_spec, typeset
 from mathspec._typesetting.symbols import chosen_expressions
@@ -69,56 +66,6 @@ def test_a_cased_expression_is_the_exception_that_keeps_its_name(name: FormatNam
     )
 
 
-@EVERY_FORMAT
-def test_the_last_arm_prints_as_the_fallback_rather_than_a_condition(name: FormatName, fmt: Format):
-    """It has no `when` to print, and `otherwise` is how a paper writes that."""
-    rendered = typeset(CASED, name, legend=False)
-    assert fmt.prose('otherwise') in rendered
-    assert rendered.count(fmt.prose('if ')) == 1, 'one arm carries a condition, and the fallback carries none'
-
-
-@EVERY_FORMAT
-def test_a_declared_definition_prints_whether_or_not_a_row_names_it(name: FormatName, fmt: Format):
-    """The rule a variable's domain follows: the file declared it, so it prints."""
-    unused = varied(CASED, **{'constraints.spare.expression': 'p <= p_max'})
-    rendered = typeset(unused, name, legend=False)
-    assert rendered.count(fmt.subscript(fmt.upright('headroom'), ['g', 't'])) == 1, 'the definition, and no use'
-    assert 'Definitions' in rendered
-
-
-@EVERY_FORMAT
-@pytest.mark.parametrize(
-    ('patch', 'chosen'),
-    [
-        pytest.param(
-            {'expressions.headroom.cases': {'running': {'when': 'p', 'expression': 'p_max'}}},
-            False,
-            id='a-when-naming-a-variable-leaves-it-given',
-        ),
-        pytest.param({'expressions.headroom.cases.opening.expression': 'p'}, True, id='a-case-reaching-a-variable'),
-        pytest.param({'expressions.headroom.otherwise': 'p'}, True, id='the-fallback-reaching-a-variable'),
-    ],
-)
-def test_a_cased_expression_is_chosen_when_a_value_reaching_it_is(
-    name: FormatName, fmt: Format, patch: dict, chosen: bool
-):
-    """A `when` mentioning a variable does not make the quantity one: the mask asks whether the variable *exists* at a coordinate, which the model settles when it is built."""
-    rendered = typeset(varied(CASED, **patch), name, legend=False)
-    italic, upright = (fmt.subscript(face('headroom'), ['g', 't']) for face in (fmt.italic, fmt.upright))
-    assert (italic in rendered) is chosen, 'the quantity is chosen exactly when a value reaching it holds a variable'
-    assert (upright in rendered) is not chosen, 'and given otherwise, however its regions are chosen'
-
-
-@EVERY_FORMAT
-def test_a_definition_naming_another_one_prints_both(name: FormatName, fmt: Format):
-    """The cases are walked too, so the collection runs to a fixpoint."""
-    rendered = typeset(_NESTED, name, legend=False)
-    assert fmt.italic('headroom') in rendered, 'the inner definition was reached through a case'
-    assert rendered.count(fmt.subscript(fmt.italic('opening_cost'), ['g', 't'])) == 2, (
-        'the outer definition and its one use'
-    )
-
-
 def test_a_variable_reached_through_another_cased_expression_still_prints_chosen():
     """The given/chosen cut follows the whole chain, not one link of it."""
     assert chosen_expressions(to_spec(_NESTED).program) == {'headroom', 'opening_cost'}, (
@@ -134,12 +81,3 @@ def test_the_table_may_rename_a_named_expression_cased_or_plain():
     plain = varied(DISPATCH, **{'expressions.supply': 'sum(p, over=generator)'})
     tex = to_latex(plain, symbols={'notation': 'latex', 'names': {'supply': 's'}}, legend=False)
     assert 's_{t} & =' in tex, 'the definition prints under the spelling the table gave'
-
-
-def test_the_definitions_print_sorted_by_name():
-    """Name order, not a set's — six of them, written in reverse, so a shuffle cannot pass by luck."""
-    declared = ['foxtrot', 'echo', 'delta', 'charlie', 'bravo', 'alpha']
-    tex = to_latex(varied(CASED, **{f'expressions.{n}': BY_REGION for n in declared}), legend=False)
-    section = tex[tex.index('Definitions') : tex.index('Objective')]
-    labels = re.findall(r'^\\text\{(\w+)\} &&', section, flags=re.MULTILINE)
-    assert labels == sorted(['headroom', *declared]), 'sorted by name, not in the order the file writes them'

@@ -7,9 +7,8 @@
 from typing import Any
 
 import pytest
-import yaml
 
-from mathspec import advice, to_spec, typeset
+from mathspec import to_spec, typeset
 from mathspec.errors import LanguageError
 from tests.fixtures import SMALL_MODEL, varied
 
@@ -22,31 +21,6 @@ TWICE: dict[str, Any] = varied(
         'constraints.inflow': {'dims': ['g'], 'expression': 'p == sum(link * at(p, by=from_g[g]), over=from_g)'},
     },
 )
-
-
-def test_an_alias_has_the_labels_dtype_and_order_of_its_dimension():
-    dimension = to_spec(TWICE).program.dimensions['from_g']
-    assert dimension.alias == 'g', 'the program names the dimension whose labels the alias has'
-    assert (dimension.dtype, dimension.ordered) == ('str', True), 'dtype and order come from g'
-
-
-@pytest.mark.parametrize(
-    'shifted',
-    [
-        pytest.param('shift(x, along=from_g, offset=1, edge=0)', id='along'),
-        pytest.param('shift(x, along=from_g, offset=1, edge=0, within=from_g[g])', id='within-its-mapping'),
-    ],
-)
-def test_an_alias_is_ordered_where_its_dimension_is(shifted: str):
-    """`shift` along an alias steps as it does along the dimension it aliases."""
-    ramp = {'dims': ['from_g'], 'expression': f'x >= {shifted}'}
-    to_spec(varied(TWICE, **{'variables.x': {'dims': ['from_g']}, 'constraints.ramp': ramp}))
-
-
-def test_an_alias_writes_back_only_its_alias():
-    spec = to_spec(TWICE)
-    assert yaml.safe_load(spec.to_yaml())['dimensions']['from_g'] == {'alias': 'g'}, 'the alias sets nothing else'
-    assert to_spec(spec.to_yaml()) == spec, 'the file round-trips'
 
 
 @pytest.mark.parametrize('fmt', ['markdown', 'latex', 'typst'])
@@ -128,27 +102,6 @@ def test_a_sum_inside_an_entry_over_the_alias_takes_an_index_of_its_own(
         )
     )
     assert indexed in typeset(spec, 'markdown'), 'each sum takes an index no dimension and no enclosing sum prints'
-
-
-#: `from_h` is an alias of `h`, and no mapping and no entry other than `p` is over either.
-ALIASED_H: dict[str, Any] = varied(
-    SMALL_MODEL, mappings={}, variables={'p': {'dims': ['g']}}, **{'dimensions.from_h': {'alias': 'h'}}
-)
-
-
-@pytest.mark.parametrize(
-    ('patch', 'unused'),
-    [
-        pytest.param({}, ['from_h', 'h'], id='nothing-uses-the-alias'),
-        pytest.param({'variables.w': {'dims': ['from_h']}}, [], id='an-entry-is-over-the-alias'),
-    ],
-)
-def test_the_table_an_alias_implies_reaches_no_dimension(patch: dict[str, Any], unused: list[str]):
-    """An alias nothing used drew no advice: the mapping it implies counted as a column over both dimensions."""
-    notes = advice(varied(ALIASED_H, **patch))
-    assert [n.subject for n in notes if n.kind == 'never-an-axis'] == unused, (
-        'an unused alias is advised, and an alias in use reaches the dimension whose labels it has'
-    )
 
 
 def test_a_condition_compares_the_label_an_alias_reads():

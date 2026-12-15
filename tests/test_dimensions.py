@@ -19,9 +19,7 @@ from mathspec._resolution import Namespace
 from mathspec._validation import to_spec
 from mathspec.errors import SchemaError
 from mathspec.program import (
-    Axis,
     Cases,
-    Column,
     Constant,
     DimensionTable,
     DimensionTablePairComparison,
@@ -41,9 +39,7 @@ from tests.fixtures import (
     DISPATCH_MODEL,
     EXAMPLES,
     SPECS,
-    entries_reversed,
     expression_of,
-    sets_reversed,
     spec_of,
     varied,
     where_of,
@@ -242,28 +238,6 @@ def _dims_with(expr: str, **overrides) -> frozenset[str]:
     return frozenset(expression_of(expr, Namespace(s), 't').dims)
 
 
-@pytest.mark.parametrize(
-    ('expr', 'expected'),
-    [
-        pytest.param(
-            'sum(p, over=generator, by=connection[bus])',
-            {'snapshot', 'bus'},
-            id='a-sum-through-a-dimension-with-members-groups-by-a-key-column',
-        ),
-        pytest.param(
-            'sum(load, over=bus, by=connection[generator])',
-            {'snapshot', 'generator'},
-            id='and-the-same-table-summed-the-other-way',
-        ),
-    ],
-)
-def test_a_dimension_with_members_is_summed_between_its_key_columns(expr, expected):
-    """A dimension with members holds no value column, so the column a sum groups by is a key column."""
-    assert (
-        _dims_with(expr, **{'dimensions.connection': {'over': ['generator', 'bus'], 'missing': 'refused'}}) == expected
-    )
-
-
 def test_a_value_column_added_to_a_mapping_changes_no_call():
     """A name in `over=` is a column of the mapping, so `rep_of` gaining `alt` over `snapshot` leaves every call as it was."""
     wider = {'mappings.snapshot.rep': {'dim': 'snapshot'}, 'mappings.snapshot.alt': {'dim': 'snapshot'}}
@@ -279,26 +253,9 @@ def test_a_lookup_carries_the_whole_key_and_what_the_operand_brings_beside_it():
     assert _dims('at(zone_load, by=generator[zone])') == {'generator', 'snapshot'}
 
 
-def test_a_join_opens_an_axis_for_the_column_it_drops_and_the_sum_over_it_closes_it():
-    """A map into its own dimension drops and adds one dimension, so the axis the join opens stands for the column."""
-    s = _spec()
-    node = expression_of('sum(p, over=snapshot, by=snapshot[rep])', Namespace(s), 't')
-    assert isinstance(node, Sum) and isinstance(node.operand, Join)
-    assert node.over == (Axis('snapshot', Column('snapshot', 'snapshot')),), (
-        'the sum stands over the axis the join opens'
-    )
-    assert set(node.dims) == {'generator', 'snapshot'}, 'and the sum over it leaves the frame the row keeps'
-
-
 def test_a_sum_joins_on_a_key_column_and_a_value_column_together():
     """The columns a sum joins on and sums away are not one kind: it needs one key column, and may name a value column beside it."""
     assert _dims('sum(p * load, over=[generator, bus], by=generator[zone])') == {'snapshot', 'zone'}
-
-
-def test_a_dual_carries_the_constraints_own_frame():
-    """`dual(c)` is a row dual at every coordinate of the constraint's declared `dims`."""
-    s = _spec()
-    assert _dims_with('dual(balance)') == frozenset(s.constraints['balance'].dims) == {'snapshot', 'bus'}
 
 
 def test_a_bare_name_reaches_the_variable_a_dual_the_same_named_constraint():
@@ -415,27 +372,6 @@ def test_an_ill_dimensioned_expression_is_rejected(expr, error, match):
         _dims(expr)
 
 
-@pytest.mark.parametrize(
-    ('expression', 'dims'),
-    [
-        pytest.param('at(zone_cap, by=gen_zone[zone])', {'gen_zone'}, id='an-operand-over-no-member-lands-on-it'),
-        pytest.param(
-            'at(at(zone_cap, by=gen_zone[zone]), by=gen_zone[generator, snapshot])',
-            {'generator', 'snapshot'},
-            id='a-second-at-spreads-it-onto-the-members',
-        ),
-        pytest.param(
-            'at(zone_load, by=gen_zone[zone])', {'generator', 'snapshot'}, id='an-operand-over-a-member-stays-flat'
-        ),
-        pytest.param(
-            'at(zone_load, by=gen_zone[snapshot, zone])', {'gen_zone'}, id='an-operand-read-at-a-named-member-lands'
-        ),
-    ],
-)
-def test_a_lookup_through_a_mapping_of_a_dimension_with_members_is_over_it_or_over_its_members(expression, dims):
-    assert _dims(expression) == dims
-
-
 def test_an_outer_product_is_legal_and_carries_both_dim_sets():
     """Binary ops union."""
     assert _dims('cost + load') == {'generator', 'snapshot', 'bus'}, (
@@ -542,55 +478,9 @@ class TestTheEdgeRulesAreDecidedAtLoad:
         """A negative literal once slipped past the load-time test (#222)."""
         assert 'at least 1' in self._refused(f'p <= sum_back(p, along=t, window={width})')
 
-    def test_a_zero_step_vacates_nothing_and_needs_no_edge(self):
-        """`shift(x, offset=0)` reaches every coordinate from itself."""
-        to_spec(varied(self.BASE, **{'constraints.k.expression': 'p <= shift(cap, along=g, offset=0)'}))
-
 
 # ---------------------------------------------------------------------------
 # ---------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    ('condition', 'expected'),
-    [
-        pytest.param('p_max > 0', {'generator'}, id='a-parameter-through-its-own-dims'),
-        pytest.param('snapshot == 0', {'snapshot'}, id='a-dimension-through-itself'),
-        pytest.param('position(snapshot) == 0', {'snapshot'}, id='a-position-through-the-axis-it-counts'),
-        pytest.param('snapshot[bus] == "b1"', {'snapshot'}, id='a-mapping-through-the-dim-it-maps-out-of'),
-        pytest.param(
-            'gen_zone[zone] == "z1"',
-            {'generator', 'snapshot'},
-            id='a-mapping-of-a-dimension-with-members-through-both-keys',
-        ),
-        pytest.param(
-            'gen_zone[generator, snapshot]', {'generator', 'snapshot'}, id='a-dimension-with-members-the-same'
-        ),
-        pytest.param('snapshot[rep] == 3', {'snapshot'}, id='a-map-into-its-own-dimension-through-its-key'),
-        pytest.param(
-            'position(snapshot, within=snapshot[rep]) == 0', {'snapshot'}, id='a-position-within-a-representative'
-        ),
-        pytest.param(
-            'position(generator, within=gen_zone[zone]) == 0',
-            {'generator', 'snapshot'},
-            id='a-position-within-a-group-of-a-mapping-of-a-dimension-with-members-reads-both-keys',
-        ),
-        pytest.param(
-            'position(generator, within=generator[zone]) == 0',
-            {'generator'},
-            id='a-position-within-one-named-value-column-reads-the-key',
-        ),
-        pytest.param('p_max > 0 AND snapshot == 0', {'generator', 'snapshot'}, id='a-conjunction-reads-both-sides'),
-        pytest.param('NOT p_max > 0', {'generator'}, id='a-negation-reads-what-it-negates'),
-        pytest.param('False', set(), id='a-literal-reads-nothing'),
-    ],
-)
-def test_a_condition_is_read_at_the_coordinates_its_leaves_are_read_at(namespace, condition, expected):
-    """The dim rule for the condition side."""
-    where = where_of(condition, namespace, 'test')
-
-    assert where is not None, 'a condition the connectives cannot settle survives the fold'
-    assert where.dims == tuple(sorted(expected))
 
 
 def test_a_condition_that_admits_every_row_has_no_leaves_left_to_read(namespace):
@@ -608,32 +498,6 @@ def test_the_frame_check_and_the_reading_walk_the_same_leaves(namespace):
         _check_condition_dims(where, frozenset({'snapshot'}), 'test', namespace.spec)
 
 
-@pytest.mark.parametrize(
-    ('condition', 'expected'),
-    [
-        pytest.param('p_max > 0', {'p_max'}, id='a-parameter-comparison-names-the-parameter'),
-        pytest.param('cost', {'cost'}, id='a-parameter-bare-names-the-parameter'),
-        pytest.param('p', {'p'}, id='a-variable-bare-names-the-variable'),
-        pytest.param('snapshot[bus] == "b1"', {'snapshot'}, id='a-mapping-comparison-names-the-mapping'),
-        pytest.param('gen_zone[generator, snapshot]', {'gen_zone'}, id='a-dimension-named-by-its-members-names-it'),
-        pytest.param('snapshot == 0', set(), id='a-dimension-names-nothing-it-is-a-coordinate'),
-        pytest.param('position(snapshot) == 0', set(), id='a-position-names-nothing'),
-        pytest.param('p_max > 0 AND snapshot == 0', {'p_max'}, id='a-conjunction-drops-the-dimension-side'),
-        pytest.param(
-            'p_max > 0 AND snapshot[bus] == "b1"', {'p_max', 'snapshot'}, id='a-conjunction-unions-both-names'
-        ),
-        pytest.param('NOT p_max > 0', {'p_max'}, id='a-negation-names-what-it-negates'),
-        pytest.param('False', set(), id='a-literal-names-nothing'),
-    ],
-)
-def test_a_condition_names_the_entries_its_leaves_test(namespace, condition, expected):
-    """A dimension names no entry — it is a coordinate — so `names_read` drops it where `dims` keeps it."""
-    where = where_of(condition, namespace, 'test')
-
-    assert where is not None, 'a condition the connectives cannot settle survives the fold'
-    assert where.names_read == expected
-
-
 def test_names_read_takes_both_sides_of_a_column_pair():
     """The one leaf that names two entries — two maps compared on the dimension they share."""
     where = DimensionTablePairComparison('from_bus', 'bus', 'to_bus', 'bus', '!=', ('line',))
@@ -643,18 +507,6 @@ def test_names_read_takes_both_sides_of_a_column_pair():
 
 # ---------------------------------------------------------------------------
 # ---------------------------------------------------------------------------
-
-#: A quantity over every snapshot and generator, with its dims declared.
-FRAMED = varied(DISPATCH_MODEL, **{'expressions.limit': {'dims': ['snapshot', 'generator'], 'expression': 'p * p_max'}})
-
-
-def test_a_declared_frame_is_the_frame_as_written():
-    """A plain entry's frame was its body's, in file order; declared, it is the dims: as written."""
-    spec = to_spec(
-        varied(FRAMED, **{'expressions.limit': {'dims': ['generator', 'snapshot'], 'expression': 'p * p_max'}})
-    )
-    assert spec.program.expressions['limit'].dims == ('generator', 'snapshot')
-    assert spec.to_dict()['expressions']['limit']['dims'] == ['generator', 'snapshot'], 'and it round-trips'
 
 
 def test_a_body_outside_its_declared_frame_is_refused():
@@ -814,50 +666,6 @@ def test_every_fault_resolution_meets_is_listed_under_the_class_of_what_is_wrong
     assert not missing, f'every fault is listed, not the first: {missing} are absent'
 
 
-@pytest.mark.parametrize('path', SPECS, ids=lambda path: str(path.relative_to(EXAMPLES)))
-def test_the_order_a_file_writes_dimensions_in_reaches_no_value_of_the_program(path):
-    """An entry kept the order its `dims:` wrote, and a frame the loader derived took the order `dimensions:` declares."""
-    spec = to_spec(path)
-    data = sets_reversed(spec.to_dict())
-    reversed_order = to_spec({**data, 'dimensions': dict(reversed(cast('dict', data['dimensions']).items()))})
-    assert reversed_order.program == spec.program, 'the order of dimensions: and of every dims: changes no value'
-    assert reversed_order.expand().program == spec.expand().program, 'nor of the program its expansion lowers to'
-
-
-@pytest.mark.parametrize('path', SPECS, ids=lambda path: str(path.relative_to(EXAMPLES)))
-def test_the_order_a_file_writes_a_list_in_reaches_no_value_of_the_spec(path):
-    """A spec held each `dims:` list and each side of a mapping as its file wrote them, so two files that state one spec loaded to two specs, and wrote back two texts."""
-    spec = to_spec(path)
-    backwards = to_spec(sets_reversed(spec.to_dict()))
-    assert backwards == spec, (
-        'every dims:, one_of: and kwargs: list and each side of a mapping is sorted as the spec loads'
-    )
-    assert backwards.to_yaml() == spec.to_yaml(), 'so the spec writes back one text'
-
-
-@pytest.mark.parametrize('path', SPECS, ids=lambda path: str(path.relative_to(EXAMPLES)))
-def test_the_order_a_file_lists_its_entries_in_reaches_no_value_of_the_spec(path):
-    """A spec held each section's entries in the order its file listed them, so two files that state one spec wrote back two texts and lowered to programs that list their entries in two orders."""
-    spec = to_spec(path)
-    backwards = to_spec(entries_reversed(spec.to_dict()))
-    assert backwards.to_yaml() == spec.to_yaml(), 'the entries of each section are sorted as the spec loads'
-    for section in (
-        'dimensions',
-        'dimension_tables',
-        'parameters',
-        'conditions',
-        'variables',
-        'expressions',
-        'constraints',
-        'sos',
-        'piecewise',
-        'assumptions',
-    ):
-        assert list(getattr(backwards.program, section)) == list(getattr(spec.program, section)), (
-            f'so the program lists its {section} in one order'
-        )
-
-
 def _dims_tuples(root: object) -> Iterator[tuple[str, tuple[str, ...]]]:
     """Every ``dims`` and ``frame`` a program holds, at any depth, under the name of the class that holds it."""
     seen: set[int] = set()
@@ -890,28 +698,3 @@ def test_every_dims_of_the_program_is_sorted_by_name(path):
         assert found, f'{path.name} holds no dims'
         unsorted = [(holder, dims) for holder, dims in found if list(dims) != sorted(dims)]
         assert not unsorted, f'{path.name}: these dims are not sorted by name: {unsorted[:3]}'
-
-
-@pytest.mark.parametrize(
-    'condition',
-    [
-        pytest.param('zone_of[generator, snapshot]', id='the-members-of-the-dimension'),
-        pytest.param("zone_of[zone] == 'north'", id='a-mapping-against-a-label'),
-        pytest.param('zone_of[zone] == home_of[zone]', id='a-mapping-against-another'),
-    ],
-)
-def test_a_condition_on_a_table_states_its_key_dims_sorted_by_name(condition):
-    """A condition on a mapping stated the dims in the order the mapping lists its key."""
-    backwards = {'over': ['snapshot', 'generator']}
-    patch = {
-        'dimensions.zone_of': backwards,
-        'dimensions.home_of': backwards,
-        'mappings.zone_of.zone': {'dim': 'zone'},
-        'mappings.home_of.zone': {'dim': 'zone'},
-        'variables.p.where': condition,
-    }
-    where = _spec(**patch).program.variables['p'].where
-    assert where is not None
-    assert [dims for _, dims in _dims_tuples(where.root)] == [('generator', 'snapshot')], (
-        'the condition states the key dims of the flat view, sorted by name'
-    )

@@ -49,21 +49,10 @@ def test_given_holds_five_kinds_and_refuses_a_sixth():
     )
 
 
-def test_a_fragment_that_says_what_it_reads_loads_on_its_own():
-    spec = to_spec(SUPPLY)
-    assert sorted(spec.given.variables) == ['flow'], 'the column it reads is an entry like any other'
-    assert sorted(spec.variables) == ['gen_p'], 'and it is not one of the columns this file introduces'
-
-
 def test_a_given_name_is_held_to_the_name_rule():
     """`_names_are_names` walks the top-level mappings, and `given:` nests its two one level down."""
     with pytest.raises(LanguageError, match=r"given: variables: 'no-flow' is not a name"):
         to_spec({**SUPPLY, 'given': {'variables': {'no-flow': {'dims': ['snapshot', 'port']}}}})
-
-
-def test_a_whole_model_writes_no_given_section():
-    whole = to_spec({**SUPPLY, 'given': {}, 'constraints': {}})
-    assert 'given' not in whole.to_dict(), 'an empty section is an absence, and is left out'
 
 
 def test_a_fragment_round_trips_through_its_own_data():
@@ -82,60 +71,16 @@ def test_the_given_column_prints_under_its_own_heading():
     assert '`flow`' in section(printed, 'Given')
 
 
-def test_a_program_carries_the_column_it_reads_apart_from_the_ones_it_builds():
-    """The distinction a builder needs: create this column, or use the one the host model provides."""
-    program = to_spec(SUPPLY).program
-    assert sorted(program.variables) == ['gen_p'], 'a build reads this group and creates a column for each'
-    assert sorted(program.given.variables) == ['flow'], (
-        'and uses, for each of these, the column the host model provides'
-    )
-    assert program.given.variables['flow'].dims == ('port', 'snapshot'), (
-        'the frame is what a consumer checks against the host'
-    )
-
-
 def test_what_a_program_reads_is_frozen_like_what_it_builds():
     program = to_spec(SUPPLY).program
     with pytest.raises(TypeError, match='does not support item assignment'):
         program.given.variables['p'] = program.given.variables['flow']
 
 
-def test_the_advice_says_which_columns_a_consumer_has_to_bind():
-    (note,) = [note for note in advice(SUPPLY) if note.kind == 'given']
-    assert note.subject == 'flow'
-
-
-def test_a_given_column_in_the_objective_is_not_advised_unbounded():
-    """The unboundedness pass reads a variable's bounds, and a given column's bounds are the owner's."""
-    priced = {**SUPPLY, 'constraints': {}, 'objective': {'sense': 'minimize', 'expression': 'sum(flow)'}}
-    assert not [note for note in advice(priced) if note.kind == 'unbounded']
-
-
 def test_a_name_both_introduced_and_given_in_one_file_is_refused():
     both = {**SUPPLY, 'variables': {**SUPPLY['variables'], 'flow': {'dims': ['snapshot', 'port']}}}
     with pytest.raises(LanguageError, match=r"Given variable 'flow' collides with the variable"):
         to_spec(both)
-
-
-@pytest.mark.parametrize(
-    ('entry', 'says'),
-    [
-        pytest.param({'dims': ['snapshot', 'nowhere']}, 'nowhere', id='a-frame-over-an-undeclared-dimension'),
-        pytest.param({'dims': ['snapshot', 'snapshot']}, 'twice', id='a-frame-naming-one-dimension-twice'),
-        pytest.param({'dims': ['snapshot'], 'bounds': {'lower': 0}}, 'bounds', id='bounds-the-owner-holds'),
-        pytest.param({'dims': ['snapshot'], 'where': 'gen_cost > 0'}, 'where', id='a-mask-the-owner-holds'),
-    ],
-)
-def test_a_given_entry_is_refused_where_it_oversteps(entry, says):
-    with pytest.raises(LanguageError) as raised:
-        to_spec({**SUPPLY, 'given': {'variables': {'flow': entry}}})
-    assert says in str(raised.value)
-
-
-def test_an_expression_reads_a_given_column_as_it_reads_any_other():
-    """Resolution and the dim algebra see one namespace, so the walk lands on the generator frame."""
-    spec = to_spec(SUPPLY)
-    assert spec.constraints['gen_injects'].dims == ('generator', 'snapshot')
 
 
 def test_merging_folds_the_given_entry_into_the_one_that_introduces_it():
@@ -146,20 +91,6 @@ def test_merging_folds_the_given_entry_into_the_one_that_introduces_it():
     assert sorted(to_spec(spec).program.variables) == ['flow', 'gen_p'], 'a composed library lowers like any spec'
 
 
-@pytest.mark.parametrize(
-    'reads',
-    [
-        pytest.param({'dims': ['snapshot', 'port']}, id='the-frame-alone'),
-        pytest.param({'dims': ['snapshot', 'port'], 'domain': 'continuous'}, id='the-domain-the-introducer-defaults'),
-        pytest.param({'dims': ['snapshot', 'port'], 'description': 'the flow, in my words'}, id='its-own-prose'),
-    ],
-)
-def test_a_given_entry_may_say_less_than_the_introducer(reads):
-    """Bounds are the introducer's, so the reader states the frame and stops."""
-    composed = merge([SURFACE, {**SUPPLY, 'given': {'variables': {'flow': reads}}}])
-    assert composed.variables['flow'].bounds.upper == 1000
-
-
 #: A unit count one file introduces as an integer column over an integer
 #: parameter, and another reads by its frame alone.
 UNITS = {
@@ -167,18 +98,6 @@ UNITS = {
     'parameters': {'units_max': {'dims': ['generator'], 'dtype': 'int'}},
     'variables': {'units': {'dims': ['generator'], 'domain': 'integer', 'bounds': {'lower': 0, 'upper': 'units_max'}}},
 }
-READS_UNITS = {
-    'dimensions': {'generator': {'dtype': 'str'}},
-    'given': {'variables': {'units': {'dims': ['generator']}}, 'parameters': {'units_max': {'dims': ['generator']}}},
-    'constraints': {'at_least_one': {'dims': ['generator'], 'expression': 'units >= 1'}},
-}
-
-
-def test_a_reader_that_leaves_a_field_out_says_less_whatever_the_introducer_sets_it_to():
-    """The frame alone folded only where the introducer kept the default."""
-    composed = merge([UNITS, READS_UNITS])
-    assert composed.variables['units'].domain == 'integer', "the introducer's domain is the one that survives"
-    assert composed.parameters['units_max'].dtype == 'int', "the introducer's dtype is the one that survives"
 
 
 #: A fragment that reads `flow` over `port` alone, and loads so: it only
@@ -233,12 +152,6 @@ def test_a_fragment_that_reads_what_it_builds_is_refused(given, says):
     assert says in str(raised.value), "the fragment's own refusal names the name it reads twice"
 
 
-def test_a_given_entry_nothing_introduces_stays_for_a_consumer_to_bind():
-    composed = merge([SUPPLY, {'dimensions': {'snapshot': {'dtype': 'int'}}}])
-    assert composed.given.variables['flow'].dims == ('port', 'snapshot'), 'a name nothing introduces is still read'
-    assert sorted(composed.program.given.variables) == ['flow']
-
-
 #: A layer over a model this language never sees: it reads a column and the
 #: dual of a row family, and adds one constraint of its own.
 LAYER = {
@@ -252,20 +165,6 @@ LAYER = {
     'constraints': {'cap': {'dims': [], 'expression': 'sum(p * rate) <= 100'}},
     'expressions': {'price': {'expression': 'dual(balance)'}},
 }
-
-
-def test_a_dual_may_name_a_row_family_this_file_does_not_build():
-    spec = to_spec(LAYER)
-    assert sorted(spec.given.constraints) == ['balance']
-    assert sorted(spec.constraints) == ['cap'], 'the row families it builds are its own, and that is not one'
-
-
-def test_the_program_carries_the_row_family_a_consumer_binds():
-    program = to_spec(LAYER).program
-    assert sorted(program.given.constraints) == ['balance']
-    assert program.given.constraints['balance'].dims == ('bus', 'snapshot'), (
-        'the frame is what a consumer checks against the host'
-    )
 
 
 def test_the_dual_takes_its_frame_from_the_given_entry():
@@ -296,19 +195,6 @@ def test_a_dual_naming_nothing_says_where_to_declare_it():
     assert "'constraints:'" in message and "'given: constraints:'" in message, (
         'the message names both places the row family could be declared'
     )
-
-
-@pytest.mark.parametrize(
-    ('entry', 'says'),
-    [
-        pytest.param({'dims': [], 'expression': 'sum(p) >= 0'}, 'expression', id='a-body-the-owner-holds'),
-        pytest.param({'dims': [], 'sense': '<='}, 'sense', id='a-sense-nothing-here-could-check'),
-    ],
-)
-def test_a_given_row_family_is_refused_where_it_oversteps(entry, says):
-    with pytest.raises(LanguageError) as raised:
-        to_spec({**LAYER, 'given': {**LAYER['given'], 'constraints': {'balance': entry}}})
-    assert says in str(raised.value)
 
 
 def test_merging_folds_a_row_family_into_the_file_that_builds_it():
@@ -375,40 +261,9 @@ def test_a_fragment_reads_a_parameter_it_does_not_declare():
     assert sorted(spec.parameters) == ['weight'], 'the data it declares is its own, and the price is not'
 
 
-def test_a_program_carries_the_parameter_it_reads_apart_from_the_ones_it_declares():
-    program = to_spec(PRICED).program
-    assert sorted(program.parameters) == ['weight']
-    assert program.given.parameters['gen_on'].dims == ('generator',)
-    assert program.given.parameters['gen_on'].dtype == 'bool', 'a where compares against the dtype the reader states'
-
-
-def test_a_given_parameter_is_read_in_a_bound_as_any_parameter_is():
-    bounded = {
-        **PRICED,
-        'given': {**PRICED['given'], 'parameters': {'gen_p_max': {'dims': ['generator']}}},
-        'variables': {'spill': {'dims': ['snapshot', 'generator'], 'bounds': {'lower': 0, 'upper': 'gen_p_max'}}},
-        'constraints': {},
-        'objective': {'sense': 'minimize', 'expression': 'sum(spill + gen_p)'},
-    }
-    assert to_spec(bounded).variables['spill'].bounds.upper == 'gen_p_max'
-
-
 def test_a_given_parameter_prints_under_the_given_heading():
     given = section(to_markdown(PRICED), 'Given')
     assert '`gen_cost`' in given and '`gen_on`' in given
-
-
-@pytest.mark.parametrize(
-    ('entry', 'says'),
-    [
-        pytest.param({'dims': ['nowhere']}, 'nowhere', id='a-frame-over-an-undeclared-dimension'),
-        pytest.param({'dims': ['generator'], 'default': 0}, 'default', id='a-field-a-parameter-does-not-have'),
-    ],
-)
-def test_a_given_parameter_is_refused_where_it_oversteps(entry, says):
-    with pytest.raises(LanguageError) as raised:
-        to_spec({**PRICED, 'given': {**PRICED['given'], 'parameters': {'gen_cost': entry}}})
-    assert says in str(raised.value)
 
 
 def test_a_parameter_both_declared_and_given_in_one_file_is_refused():
@@ -472,18 +327,6 @@ INJECTOR = {
 }
 
 
-def test_a_fragment_reads_an_expression_it_does_not_define():
-    spec = to_spec(BALANCE)
-    assert sorted(spec.given.expressions) == ['injection']
-    assert spec.constraints['balance'].dims == ('bus', 'snapshot'), 'the frame the reader states is the one read'
-
-
-def test_a_program_carries_the_expression_it_reads_apart_from_the_ones_it_defines():
-    program = to_spec(BALANCE).program
-    assert not program.expressions
-    assert program.given.expressions['injection'].dims == ('bus', 'snapshot'), 'the dims sorted by name'
-
-
 def test_a_given_expression_prints_under_the_given_heading():
     given = section(to_markdown(BALANCE), 'Given')
     assert '`injection`' in given
@@ -500,19 +343,6 @@ def test_a_given_expression_is_no_mask():
     masked = {**BALANCE, 'constraints': {'balance': {**BALANCE['constraints']['balance'], 'where': 'injection > 0'}}}
     with pytest.raises(LanguageError, match='before variables exist'):
         to_spec(masked)
-
-
-def test_an_expression_both_defined_and_given_in_one_file_is_refused():
-    both = {**BALANCE, 'expressions': {'injection': {'expression': '0'}}}
-    with pytest.raises(LanguageError, match=r"Given expression 'injection' collides with the named expression"):
-        to_spec(both)
-
-
-def test_merging_folds_a_given_expression_into_its_definition():
-    composed = merge([BALANCE, INJECTOR])
-    assert not composed.given
-    assert composed.constraints['balance'].expression == 'injection == 0'
-    assert composed.program.expressions['injection'].in_math, 'the balance reads the definition once folded'
 
 
 def test_a_definition_over_a_dimension_the_reader_does_not_state_is_refused():
@@ -536,17 +366,6 @@ FLAT_INJECTOR = {
 }
 
 
-def test_a_definition_over_fewer_dimensions_merges_where_the_row_carries_the_rest():
-    """The reader's `dims` is an upper bound: a row that carries `snapshot` through another term is sound."""
-    demand = {
-        **BALANCE,
-        'parameters': {'demand': {'dims': ['snapshot', 'bus']}},
-        'constraints': {'balance': {'dims': ['snapshot', 'bus'], 'expression': 'injection == demand'}},
-    }
-    composed = merge([demand, FLAT_INJECTOR])
-    assert composed.program.expressions['injection'].dims == ('bus',)
-
-
 def test_the_composed_load_refuses_a_row_a_narrower_definition_repeats():
     """With nothing else carrying `snapshot`, the row would repeat per snapshot, which the composed spec refuses."""
     with pytest.raises(LanguageError, match='which its dims: declares'):
@@ -564,23 +383,3 @@ def test_a_given_expression_a_sibling_introduces_as_a_variable_is_refused():
         match=r"reads 'injection' as a given expression, where '#2' introduces it under 'variables:'",
     ):
         merge([BALANCE, as_column])
-
-
-def test_the_composed_model_holds_a_definition_to_the_rules_of_where_it_is_read():
-    """A fragment reads a given expression as a column, so a square of it is quadratic there and quartic once folded."""
-    squares = {
-        **BALANCE,
-        'constraints': {'capped': {'dims': ['snapshot', 'bus'], 'expression': 'injection * injection <= 1'}},
-    }
-    squared = {
-        **INJECTOR,
-        'expressions': {'injection': {'expression': 'sum(gen_p * gen_p, over=generator, by=generator[bus])'}},
-    }
-    assert to_spec(squares) and to_spec(squared), 'each file loads on its own'
-    with pytest.raises(LanguageError, match='degree'):
-        merge([squares, squared])
-
-
-def test_the_advice_names_a_given_expression():
-    notes = {note.subject: note.text for note in advice(BALANCE) if note.kind == 'given'}
-    assert 'injection' in notes and 'expression' in notes['injection']

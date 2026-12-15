@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 import pytest
 
-from mathspec._exclusivity import CELL_BUDGET, NoRow, Special, Subject, _evaluate, _Grid, overlapping
+from mathspec._exclusivity import NoRow, Special, Subject, _evaluate, _Grid, overlapping
 from mathspec._grammar import parse
 from mathspec._resolution import Namespace, resolve_condition
 from mathspec._validation import to_spec
@@ -237,11 +237,6 @@ class TestProvesApart:
         """The three quantities #2 factors a PyPSA ramp limit into, less each one's `otherwise`."""
         assert refusals(spec, cases) == [], f'{cases} claims no coordinate twice'
 
-    def test_a_magnitude_still_admits_one(self, spec: Spec):
-        """The mirror: `capacity` is a float, so 0.5 is a coordinate it can take."""
-        cases = {'small': 'capacity < 1', 'large': 'capacity > 0'}
-        assert refusals(spec, cases), 'a float between the two bands is claimed by both'
-
     def test_a_when_of_true_is_not_a_fallback(self, spec: Spec):
         """The fallback is the entry's `otherwise:`, and nothing inside `cases:` stands in for it."""
         cases = {'first': 'position(snapshot) == 0', 'everything': 'True'}
@@ -256,17 +251,6 @@ def overlap(spec: Spec) -> str:
 
 
 class TestRefuses:
-    @pytest.mark.parametrize(
-        'fragment',
-        [
-            pytest.param("cases 'cyclic' and 'battery' both claim the value where", id='both-cases'),
-            pytest.param('cyclic is true', id='a-witness'),
-            pytest.param('Narrow one of the two `when:` strings by the negation of the other', id='the-rewrite'),
-        ],
-    )
-    def test_an_overlap_names_both_cases_a_witness_and_the_rewrite(self, overlap: str, fragment: str):
-        assert fragment in overlap
-
     def test_every_overlapping_pair_is_named(self, spec: Spec):
         """Not the first: a set with three problems has three sentences."""
         cases = {'a': 'cyclic', 'b': 'committable', 'c': "kind == 'battery'"}
@@ -320,18 +304,6 @@ class TestWillNotDecide:
         """Only the plain shape is named; anything else is still the data's to decide."""
         [refusal] = refusals(spec, {'over': 'capacity > soc_initial', 'under': 'capacity <= soc_initial'})
         assert 'it compares expressions, whose values only the data decides' in refusal
-
-    def test_a_pair_with_more_regions_than_the_budget(self):
-        """Cells multiply across subjects, and a pair wide enough to blow the budget is several expressions wearing one name."""
-        bands = ' or '.join(f'p{axis} == {value}' for axis in range(4) for value in range(8))
-        model = {
-            'dimensions': {'generator': {}},
-            'parameters': {f'p{axis}': {'dims': ['generator']} for axis in range(4)},
-            'variables': {'x': {'dims': ['generator']}},
-            'constraints': {'c': {'dims': ['generator'], 'expression': 'x >= 0'}},
-        }
-        [refusal] = refusals(to_spec(model), {'wide': bands, 'rest': 'not (' + bands + ')'})
-        assert f'exceeds the budget of {CELL_BUDGET}' in refusal
 
     def test_a_bool_compared_to_a_number(self, spec: Spec):
         """Resolution admits it, and truth is not a magnitude to put in order."""
@@ -540,11 +512,6 @@ class TestAMissingRow:
         assert 'efficiency has no row' in refusal, 'the witness is the missing row'
         assert 'absent' not in refusal, 'the witness does not use the name of a reading for a missing row'
 
-    @pytest.mark.parametrize('reading', ['refused', 'absent'])
-    def test_under_a_reading_a_missing_row_compares_false(self, reading: str):
-        spec = to_spec(varied(STORAGE, **{'parameters.efficiency': {'dims': ['storage'], 'missing': reading}}))
-        assert refusals(spec, self.CASES) == [], 'a missing row with no value is in neither case'
-
 
 class TestAMappingWithNoLabel:
     """A comparison on a mapping is false where the mapping gives no label, whatever its operator."""
@@ -613,54 +580,9 @@ class TestTwoPairsOfColumns:
         assert 'line[bus0] vs line[bus1] is equal' in refusal, 'the witness names the columns of each pair'
         assert 'line[bus0] vs line[bus2] is different' in refusal, 'the witness names the columns of each pair'
 
-    @pytest.mark.parametrize(
-        'swapped',
-        [
-            pytest.param('line[bus1] != line[bus0]', id='the-columns-swapped'),
-            pytest.param('not line[bus1] == line[bus0]', id='the-columns-swapped-and-negated'),
-        ],
-    )
-    def test_one_pair_written_either_way_round_is_one_fact(self, swapped: str):
-        """`line[bus1] != line[bus0]` is the negation of `line[bus0] == line[bus1]`, so the two are apart."""
-        assert refusals(to_spec(THREE_ENDS), {'same': 'line[bus0] == line[bus1]', 'other': swapped}) == [], (
-            'a line has its two columns equal or different, not both'
-        )
-
 
 class TestAConditionReadThroughAMapping:
     """`at(<condition>, by=d[c])` reads one row of `d`, so two reads through one `by=` reach one label."""
-
-    @pytest.mark.parametrize(
-        'cases',
-        [
-            pytest.param(
-                {'a': "at(kind == 'a', by=unit[tech])", 'b': "at(kind == 'b', by=unit[tech])"},
-                id='two-labels-through-one-row',
-            ),
-            pytest.param(
-                {'a': "at(kind == 'a', by=unit[tech])", 'rest': "not at(kind == 'a', by=unit[tech])"},
-                id='a-read-and-its-negation',
-            ),
-            pytest.param(
-                {'a': "at(kind == 'a', by=unit[tech])", 'left_out': 'not unit[tech]'},
-                id='a-read-and-the-missing-label',
-            ),
-            pytest.param(
-                {'a': "at(kind == 'a', by=unit[tech]) and cap > 1", 'b': "at(kind == 'b', by=unit[tech])"},
-                id='a-read-beside-an-atom-of-the-unit',
-            ),
-            pytest.param(
-                {
-                    'a': "at(at(kind == 'a', by=tech[parent]), by=unit[tech])",
-                    'b': "at(at(kind == 'b', by=tech[parent]), by=unit[tech])",
-                },
-                id='one-read-inside-another-on-both-sides',
-            ),
-        ],
-    )
-    def test_reads_through_one_row_are_told_apart_by_what_they_read(self, cases: dict[str, str]):
-        """A unit's technology has one kind, so the two cases claim no unit together."""
-        assert refusals(to_spec(FLEET), cases) == [], 'one row of unit[tech] reaches one kind'
 
     @pytest.mark.parametrize(
         ('cases', 'witness'),

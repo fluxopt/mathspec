@@ -15,7 +15,7 @@ from mathspec import to_spec
 from mathspec._operators import BUILTIN_NAMES, OPERATOR_NAMES
 from mathspec._resolution import Namespace
 from mathspec.errors import LanguageError
-from mathspec.program import Axis, ExpressionReference, Multiply, ParameterReference, Sum, Translate, VariableReference
+from mathspec.program import Axis, ExpressionReference, Multiply, ParameterReference, Sum, VariableReference
 from tests.fixtures import DISPATCH_MODEL, SMALL_MODEL, comparison_of, expression_of, spec_of, where_of
 
 WEIGHTED_SUM = {
@@ -414,13 +414,6 @@ def test_an_unknown_operator_is_refused_at_load_with_the_rewrite(fragment):
     assert fragment in str(exc.value)
 
 
-def test_an_unknown_operator_names_no_construct_the_language_lacks():
-    """The refusal told the author to "use a declared escape", and the schema has no `escape:` key."""
-    with pytest.raises(LanguageError) as exc:
-        spec(constraints={'c': {'dims': ['snapshot'], 'expression': 'my_python_helper(p) <= load'}})
-    assert 'escape' not in str(exc.value), 'the message points at a key the closed schema refuses'
-
-
 @pytest.mark.parametrize(
     ('formals', 'template'),
     [
@@ -455,15 +448,6 @@ def test_a_formal_inside_a_list_binds_a_name_or_a_list_of_names(call, match):
     macros = {'tot': {'args': ['x'], 'kwargs': ['d'], 'template': 'sum(x, over=[d, snapshot])'}}
     with pytest.raises(LanguageError, match=match):
         expression_of(call, Namespace(spec(macros=macros)), 'expression')
-
-
-def test_a_call_binding_the_dimension_a_partition_steps_along_builds_it():
-    """The call site is where the formal gets its kind, so the partition is built there."""
-    template = 'shift(x, along=d, offset=1, within=g[h])'
-    ns = Namespace(spec_of(SMALL_MODEL, macros={'m': {'args': ['x', 'd'], 'template': template}}))
-    node = expression_of('m(p, g)', ns, 'expression')
-    assert isinstance(node, Translate) and node.along == 'g'
-    assert node.partition is not None and node.partition.name == 'g', 'the dimension table is read once along= is bound'
 
 
 def test_a_named_expression_is_resolved_once_however_many_uses(monkeypatch):

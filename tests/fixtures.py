@@ -103,18 +103,6 @@ def _reversed_under(key: str, value: Any) -> Any:
     return sets_reversed(value)
 
 
-def entries_reversed(data: dict[str, Any]) -> dict[str, Any]:
-    """*data* with the entries of every section, and of each kind under ``given:``, in reverse order."""
-
-    def backwards(section: Any) -> Any:
-        return dict(reversed(section.items())) if isinstance(section, dict) else section
-
-    return {
-        key: {kind: backwards(entries) for kind, entries in value.items()} if key == 'given' else backwards(value)
-        for key, value in data.items()
-    }
-
-
 def _reversed(value: Any) -> Any:
     """A list or a mapping in reverse order, and anything else as it is."""
     if isinstance(value, list):

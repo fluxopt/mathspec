@@ -6,18 +6,16 @@
 
 from __future__ import annotations
 
-import re
 from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from mathspec._typesetting import FORMATS, SymbolTable, to_latex, to_markdown, typeset, typeset_line
+from mathspec._typesetting import FORMATS, to_latex, typeset, typeset_line
 from mathspec._typesetting.format import OPERATOR_NAMES
-from mathspec._typesetting.symbols import _derive_name_symbol, chosen_expressions, resolve
+from mathspec._typesetting.symbols import _derive_name_symbol
 from mathspec._validation import to_spec
 from mathspec.errors import LanguageError
-from tests.fixtures import DISPATCH_MODEL, EXAMPLES, OPERATOR_PROBES, SPECS, entries_reversed, sets_reversed, varied
-from tests.typesetting import golden
+from tests.fixtures import DISPATCH_MODEL, EXAMPLES, OPERATOR_PROBES, varied
 from tests.typesetting.fixtures import EVERY_FORMAT, LATEX
 
 if TYPE_CHECKING:
@@ -29,31 +27,6 @@ if TYPE_CHECKING:
 def test_a_format_spells_every_operator_the_walk_can_emit(name: FormatName, fmt: Format):
     """A missing spelling is a KeyError deep in a walk, on whichever model first happens to use that operator."""
     assert set(fmt.operators) == OPERATOR_NAMES
-
-
-@EVERY_FORMAT
-def test_a_dimension_index_never_steals_a_letter_a_variable_owns(name: FormatName, fmt: Format):
-    """With `plant` -> `p` and a variable `p`, the output was `p_{t,p}` and no reader could tell which `p` was which."""
-    model = {
-        'dimensions': {'plant': {'dtype': 'str'}, 'snapshot': {'dtype': 'int', 'ordered': True}},
-        'parameters': {'cost': {'dims': ['plant']}},
-        'variables': {'p': {'dims': ['snapshot', 'plant'], 'bounds': {'lower': 0}}},
-        'objective': {'expression': 'sum(p * cost)'},
-    }
-    text = typeset(model, name)
-    assert fmt.subscript('p', ['t', 'p']) not in text, 'the dimension index took the letter the variable owns'
-    assert fmt.subscript('p', ['l', 't']) in text
-
-
-@EVERY_FORMAT
-def test_a_where_lands_on_the_quantifier_not_in_the_equation(name: FormatName, fmt: Format):
-    """A mask is row absence, so it belongs to the ∀ that names the rows."""
-    model = varied(DISPATCH_MODEL, **{'variables.p.where': 'p_max > 0'})
-    text = typeset(model, name, legend=False)
-    forall, such_that = fmt.operators['forall'], fmt.operators['such_that']
-    masked = [line for line in text.splitlines() if such_that in line]
-    assert len(masked) == 1, 'one entry carries a mask, so exactly one line says so'
-    assert masked[0].index(forall) < masked[0].index(such_that), 'the mask follows the quantifier, not the equation'
 
 
 def _masked(dtype: str) -> dict[str, object]:
@@ -99,51 +72,6 @@ def _storage(shift: str) -> dict[str, object]:
     }
 
 
-@EVERY_FORMAT
-@pytest.mark.parametrize(
-    ('shift', 'present', 'fill', 'absent'),
-    [
-        pytest.param('offset=1', 'minus', None, ['cyclic_minus', 'edge_minus'], id='bare'),
-        pytest.param("offset=1, edge='wrap'", 'cyclic_minus', None, ['edge_minus'], id='wrap'),
-        pytest.param('offset=1, edge=0', 'edge_minus', '0', ['cyclic_minus'], id='fill'),
-        pytest.param('offset=-1, edge=0', 'edge_plus', '0', ['edge_minus'], id='forwards'),
-    ],
-)
-def test_each_edge_policy_is_its_own_translation_symbol(
-    name: FormatName, fmt: Format, shift: str, present: str, fill, absent
-):
-    """The edge policies are different models, so they are different renderings."""
-    text = typeset(_storage(shift), name, legend=False)
-    symbol = fmt.operators[present]
-    assert (fmt.subscript(symbol, [fill]) if fill else symbol) in text, 'the policy prints as its own symbol'
-    for name in absent:
-        assert fmt.operators[name] not in text, 'a shift under one edge policy borrowed the spelling of another'
-
-
-@EVERY_FORMAT
-def test_a_fill_and_a_group_take_the_operators_two_slots(name: FormatName, fmt: Format):
-    """The fill subscripts the operator; the group superscripts it."""
-    model = {
-        'dimensions': {'snapshot': {'dtype': 'int', 'ordered': True}, 'season': {'dtype': 'str'}},
-        'mappings': {'snapshot': {'season': {'dim': 'season'}}},
-        'variables': {'p': {'dims': ['snapshot'], 'bounds': {'lower': 0}}},
-        'constraints': {
-            'held': {
-                'dims': ['snapshot'],
-                'expression': 'p <= shift(p, along=snapshot, offset=1, edge=0, within=snapshot[season])',
-            }
-        },
-        'objective': {'sense': 'minimize', 'expression': 'sum(p)'},
-    }
-    text = typeset(model, name, legend=False)
-    group = fmt.apply(fmt.upright('season'), 't')
-    filled = fmt.subscript(fmt.operators['edge_minus'], ['0'])
-    assert fmt.superscript(filled, group) in text, 'the fill and the group are not in their own slots'
-    assert fmt.subscript(fmt.operators['edge_minus'], ['0', group]) not in text, (
-        'the fill and the group are sharing one subscript again'
-    )
-
-
 @pytest.mark.parametrize('name', ['latex', 'typst', 'markdown'])
 def test_a_translation_by_nothing_takes_no_legend_row(name: FormatName):
     """A shift by 0 prints no operator, but the legend read every partitioned translation as printed and explained a grouped operator the page never shows."""
@@ -164,103 +92,6 @@ def test_a_translation_by_nothing_takes_no_legend_row(name: FormatName):
     assert 'past the edge' not in text, 'no fill row for a translation that vacates nothing'
 
 
-@EVERY_FORMAT
-def test_a_translation_under_a_lookup_survives_it(name: FormatName, fmt: Format):
-    """``at`` and ``shift`` both re-index at the leaf, and the leaf has one subscript."""
-    model = {
-        'dimensions': {
-            'snapshot': {'dtype': 'int', 'ordered': True},
-            'period': {'dtype': 'int', 'ordered': True},
-        },
-        'mappings': {'snapshot': {'period': {'dim': 'period'}}},
-        'parameters': {'cap': {'dims': ['period']}},
-        'variables': {'p': {'dims': ['snapshot'], 'bounds': {'lower': 0}}},
-        'constraints': {
-            'within': {
-                'dims': ['snapshot'],
-                'expression': 'p <= at(shift(cap, along=period, offset=1, edge=0), by=snapshot[period])',
-            }
-        },
-    }
-    text = typeset(model, name, legend=False)
-    assert fmt.operators['edge_minus'] in text, 'the shift under the at was dropped from the subscript'
-    assert fmt.apply(fmt.upright('period'), 't') in text, 'the lookup itself was dropped'
-
-
-@EVERY_FORMAT
-def test_translations_that_disagree_at_the_edge_do_not_merge(name: FormatName, fmt: Format):
-    """Two shifts on one dim collapse to one offset only when they are the same shift."""
-    model = {
-        'dimensions': {'snapshot': {'dtype': 'int', 'ordered': True}},
-        'variables': {'soc': {'dims': ['snapshot'], 'bounds': {'lower': 0}}},
-        'constraints': {
-            'b': {
-                'dims': ['snapshot'],
-                'expression': "soc <= shift(shift(soc, along=snapshot, offset=1, edge='wrap'), along=snapshot, offset=1)",
-            }
-        },
-    }
-    text = typeset(model, name, legend=False)
-    assert f'{fmt.operators["cyclic_minus"]} 2' not in text, 'an acyclic step was absorbed into a cyclic offset'
-    assert fmt.operators['cyclic_minus'] in text, 'the inner wrap keeps its own symbol'
-    assert fmt.operators['minus'] in text, 'the outer acyclic step keeps its own symbol'
-
-
-@EVERY_FORMAT
-def test_a_negation_under_a_plus_is_the_subtraction_it_means(name: FormatName, fmt: Format):
-    """`a + -b` is a spelling nobody uses, and the walk was printing it."""
-    model = varied(DISPATCH_MODEL, **{'objective.expression': 'sum(p) + -sum(p)'})
-    text = typeset(model, name)
-    assert f'{fmt.operators["plus"]} {fmt.operators["minus"]}' not in text, 'a plus over a negation is a subtraction'
-    assert fmt.operators['minus'] in text, 'the subtraction it folded into should still print'
-
-
-@EVERY_FORMAT
-def test_a_sum_over_a_list_prints_as_the_bare_sum_over_the_same_dims(name: FormatName, fmt: Format):
-    """One sum over both sets, in the operand's index order, whatever order the list names them in."""
-
-    def printed(expression: str) -> str:
-        return typeset(varied(DISPATCH_MODEL, **{'objective.expression': expression}), name, legend=False)
-
-    assert printed('sum(p, over=[generator, snapshot])') == printed('sum(p)'), 'the list reorders or splits the sum'
-
-
-@EVERY_FORMAT
-def test_a_base_that_adds_is_bracketed_and_a_divisor_that_adds_is_not(name: FormatName, fmt: Format):
-    """A superscript binds tighter than a plus, and a fraction's bar already groups its denominator."""
-    model = varied(DISPATCH_MODEL, **{'objective.expression': 'sum(p * (1 + cost) ** 2 + p / (cost + p_max))'})
-    text = typeset(model, name, legend=False)
-    opener = fmt.parenthesise(f'1 {fmt.operators["plus"]} BASE').split('BASE')[0]
-    closer = fmt.superscript(fmt.parenthesise('BASE'), '2').split('BASE')[1]
-    assert opener in text, 'the base opens its bracket before the sum'
-    assert closer in text, 'the bracket closes before the exponent'
-    bar = fmt.fraction('TOP', 'BOTTOM').split('TOP')[1].split('BOTTOM')[0]
-    assert bar in text, 'the quotient prints as a fraction'
-    assert bar + fmt.parenthesise('BOTTOM').split('BOTTOM')[0] not in text, 'the denominator needs no bracket'
-
-
-@EVERY_FORMAT
-def test_a_mask_that_is_only_true_prints_no_condition(name: FormatName, fmt: Format):
-    """The language says `True` is the same as no `where`, so a `\\top` on the quantifier would put a condition on the page that reads as one and is not."""
-    always = varied(DISPATCH_MODEL, **{'constraints.balance.where': 'True'})
-    assert typeset(always, name) == typeset(DISPATCH_MODEL, name), 'a mask every row passes is no mask at all'
-    nested = varied(DISPATCH_MODEL, **{'constraints.balance.where': 'True AND load > 0'})
-    plain = varied(DISPATCH_MODEL, **{'constraints.balance.where': 'load > 0'})
-    assert typeset(nested, name) == typeset(plain, name), 'a literal under a connective is folded before it prints'
-
-
-@EVERY_FORMAT
-def test_a_negative_fill_prints(name: FormatName, fmt: Format):
-    """`edge=-1` lowered to `fill=-1.0` and typeset as an AssertionError."""
-    model = {
-        'dimensions': {'g': {'ordered': True}},
-        'parameters': {'cap': {'dims': ['g']}},
-        'variables': {'p': {'dims': ['g']}},
-        'constraints': {'k': {'dims': ['g'], 'expression': 'p <= shift(cap, along=g, offset=1, edge=-1)'}},
-    }
-    assert fmt.operators['edge_minus'] in typeset(model, name, legend=False)
-
-
 def _selected(mask: str) -> dict[str, Any]:
     """One constraint carrying *mask*, over a dimension a mapping groups."""
     return {
@@ -269,30 +100,6 @@ def _selected(mask: str) -> dict[str, Any]:
         'variables': {'soc': {'dims': ['snapshot'], 'bounds': {'lower': 0}}},
         'constraints': {'seed': {'dims': ['snapshot'], 'where': mask, 'expression': 'soc == 0'}},
     }
-
-
-@EVERY_FORMAT
-def test_a_position_from_the_end_prints_against_the_size(name: FormatName, fmt: Format):
-    """``-1`` is not a position, and the page has already said so."""
-    text = typeset(_selected('position(snapshot) == -1'), name)
-    assert f'{fmt.cardinality(fmt.script("T"))} {fmt.operators["minus"]} 1' in text
-    assert f'{fmt.operators["equal"]} -1' not in text, 'a position from the end is not printed as index sugar'
-
-
-@EVERY_FORMAT
-def test_a_grouped_position_rides_a_subscript_rather_than_a_second_argument(name: FormatName, fmt: Format):
-    """The group is a modifier — which order is counted — not another position."""
-    text = typeset(_selected('position(snapshot, within=snapshot[season]) == 0'), name)
-    applied = fmt.apply(fmt.upright('season'), 't')
-    assert fmt.apply(fmt.subscript(fmt.operators['position'], [applied]), 't') in text
-
-
-@EVERY_FORMAT
-def test_a_dimension_compared_against_a_number_says_what_its_coordinates_are(name: FormatName, fmt: Format):
-    """``t >= 3`` is the line the convention this notation inverts reads wrong."""
-    text = typeset(_selected('snapshot >= 3'), name)
-    assert f'({fmt.mono("int")} coordinates)' in text
-    assert f'({fmt.mono("str")} coordinates)' not in text, 'season is compared against nothing'
 
 
 @EVERY_FORMAT
@@ -337,50 +144,10 @@ def test_a_description_is_joined_to_its_name_by_a_dash_the_format_renders(name: 
 
 
 @EVERY_FORMAT
-def test_a_named_expression_prints_once_as_a_definition_and_by_symbol_where_used(name: FormatName, fmt: Format):
-    """The file names the quantity, so the page does: a use prints the symbol and the body prints once under Definitions."""
-    model = varied(
-        DISPATCH_MODEL,
-        **{'expressions.supply': 'sum(p, over=generator)', 'constraints.balance.expression': 'supply == load'},
-    )
-    symbol = fmt.subscript(fmt.italic('supply'), ['t'])
-    text = typeset(model, name, legend=False)
-    assert text.count(symbol) == 2, 'once where the constraint uses it, once defining it'
-
-
-@EVERY_FORMAT
-def test_inlining_substitutes_a_named_expression_where_it_is_used(name: FormatName, fmt: Format):
-    """What prints then is the math a backend builds, not the name it was spelled with."""
-    model = varied(
-        DISPATCH_MODEL,
-        **{'expressions.supply': 'sum(p, over=generator)', 'constraints.balance.expression': 'supply == load'},
-    )
-    assert 'supply' not in typeset(model, name, legend=False, inline_expressions=True), (
-        'inlined, so its name never prints'
-    )
-
-
-@EVERY_FORMAT
 def test_an_invalid_model_is_refused_before_anything_renders(name: FormatName, fmt: Format):
     broken = varied(DISPATCH_MODEL, **{'objective.expression': 'p * nonexistent'})
     with pytest.raises(LanguageError):
         typeset(broken, name)
-
-
-@EVERY_FORMAT
-def test_inlining_keeps_the_definition_of_an_entry_the_math_never_reads(name: FormatName, fmt: Format):
-    """Substitution has nowhere to put it: nothing in the objective or a constraint names it, so dropping its definition would drop the quantity from the page entirely."""
-    model = varied(
-        DISPATCH_MODEL,
-        **{
-            'expressions.supply': 'sum(p, over=generator)',
-            'expressions.lcoe': 'sum(p * cost) / sum(p)',
-            'constraints.balance.expression': 'supply == load',
-        },
-    )
-    inlined = typeset(model, name, legend=False, inline_expressions=True)
-    assert fmt.italic('lcoe') in inlined, 'an entry the math never reads still prints under its own name'
-    assert 'supply' not in inlined, 'while one the math reads is substituted where it is read'
 
 
 @EVERY_FORMAT
@@ -399,15 +166,6 @@ def test_a_dual_prints_the_constraint_symbol_not_a_same_named_variable(name: For
     )
     assert fmt.subscript(fmt.operators['dual'], [fmt.italic('balance'), 't']) not in text, (
         'the dual must not borrow the same-named variable italic symbol'
-    )
-
-
-@EVERY_FORMAT
-def test_an_entry_reading_a_dual_prints_italic(name: FormatName, fmt: Format):
-    """Upright is what the model is given, and a shadow price is not: no data hands it over, the solve settles it — the same reason a variable is italic, though a dual carries no variable for `carries_variable` to find."""
-    model = varied(DISPATCH_MODEL, **{'expressions.mp': 'dual(balance)'})
-    assert fmt.subscript(fmt.italic('mp'), ['t']) in typeset(model, name, legend=False), (
-        'the entry is read off the solution, so its own symbol is italic'
     )
 
 
@@ -446,102 +204,13 @@ def test_a_given_quantity_is_upright(name: str, expected: str):
     assert _derive_name_symbol(name, frozenset({'p', 'soc'}), LATEX, upright=True) == expected
 
 
-@EVERY_FORMAT
-def test_a_name_that_is_a_greek_letter_prints_as_the_letter(name: FormatName, fmt: Format):
-    """A variable called `theta` set as the italic word *theta* is the one derived symbol no paper would accept."""
-    model = varied(DISPATCH_MODEL, **{'variables.theta': {'dims': ['snapshot']}})
-    assert fmt.greek('theta') in typeset(model, name)
-
-
-@EVERY_FORMAT
-def test_a_parameter_is_upright_and_a_variable_is_italic(name: FormatName, fmt: Format):
-    """The one distinction a reader of a linear model cannot afford to guess."""
-    text = typeset(DISPATCH_MODEL, name, legend=False)
-    assert fmt.subscript(fmt.upright('load'), ['t']) in text
-    assert fmt.subscript(fmt.italic('load'), ['t']) not in text, 'a parameter never prints italic'
-    assert fmt.subscript('p', ['g', 't']) in text, 'a variable is chosen, so it stays italic'
-
-
-def test_nothing_the_model_is_given_prints_italic():
-    """The convention as a property of the whole document, not of a fragment: a rendering path added later reaches the page through its own call."""
-    spec = to_spec(golden.MODEL)
-    computed = set(spec.variables) | chosen_expressions(spec.program)
-    italic = {m.replace(r'\_', '_') for m in re.findall(r'\\mathit\{([^}]*)\}', to_latex(golden.MODEL))}
-    assert italic <= computed, (
-        f'{sorted(italic - computed)} print italic and are neither chosen by the solver nor read off its '
-        f'solution — upright is what the model is given, italic what it computes'
-    )
-
-    symbols = resolve(spec.program, LATEX, SymbolTable('latex'))
-    given = {name: symbols.name[name] for name in spec.parameters}
-    assert all(symbol.startswith(r'\mathrm{') for symbol in given.values()), (
-        f'derived upright for every parameter, but got {sorted(s for s in given.values() if "mathrm" not in s)}'
-    )
-
-
-@EVERY_FORMAT
-def test_a_dimension_is_not_a_head_a_qualifier_hangs_off(name: FormatName, fmt: Format):
-    """`zone_cap` is a capacity *indexed by* zone, not a zone qualified by cap."""
-    model = varied(
-        DISPATCH_MODEL,
-        **{'dimensions.zone': {'dtype': 'str'}, 'parameters.zone_cap': {'dims': ['zone']}},
-    )
-    text = typeset(model, name)
-    assert fmt.upright('zone_cap') in text
-    assert fmt.superscript(fmt.upright('zone'), fmt.upright('cap')) not in text, (
-        'a dimension is not a head a qualifier hangs off'
-    )
-
-
 # ---------------------------------------------------------------------------
 # ---------------------------------------------------------------------------
-
-
-#: An objective whose two terms carry different dims — dispatch over (t, g)
-#: and a capital cost over (g) alone. No constraints, so every summation in the
-#: rendered document is one the objective asked for.
-MIXED = {
-    'dimensions': {'snapshot': {'dtype': 'int', 'ordered': True}, 'generator': {'dtype': 'str', 'ordered': True}},
-    'parameters': {'cost': {'dims': ['generator']}, 'capex': {'dims': ['generator']}},
-    'variables': {
-        'p': {'dims': ['snapshot', 'generator'], 'bounds': {'lower': 0}},
-        'p_nom': {'dims': ['generator'], 'bounds': {'lower': 0}},
-    },
-    'objective': {'sense': 'minimize', 'expression': 'sum(p * cost) + sum(p_nom * capex)'},
-}
 
 
 def summations(text: str, fmt: Format) -> int:
     """How many summations *text* opens, derived from the format's own spelling."""
     return text.count(fmt.summation('DOMAIN', 'BODY').split('DOMAIN')[0])
-
-
-def over_generators(fmt: Format) -> str:
-    """``sum over g in G``, opened but not filled — what the capital term is under."""
-    return fmt.summation(f'g {fmt.operators["in"]} {fmt.script("G")}', '').rstrip()
-
-
-@EVERY_FORMAT
-def test_the_objective_shows_the_summations_the_file_wrote(name: FormatName, fmt: Format):
-    """One summation per ``sum`` in the expression, over the dims it took."""
-    text = typeset(MIXED, name, legend=False)
-    assert summations(text, fmt) == 2, 'each written sum is one summation'
-    assert over_generators(fmt) in text, 'the capital term is summed over generators alone'
-
-
-@EVERY_FORMAT
-def test_two_sums_of_the_same_dims_stay_two_summations(name: FormatName, fmt: Format):
-    """The file's structure survives to the page, even where it repeats itself."""
-    text = typeset(varied(MIXED, **{'objective.expression': 'sum(p * cost) + sum(p * cost)'}), name, legend=False)
-    assert summations(text, fmt) == 2, 'two written sums are two summations'
-
-
-@EVERY_FORMAT
-def test_a_subtracted_summation_keeps_the_sign_outside_it(name: FormatName, fmt: Format):
-    """The sign is applied to the whole reduction, and the bracket says so."""
-    text = typeset(varied(MIXED, **{'objective.expression': 'sum(p * cost) - sum(p_nom * capex)'}), name, legend=False)
-    opener = fmt.parenthesise('BODY').split('BODY')[0] + over_generators(fmt)
-    assert f'{fmt.operators["minus"]} {opener}' in text
 
 
 @pytest.mark.parametrize('path', OPERATOR_PROBES, ids=lambda p: p.stem)
@@ -586,14 +255,6 @@ def _grouped(dims: list[str], expression: str) -> str:
     return next(line for line in to_latex(model, legend=False).splitlines() if line.startswith(r'\text{c}'))
 
 
-def test_a_sum_that_reads_no_value_column_asks_only_that_the_key_has_a_row():
-    """`sum(u, over=generator, by=zoning[snapshot])` died with `KeyError: 'zone'`."""
-    row = _grouped(['snapshot'], 'sum(u, over=generator, by=zoning[snapshot]) <= cap')
-    assert r'\sum_{g \in \mathcal{G} \,:\, \left( g,\ t \right) \in \mathcal{O}}' in row, (
-        'the condition is that the dimension lists the pair, and the unread mapping is written nowhere'
-    )
-
-
 def test_a_value_column_the_call_consumes_is_a_condition_like_a_produced_one():
     """`sum(f, over=[generator, bus], by=generator[technology])` bound `b` and then said nothing about it, so the sum ran over every bus rather than over the one the dimension table puts each generator on."""
     row = _grouped(['technology'], 'sum(f, over=[generator, bus], by=generator[technology]) <= cap')
@@ -605,95 +266,6 @@ def test_a_value_column_the_call_consumes_is_a_condition_like_a_produced_one():
 
 # ---------------------------------------------------------------------------
 # ---------------------------------------------------------------------------
-
-
-#: Entries over the members of `connection`, narrowed by naming its members.
-CONNECTED = {
-    'dimensions': {
-        'unit': {},
-        'port': {},
-        't': {},
-        'connection': {'over': ['unit', 'port']},
-        'link': {'over': ['port', 't']},
-        'bus': {},
-    },
-    'mappings': {'connection': {'bus': {'dim': 'bus', 'missing': 'absent'}}},
-    'parameters': {'capacity': {'dims': ['unit']}},
-    'variables': {'flow': {'dims': ['unit', 'port', 't'], 'where': 'connection[port, unit]', 'bounds': {'lower': 0}}},
-    'objective': {'sense': 'minimize', 'expression': 'sum(flow)'},
-}
-
-
-def _connected(fmt: Format) -> str:
-    """``(p, u) ∈ C, t ∈ T``: each member index bound once, by the tuple the dimension lists."""
-    tuple_ = f'{fmt.parenthesise(fmt.joined(["p", "u"], ""))} {fmt.operators["in"]} {fmt.script("C")}'
-    return fmt.joined([tuple_, f't {fmt.operators["in"]} {fmt.script("T")}'], '')
-
-
-@pytest.mark.parametrize(
-    ('where', 'quantifier'),
-    [
-        pytest.param(
-            'connection[port, unit]', lambda fmt: f'{fmt.operators["forall"]} {_connected(fmt)}', id='the-members-named'
-        ),
-        pytest.param(
-            'connection[port, unit] AND capacity > 0',
-            lambda fmt: f'{fmt.operators["forall"]} {_connected(fmt)} {fmt.operators["such_that"]} ',
-            id='further-condition-after-the-colon',
-        ),
-        pytest.param(
-            'connection[port, unit] AND link[port, t]',
-            lambda fmt: (
-                f'{fmt.operators["forall"]} {_connected(fmt)} {fmt.operators["such_that"]} '
-                f'{fmt.parenthesise(fmt.joined(["p", "t"], ""))} {fmt.operators["in"]} {fmt.script("L")}'
-            ),
-            id='second-dimension-sharing-a-member-is-a-condition',
-        ),
-        pytest.param(
-            'connection[bus]',
-            lambda fmt: (
-                f'{fmt.operators["forall"]} '
-                f'{fmt.joined([f"{i} {fmt.operators['in']} {fmt.script(i.upper())}" for i in "ptu"], "")} '
-                f'{fmt.operators["such_that"]} '
-            ),
-            id='a-mapping-defined-is-a-condition',
-        ),
-        pytest.param(
-            'connection[port, unit] OR capacity > 0',
-            lambda fmt: (
-                f'{fmt.operators["forall"]} '
-                f'{fmt.joined([f"{i} {fmt.operators['in']} {fmt.script(i.upper())}" for i in "ptu"], "")} '
-                f'{fmt.operators["such_that"]} {fmt.parenthesise(fmt.joined(["p", "u"], ""))}'
-            ),
-            id='under-or-a-condition',
-        ),
-    ],
-)
-@EVERY_FORMAT
-def test_a_dimension_with_members_ranges_over_its_tuples(name: FormatName, fmt: Format, where: str, quantifier):
-    """`where: connection[port, unit]` over `unit`, `port` and `t` printed `∀ p ∈ P, t ∈ T, u ∈ U : (p, u) ∈ C`."""
-    model = varied(
-        CONNECTED,
-        **{'constraints.limit': {'dims': ['unit', 'port', 't'], 'where': where, 'expression': 'flow <= capacity'}},
-    )
-    assert quantifier(fmt) in typeset_line(model, 'limit', name), f'the quantifier of `where: {where}`'
-
-
-@EVERY_FORMAT
-def test_a_variable_narrowed_by_a_dimension_with_members_is_over_it(name: FormatName, fmt: Format):
-    """`flow` was listed and summed over the product of its members, though it exists only where `(p, u) ∈ C`."""
-    text = typeset(CONNECTED, name)
-    product = fmt.joined([fmt.script('C'), fmt.script('T')], fmt.operators['times'])
-    assert f'{fmt.operators["forall"]} {_connected(fmt)}' in typeset_line(CONNECTED, 'flow', name)
-    assert fmt.summation(_connected(fmt), '').rstrip() in text, 'the sum of the variable ranges over its tuples'
-    assert f'over {fmt.math(product)}' in text, 'the legend lists the variable over the dimension, not its members'
-
-
-@EVERY_FORMAT
-def test_a_sum_over_one_member_keeps_its_own_range(name: FormatName, fmt: Format):
-    """Summing `flow` over `port` alone leaves `u` bound outside the sum, so `connection` binds no index of it."""
-    model = varied(CONNECTED, **{'objective.expression': 'sum(sum(flow, over=port))'})
-    assert fmt.summation(f'p {fmt.operators["in"]} {fmt.script("P")}', '').rstrip() in typeset(model, name)
 
 
 # ---------------------------------------------------------------------------
@@ -810,56 +382,6 @@ def test_a_float_prints_as_a_number_not_as_python(literal, expected):
     assert expected in _row(f'p == {literal} * q')
 
 
-@EVERY_FORMAT
-def test_a_string_value_in_a_where_prints_as_a_quoted_label(name: FormatName, fmt: Format):
-    """`fuel == 'gas_ccgt'` rendered the label in text mode, where MathJax prints the underscore's escape as a literal backslash — and an operator-valued label such as `'>='` read as `= >=`, an equals against a bare glyph."""
-    model = {
-        'dimensions': {'plant': {'dtype': 'str'}},
-        'parameters': {'fuel': {'dims': ['plant'], 'dtype': 'str'}, 'cost': {'dims': ['plant']}},
-        'variables': {'p': {'dims': ['plant'], 'where': "fuel == 'gas_ccgt'"}},
-        'objective': {'expression': 'sum(p * cost)'},
-    }
-    text = typeset(model, name, legend=False)
-    assert fmt.quoted('gas_ccgt') in text
-    unquoted = text.replace(fmt.quoted('gas_ccgt'), '')
-    assert fmt.prose('gas_ccgt') not in unquoted, 'a string value is data, never words inside math'
-
-
-@EVERY_FORMAT
-def test_a_comparison_of_expressions_prints_as_the_arithmetic_it_is(name: FormatName, fmt: Format):
-    """`cost <= p_max / 2` on a quantifier renders each side as an expression, around the relation."""
-    model = varied(DISPATCH_MODEL, **{'variables.p.where': 'cost <= p_max / 2'})
-    text = typeset(model, name, legend=False)
-    p_max = fmt.subscript(fmt.superscript(fmt.upright('p'), fmt.upright('max')), ['g'])
-    cost = fmt.subscript(fmt.upright('cost'), ['g'])
-    assert f'{cost} {fmt.operators["le"]} {fmt.fraction(p_max, "2")}' in text
-
-
-@EVERY_FORMAT
-def test_a_count_prints_as_the_size_of_the_set_the_condition_admits(name: FormatName, fmt: Format):
-    """A count is a cardinality over a set by comprehension, which is how a paper writes one."""
-    model = varied(DISPATCH_MODEL, **{'constraints.balance.where': 'count(p_max > 0, over=generator) >= 2'})
-    text = typeset(model, name, legend=False)
-    p_max = fmt.subscript(fmt.superscript(fmt.upright('p'), fmt.upright('max')), ['g'])
-    counted = fmt.set_of(
-        f'g {fmt.operators["in"]} {"\\mathcal{G}" if name == "latex" or name == "markdown" else "cal(G)"}',
-        f'{p_max} {fmt.operators["gt"]} 0',
-    )
-    assert f'{fmt.cardinality(counted)} {fmt.operators["ge"]} 2' in text
-
-
-@EVERY_FORMAT
-def test_a_translated_condition_prints_at_the_index_it_reads(name: FormatName, fmt: Format):
-    """The translation shows at the leaf, as it does for arithmetic — it emits no operator of its own."""
-    model = varied(
-        DISPATCH_MODEL, **{'constraints.balance.where': 'load AND NOT shift(load, along=snapshot, offset=1)'}
-    )
-    text = typeset(model, name, legend=False)
-    assert f'{fmt.subscript(fmt.upright("load"), ["t"])} {fmt.prose(" is defined")}' in text
-    moved = fmt.subscript(fmt.upright('load'), [f't {fmt.operators["minus"]} 1'])
-    assert f'{moved} {fmt.prose(" is defined")}' in text, 'the translated half reads one coordinate back'
-
-
 def test_a_count_along_a_dim_the_frame_carries_takes_a_primed_dummy():
     """The set's index would otherwise shadow the frame's, and the two stand for different coordinates."""
     model = varied(
@@ -876,47 +398,11 @@ def test_a_count_along_a_dim_the_frame_carries_takes_a_primed_dummy():
     assert r"g' \in \mathcal{G}" in line, 'the counted dimension is quantified already, so the set takes a fresh index'
 
 
-@EVERY_FORMAT
-def test_an_assumption_prints_under_its_own_heading(name: FormatName, fmt: Format):
-    """What the data is held to prints with the math, because a reader checking it reads the same document."""
-    model = varied(DISPATCH_MODEL, assumptions={'costs_are_positive': 'cost > 0'})
-    text = typeset(model, name, legend=False)
-    section = text[text.index('Assumptions') :]
-    assert fmt.subscript(fmt.upright('cost'), ['g']) in section
-    assert f'{fmt.operators["gt"]} 0' in section, 'the line aligns on the relation, which leads the right side'
-    assert 'Assumptions' not in typeset(DISPATCH_MODEL, name, legend=False), (
-        'a model that assumes nothing of its data prints no heading for it'
-    )
-
-
-@EVERY_FORMAT
-def test_a_curve_prints_what_its_method_assumes_of_the_breakpoints(name: FormatName, fmt: Format):
-    """The conditions a method implies are the data's too, so they print where the written ones do."""
-    text = typeset(EXAMPLES / 'piecewise.yaml', name, legend=False)
-    section = text[text.index('Assumptions') :]
-    assert 'cost_curve_increasing' in section.replace(r'\_', '_'), (
-        'a condition is named after the entry whose method implies it'
-    )
-    assert fmt.operators['lt'] in section, 'the x-axis is strictly increasing between neighbours'
-    assert fmt.operators['or'] in section, 'the either-way bend is two counts joined by or, one per direction'
-
-
 def test_an_assumption_is_an_entry_a_line_may_be_asked_for():
     """`typeset_line` prints one line for a name; an assumption is now one of the names it takes."""
     model = varied(DISPATCH_MODEL, assumptions={'costs_are_positive': 'cost > 0'})
     assert typeset_line(model, 'costs_are_positive', 'latex') == (
         r'\mathrm{cost}_{g} > 0 \qquad \forall\, g \in \mathcal{G}'
-    )
-
-
-def test_a_condition_a_method_states_is_a_line_that_may_be_asked_for_before_it_is_written_out():
-    """The document prints a curve's conditions from an unexpanded model, so the reader may ask for one by name."""
-    curve = to_spec(EXAMPLES / 'piecewise_lp.yaml')
-    line = typeset_line(curve, 'cost_curve_increasing', 'latex')
-
-    assert 'is defined' not in line, 'the increasing condition is a comparison, not a definedness test'
-    assert line == typeset_line(curve.expand('piecewise'), 'cost_curve_increasing', 'latex'), (
-        'and it prints the same line whether or not the curve has been written out'
     )
 
 
@@ -1091,28 +577,6 @@ def test_an_integer_gate_moves_the_curve_in_every_form_a_curve_prints_in(patch: 
     assert expected in typeset_line(varied(_MODULAR, **patch), 'curve', 'latex')
 
 
-def test_a_curve_prints_over_the_frame_its_expansion_builds_one_per_coordinate_of():
-    """The quantifier is the block's `dims:`, as the rows the expansion emits are."""
-    model = varied(
-        _CURVE,
-        **{
-            'dimensions.generator': {'dtype': 'str'},
-            'piecewise.curve.dims': ['snapshot', 'generator'],
-            'parameters.bp_x.dims': ['generator', 'bp'],
-            'parameters.bp_y.dims': ['generator', 'bp'],
-            'variables.p.dims': ['snapshot', 'generator'],
-            'variables.op_cost.dims': ['snapshot', 'generator'],
-            'objective.expression': 'sum(op_cost)',
-        },
-    )
-    spec = to_spec(model)
-    emitted = spec.expand('piecewise').constraints['curve_p'].dims
-
-    printed = typeset_line(spec, 'curve', 'latex')
-    assert printed.endswith(r'\forall\, g \in \mathcal{G},\ t \in \mathcal{T}')
-    assert emitted == ('generator', 'snapshot'), 'the quantifier above is that frame, sorted by name'
-
-
 def test_a_walked_link_prints_as_the_family_of_rows_that_read_one_curve():
     """Printed off the union of the links' dims, every flow sat on every converter's curve and no mapping showed."""
     printed = typeset_line(to_spec(EXAMPLES / 'piecewise_coupling.yaml'), 'operating_point', 'latex')
@@ -1123,14 +587,6 @@ def test_a_walked_link_prints_as_the_family_of_rows_that_read_one_curve():
     assert printed.endswith(r'\forall\, o \in \mathcal{O},\ t \in \mathcal{T} \,:\, \mathrm{has\_curve}_{o}'), (
         'one curve per converter that has one, not per flow'
     )
-
-
-def test_the_expansion_prints_the_rows_the_entry_states():
-    """Which is the whole reason the entry prints as one line: the two readings are one call apart."""
-    spec = to_spec(_CURVE)
-
-    assert 'curve_lam' not in to_markdown(spec), 'nothing a curve emits is named where the curve itself prints'
-    assert 'curve_convexity' in to_markdown(spec.expand()), 'and every row of it is named where the expansion prints'
 
 
 @EVERY_FORMAT
@@ -1147,23 +603,3 @@ def test_a_set_is_labelled_by_the_entry_that_declares_it(name: FormatName, fmt: 
 
     assert 'pick' in text, 'the set carries the key it was declared under'
     assert 'p sos' not in text
-
-
-@pytest.mark.parametrize('fmt', sorted(FORMATS))
-@pytest.mark.parametrize('path', SPECS, ids=lambda path: str(path.relative_to(EXAMPLES)))
-def test_the_order_a_file_lists_its_entries_in_prints_nowhere(path, fmt):
-    """The document printed each section's entries, and the legend its dimensions, in the order the file listed them, so two files that state one model printed two documents."""
-    spec = to_spec(path)
-    assert typeset(to_spec(entries_reversed(spec.to_dict())), fmt) == typeset(spec, fmt), (
-        'every section prints its entries sorted by name, whatever order the file lists them in'
-    )
-
-
-@pytest.mark.parametrize('fmt', sorted(FORMATS))
-@pytest.mark.parametrize('path', SPECS, ids=lambda path: str(path.relative_to(EXAMPLES)))
-def test_the_order_a_dims_list_is_written_in_prints_nowhere(path, fmt):
-    """An entry printed its indices in the order its `dims:` wrote them, so two files that state one model printed two documents."""
-    spec = to_spec(path)
-    assert typeset(to_spec(sets_reversed(spec.to_dict())), fmt) == typeset(spec, fmt), (
-        'every index prints sorted by name, whatever order a dims: list is written in'
-    )

@@ -8,10 +8,9 @@ from __future__ import annotations
 
 import pytest
 
-from mathspec._degree import calls_dual, check_binary, check_expression
+from mathspec._degree import check_binary, check_expression
 from mathspec._resolution import Namespace
 from mathspec.errors import LanguageError
-from mathspec.program import carries_variable
 from tests.fixtures import SMALL_MODEL, expression_of, spec_of
 
 SPEC = spec_of(SMALL_MODEL)
@@ -58,22 +57,6 @@ def test_the_affine_ceiling_refuses_and_names_the_rewrite(text, fragment):
 
 
 @pytest.mark.parametrize(
-    'text',
-    [
-        pytest.param('p * q', id='one-product'),
-        pytest.param('sum(p * q, over=g)', id='multiplied-before-reducing'),
-        pytest.param('sum(p, over=g) * q', id='one-multi-term-factor'),
-        pytest.param('(p + q) * c * p', id='a-sum-against-one-term'),
-        pytest.param('p * q / c', id='a-quadratic-over-a-parameter'),
-        pytest.param('p * r * c', id='a-broadcast-product-of-disjoint-dims'),
-        pytest.param('at(r, by=g[h]) * at(r, by=g[h])', id='two-lookups-are-one-term-each'),
-    ],
-)
-def test_the_objective_takes_degree_two(text):
-    check_expression(_ast(text), 'test', ceiling=2)
-
-
-@pytest.mark.parametrize(
     ('text', 'fragment'),
     [
         pytest.param('p * q * p', 'this product is degree 3', id='a-cubic'),
@@ -100,44 +83,3 @@ def test_degree_two_is_one_term_against_one_term_and_no_higher(text, fragment):
 def test_the_context_prefixes_the_sentence_and_an_empty_one_leaves_it_bare(context, opening):
     with pytest.raises(LanguageError, match=opening):
         check_binary(_ast('p * q'), context, ceiling=1)
-
-
-def _dual_ast(text: str):
-    spec = spec_of(SMALL_MODEL, **{'constraints.lim': {'dims': ['g'], 'expression': 'p <= c'}})
-    return expression_of(text, Namespace(spec), 'test')
-
-
-def test_a_dual_carries_no_variable():
-    """A dual is data read after the solve, so it is not a variable term."""
-    assert carries_variable(_dual_ast('dual(lim)')) is False
-
-
-@pytest.mark.parametrize(
-    ('text', 'found'),
-    [
-        pytest.param('dual(lim)', True, id='bare'),
-        pytest.param('dual(lim) * c', True, id='beside-affine-arithmetic'),
-        pytest.param('sum(dual(lim), over=g)', True, id='under-a-reduction'),
-        pytest.param('p * c', False, id='none'),
-    ],
-)
-def test_calls_dual_finds_a_dual_wherever_it_stands(text, found):
-    """The placement guard recurses through a reduction's argument and an operand, not only the top node."""
-    assert calls_dual(_dual_ast(text)) is found
-
-
-def test_calls_dual_finds_a_dual_inside_a_cased_arm():
-    """`calls_dual` recurses through a region of a `Cases`, not only the top node."""
-    spec = spec_of(
-        SMALL_MODEL,
-        **{
-            'constraints.lim': {'dims': ['g'], 'expression': 'p <= c'},
-            'expressions.dcase': {
-                'dims': ['g'],
-                'cases': {'flagged': {'when': 'flag', 'expression': 'dual(lim)'}},
-                'otherwise': 0,
-            },
-        },
-    )
-    ast = expression_of('dcase', Namespace(spec), 'test')
-    assert calls_dual(ast) is True

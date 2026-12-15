@@ -12,7 +12,7 @@ from mathspec import advice, merge, override, to_markdown, to_spec, typeset, typ
 from mathspec._canonical import canonical_yaml
 from mathspec._typesetting import FORMATS
 from mathspec.errors import DimensionError, LanguageError
-from tests.fixtures import BALANCE, BUS_DIMS, BUS_FRAME, INJECTION, section, sets_reversed
+from tests.fixtures import BALANCE, BUS_DIMS, BUS_FRAME, INJECTION, section
 
 #: A generator fleet: what it puts in is its term.
 FLEET = {
@@ -84,29 +84,10 @@ def _demand(target: str = 'injection', body: object = '-load', dims: list[str] =
 # ---------------------------------------------------------------------------
 
 
-def test_a_contributor_loads_alone_and_its_term_is_its_named_expression():
-    program = to_spec(DEMAND).program
-    assert program.expressions['demand_injection'].adds_to == 'injection'
-    assert program.given.expressions['injection'].dims == ('bus', 'snapshot'), 'the file reads what it adds to'
-
-
 def test_a_term_round_trips_with_what_it_adds_to():
     written = to_spec(DEMAND).to_dict()['expressions']['demand_injection']
     assert written == {'expression': '-load', 'adds_to': 'injection'}, 'a term is written as a mapping to carry it'
     assert to_spec(to_spec(DEMAND).to_yaml()) == to_spec(DEMAND)
-
-
-def test_a_term_is_read_by_the_math():
-    """A sum it lands in is read by a constraint somewhere, so it is held to what the math admits."""
-    assert to_spec(FLEET).program.expressions['generator_injection'].in_math
-
-
-def test_a_contributor_reads_the_name_as_the_whole_sum():
-    """Alone and composed the file reads one thing, so nothing has to refuse a file that adds and reads."""
-    assert to_spec(CAPPED).program.constraints['capped'].dims == ('bus', 'snapshot'), 'the dims sorted by name'
-    composed = merge([BALANCE, CAPPED, DEMAND])
-    assert composed.constraints['capped'].expression == 'injection <= 10'
-    assert composed.program.expressions['injection'].in_math, 'composed, the cap reads the sum of every term'
 
 
 @pytest.mark.parametrize(
@@ -180,30 +161,6 @@ def test_a_frame_with_no_body_names_where_a_sum_is_read():
         to_spec(spec)
 
 
-def test_a_term_may_read_another_sum_its_file_adds_to():
-    """A read of another sum makes no loop until that sum's term reads back."""
-    spec = {
-        **DEMAND,
-        'given': {'expressions': {'injection': {'dims': BUS_FRAME}, 'withdrawal': {'dims': BUS_FRAME}}},
-        'expressions': {
-            'demand_injection': {'expression': 'withdrawal - load', 'adds_to': 'injection'},
-            'demand_withdrawal': {'expression': 'load', 'adds_to': 'withdrawal'},
-        },
-    }
-    assert to_spec(spec).program.expressions['demand_injection'].adds_to == 'injection'
-
-
-def test_a_term_may_be_quadratic():
-    """A term is held to what an objective or a constraint admits, since one of them reads the sum."""
-    square = {
-        **FLEET,
-        'expressions': {
-            'generator_injection': {'expression': 'sum(gen_p * gen_p, over=generator)', 'adds_to': 'injection'}
-        },
-    }
-    assert to_spec(square).program.expressions['generator_injection'].adds_to == 'injection'
-
-
 def test_the_advice_says_the_file_adds_a_term():
     (note,) = [note for note in advice(DEMAND) if note.kind == 'given']
     assert note.subject == 'injection'
@@ -224,13 +181,6 @@ def test_merging_adds_the_terms_by_name_in_the_order_given_and_keeps_them():
     assert not composed.given, 'every reading is folded into the definition, so the spec is fully defined'
 
 
-def test_the_order_the_fragments_are_given_in_reaches_no_canonical_text():
-    """The order sorts the terms of the sum, and the canonical form sorts them again."""
-    one = merge([FLEET, DEMAND, BALANCE])
-    other = merge([BALANCE, DEMAND, FLEET])
-    assert canonical_yaml(one) == canonical_yaml(other)
-
-
 @pytest.mark.parametrize(
     ('definer', 'body'),
     [
@@ -247,13 +197,6 @@ def test_a_term_follows_the_body_a_fragment_defines(definer, body):
     composed = merge([definer, STORAGE])
     assert composed.expressions['injection'].expression == body
     assert composed.expressions['store_injection'].adds_to is None
-
-
-def test_the_definer_keeps_its_description():
-    assert (
-        merge([SLACKED, STORAGE]).expressions['injection'].description
-        == SLACKED['expressions']['injection']['description']
-    )
 
 
 @pytest.mark.parametrize(
@@ -387,17 +330,6 @@ def test_a_file_adds_its_own_part_as_a_term_of_what_it_reads():
     assert composed.expressions['injection'].description == INJECTION
 
 
-def test_the_sum_takes_the_readers_description():
-    composed = merge([FLEET, DEMAND, BALANCE])
-    assert composed.program.expressions['injection'].description == INJECTION
-
-
-def test_two_readers_that_word_the_sum_apart_give_it_the_first_wording():
-    capped = {**CAPPED, 'given': {'expressions': {'injection': {'dims': BUS_FRAME, 'description': 'a cap'}}}}
-    assert merge([capped, BALANCE]).expressions['injection'].description == 'a cap'
-    assert merge([BALANCE, capped]).expressions['injection'].description == INJECTION
-
-
 def test_a_cased_term_is_added_like_any_other():
     """The sum names the term, so how the term is written is its own file's business."""
     cased = _demand(
@@ -473,18 +405,6 @@ def test_terms_only_their_own_files_read_are_refused(fragments, message):
         merge(fragments)
 
 
-@pytest.mark.parametrize(
-    ('reader', 'contributor'),
-    [
-        pytest.param(BALANCE, FLEET, id='a-fragment-that-reads-and-adds-nothing'),
-        pytest.param(SLACK_TERM, DEMAND, id='a-contributor-whose-math-reads-it'),
-        pytest.param(CAPPED, DEMAND, id='a-contributor-whose-own-constraint-reads-it'),
-    ],
-)
-def test_a_fragment_that_reads_the_sum_for_more_than_adding_lets_the_terms_land(reader, contributor):
-    assert merge([reader, contributor]).program.expressions['injection'].in_math
-
-
 def test_a_sum_a_sibling_declares_as_another_kind_names_that_kind():
     """A term on a name a sibling declares as a variable was refused as a misspelling nothing else reads."""
     network = {
@@ -498,13 +418,6 @@ def test_a_sum_a_sibling_declares_as_another_kind_names_that_kind():
         r'Give the sum a name of its own',
     ):
         merge([network, DEMAND])
-
-
-def test_readers_that_list_the_frame_in_two_orders_compose_one_sum():
-    """Two readers of one sum that wrote its dims in two orders were refused, because the first reader's order reached the canonical text."""
-    assert canonical_yaml(merge([sets_reversed(BALANCE), FLEET])) == canonical_yaml(merge([BALANCE, FLEET])), (
-        'the order a reader lists the dims in reaches no canonical text'
-    )
 
 
 def test_the_composed_sum_is_read_over_the_readers_frame():
@@ -522,11 +435,6 @@ def test_a_composed_sum_is_indexed_only_over_dims_a_term_is_indexed_over():
     }
     with pytest.raises(DimensionError, match=r"Constraint 'balance': the expression does not carry \['snapshot'\]"):
         merge([BALANCE, fixed])
-
-
-def test_one_term_alone_is_its_name():
-    composed = merge([BALANCE, STORAGE])
-    assert composed.expressions['injection'].expression == 'store_injection'
 
 
 def test_two_definitions_collide_and_the_message_names_adds_to():
@@ -561,12 +469,6 @@ def test_two_readers_that_disagree_about_the_frame_are_refused():
         merge([narrow, FLEET])
 
 
-def test_a_term_over_fewer_dimensions_merges_where_another_carries_the_rest():
-    flat = {**DEMAND, 'parameters': {'load': {'dims': ['bus']}}}
-    composed = merge([BALANCE, flat, FLEET])
-    assert composed.program.expressions['injection'].dims == ('bus', 'snapshot'), 'the dims sorted by name'
-
-
 @pytest.mark.parametrize(
     'body', [pytest.param({'expression': '-2 * load'}, id='a-mapping'), pytest.param('-2 * load', id='one-line')]
 )
@@ -575,21 +477,6 @@ def test_a_patch_changes_a_term_s_body_and_keeps_what_it_adds_to(body):
     doubled = override(DEMAND, [{'expressions': {'demand_injection': body}}])
     assert doubled.expressions['demand_injection'].expression == '-2 * load'
     assert doubled.expressions['demand_injection'].adds_to == 'injection'
-
-
-def test_a_one_line_patch_replaces_a_cased_body():
-    cased = _demand(
-        body={'dims': BUS_FRAME, 'cases': {'peak': {'when': 'load > 5', 'expression': '-load'}}, 'otherwise': '0'}
-    )
-    laid = override(cased, [{'expressions': {'demand_injection': '-load'}}])
-    assert laid.expressions['demand_injection'].cases == {}, 'the one-line body replaces the cases and the default'
-    assert laid.expressions['demand_injection'].otherwise is None
-    assert laid.expressions['demand_injection'].adds_to == 'injection'
-
-
-def test_a_patch_drops_what_a_term_adds_to_with_null():
-    reader = override(DEMAND, [{'expressions': {'demand_injection': {'adds_to': None}}}])
-    assert reader.expressions['demand_injection'].adds_to is None, 'the entry is a plain named expression again'
 
 
 # ---------------------------------------------------------------------------

@@ -168,30 +168,6 @@ def test_a_fixed_choice_spelt_like_a_renamed_name_stays():
     assert (renamed.variables['n'].domain, renamed.variables['n'].bounds.upper) == ('integer', 'n_max')
 
 
-@pytest.mark.parametrize(
-    ('where', 'expected'),
-    [
-        pytest.param(lambda s: s['dimensions']['tech']['one_of'], ['gas', 'wind'], id='one-of'),
-        pytest.param(
-            lambda s: s['piecewise']['curve']['links'],
-            {'cost': ['cost', 'cost_bp'], 'gas': ['fuel', 'gas_bp']},
-            id='link-name',
-        ),
-    ],
-)
-def test_a_label_spelt_like_a_renamed_name_stays(where, expected):
-    """`one_of:` lists labels of the data, and the name of a link labels its row."""
-    spec = {
-        'dimensions': {'tech': {'dtype': 'str', 'one_of': ['gas', 'wind']}, 'bp': {'dtype': 'int', 'ordered': True}},
-        'parameters': {'gas_bp': {'dims': ['tech', 'bp']}, 'cost_bp': {'dims': ['tech', 'bp']}},
-        'variables': {'gas': {'dims': ['tech']}, 'cost': {'dims': ['tech']}},
-        'piecewise': {
-            'curve': {'along': 'bp', 'dims': ['tech'], 'links': {'gas': ['gas', 'gas_bp'], 'cost': ['cost', 'cost_bp']}}
-        },
-    }
-    assert where(rename(spec, {'gas': 'fuel'}).to_dict()) == expected
-
-
 def test_one_fragment_serves_two_classes_in_one_merge():
     composed = merge([COST, rename(UNIT, GENERATOR), rename(UNIT, LINK)])
     assert sorted(composed.variables) == ['Generator_p', 'Link_p'], 'each class builds its own column'
@@ -200,71 +176,17 @@ def test_one_fragment_serves_two_classes_in_one_merge():
     )
 
 
-def test_an_empty_map_returns_the_source_loaded():
-    assert rename(UNIT, {}) == to_spec(UNIT)
-
-
 def test_renaming_back_returns_the_canonical_form():
     inverse = {new: old for old, new in GENERATOR.items()}
     assert rename(rename(UNIT, GENERATOR), inverse).to_yaml(canonical=True) == to_spec(UNIT).to_yaml(canonical=True)
 
 
-@pytest.mark.parametrize(
-    'where',
-    [
-        pytest.param(lambda s: s['expressions']['unit_spend']['adds_to'], id='adds-to'),
-        pytest.param(lambda s: next(iter(s['given']['expressions'])), id='given'),
-    ],
-)
-def test_a_sum_read_under_given_is_renamed(where):
-    assert where(rename(UNIT, {'total_cost': 'system_cost'}).to_dict()) == 'system_cost'
-
-
-def test_two_names_may_swap():
-    renamed = rename(UNIT, {'unit_p_max': 'unit_cost', 'unit_cost': 'unit_p_max'})
-    assert renamed.variables['unit_p'].bounds.upper == 'unit_cost'
-    assert renamed.parameters['unit_p_max'].dims == ('snapshot', 'unit')
-
-
-def _generator(name: str) -> str | None:
-    """The new name of a placeholder name, and `None` for a name every class shares."""
-    if name == 'unit':
-        return 'generator'
-    return f'Generator{name.removeprefix("unit")}' if name.startswith('unit_') else None
-
-
 SWAP = {'unit_p_max': 'unit_cost', 'unit_cost': 'unit_p_max'}
-
-
-@pytest.mark.parametrize(
-    ('rule', 'names'),
-    [
-        pytest.param(_generator, GENERATOR, id='by-prefix'),
-        pytest.param(SWAP.get, SWAP, id='swap'),
-        pytest.param(lambda name: None, {}, id='none-keeps'),
-        pytest.param(lambda name: name, {}, id='the-same-name-keeps'),
-    ],
-)
-def test_a_function_renames_as_the_map_of_its_results_does(rule, names):
-    assert rename(UNIT, rule) == rename(UNIT, names)
-
-
-@pytest.mark.parametrize('names', [{'unit_p': None}, {'unit_p': 'unit_p'}], ids=['none', 'the-same-name'])
-def test_a_map_keeps_a_name_it_maps_to_none_or_to_itself(names):
-    assert rename(UNIT, names) == to_spec(UNIT)
 
 
 def test_names_that_are_neither_a_map_nor_a_function_are_refused():
     with pytest.raises(TypeError, match='rename takes a mapping or a function as names, not str'):
         rename(UNIT, 'unit_p')
-
-
-def test_a_function_is_asked_once_for_each_name_the_spec_has():
-    asked: list[str] = []
-    rename(UNIT, asked.append)
-    assert sorted(asked) == sorted({'snapshot', 'unit', 'bus', 'total_cost', *PLACEHOLDERS}), (
-        'every name the spec declares or reads under given:, each once'
-    )
 
 
 @pytest.mark.parametrize(

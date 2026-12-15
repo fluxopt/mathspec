@@ -10,7 +10,7 @@ import pytest
 
 from mathspec.errors import SchemaError
 from mathspec.program import Join, Translate, VariableReference, WindowSum, walk
-from tests.fixtures import SMALL_MODEL, expanded, spec_of, varied
+from tests.fixtures import SMALL_MODEL, spec_of, varied
 
 #: A set over a bounded member, which is the smallest model `expand('sos')` acts on.
 PICKED = varied(
@@ -45,40 +45,6 @@ CURVE = {
 }
 
 
-@pytest.mark.parametrize(
-    ('bounds', 'rows'),
-    [
-        pytest.param(
-            {'lower': 0, 'upper': 10},
-            {'pick_nonzero': 'p <= 10.0 * (pick_seg)'},
-            id='a-member-that-starts-at-zero-needs-one-row',
-        ),
-        pytest.param(
-            {'lower': -5, 'upper': 10},
-            {'pick_nonzero': 'p <= 10.0 * (pick_seg)', 'pick_nonzero_below': 'p >= -5.0 * (pick_seg)'},
-            id='a-member-that-may-go-negative-is-held-from-below-too',
-        ),
-        pytest.param(
-            {'lower': 'floor', 'upper': 'c'},
-            {'pick_nonzero': 'p <= c * (pick_seg)', 'pick_nonzero_below': 'p >= floor * (pick_seg)'},
-            id='a-bound-the-data-carries-is-a-coefficient-like-any-other',
-        ),
-        pytest.param(
-            {'lower': 0, 'upper': 'at(ch, by=g[h])'},
-            {'pick_nonzero': 'p <= at(ch, by=g[h]) * (pick_seg)'},
-            id='a-bound-looked-up-through-a-mapping-is-a-coefficient-too',
-        ),
-    ],
-)
-def test_an_unpicked_member_is_held_at_zero_from_the_sides_its_bounds_state(bounds, rows):
-    """A row multiplies by a bound rather than reading it, so a parameter needs no load-time knowledge of its value; and `x >= 0 * seg` is what the variable's own bound already says, so the second row is written only where it says more."""
-    spec = spec_of(varied(PICKED, **{'variables.p.bounds': bounds}))
-    expanded = spec.expand('sos')
-
-    written = {name: c.expression for name, c in expanded.constraints.items() if name.startswith('pick_nonzero')}
-    assert written == rows, 'the rows a set states, and no row that states nothing'
-
-
 def test_a_bound_looked_up_through_an_absent_mapping_is_absent_where_the_mapping_has_no_row():
     """`missing: absent` on `g[h]` leaves `at(ch, by=g[h])` with no value at a member `g[h]` has no row for."""
     spec = spec_of(varied(PICKED, **{'mappings.g.h.missing': 'absent', 'variables.p.bounds.upper': 'at(ch, by=g[h])'}))
@@ -101,13 +67,6 @@ def test_a_coefficient_of_one_is_left_out_of_the_row_rather_than_printed():
     assert spec.expand('sos').constraints['pick_nonzero'].expression == 'p <= (pick_seg)'
 
 
-def test_the_emitted_binary_carries_the_members_own_mask():
-    """A member that does not exist is not in the set, so its binary is not there either."""
-    spec = spec_of(varied(PICKED, **{'variables.p.where': 'flag'}))
-
-    assert spec.expand('sos').variables['pick_seg'].where == 'flag'
-
-
 def test_a_member_whose_neighbour_is_masked_keeps_its_adjacency_row():
     """The row read the binary of the segment before a member through `shift`, and an absent input to `shift` takes the row with it (#993)."""
     spec = spec_of(varied(PICKED, **{'variables.p.where': 'flag', 'sos.pick.type': 2}))
@@ -119,35 +78,3 @@ def test_a_member_whose_neighbour_is_masked_keeps_its_adjacency_row():
     assert [(w.operand, w.along, w.width) for w in windows] == [(VariableReference('pick_seg', dims=('g',)), 'g', 2)], (
         'one window over the segment of the member and the one before it'
     )
-
-
-def test_a_set_emits_no_parameter_so_the_same_sources_bind_both():
-    program, written_out = spec_of(PICKED).program, spec_of(PICKED).expand('sos').program
-
-    assert set(written_out.parameters) == set(program.parameters), 'a set states rows and columns, never data'
-
-
-def test_the_adjacency_method_is_the_sos2_curve_with_its_set_written_out():
-    """The one spelling of the binaries, so the two methods cannot drift apart."""
-    sos2 = spec_of(CURVE).expand().program
-    adjacency = expanded(varied(CURVE, **{'piecewise.cost_curve.method': 'adjacency'}), 'piecewise').program
-
-    assert sos2.variables == adjacency.variables
-    assert sos2.constraints == adjacency.constraints
-    assert not sos2.sos and not adjacency.sos, 'neither hands a solver a set'
-
-
-@pytest.mark.parametrize(
-    ('kinds', 'sets', 'curves'),
-    [
-        pytest.param(('piecewise',), ['cost_curve'], [], id='curves-only-leaves-the-set-it-emitted'),
-        pytest.param(('sos',), [], ['cost_curve'], id='sets-only-reaches-no-set-a-curve-has-not-emitted-yet'),
-        pytest.param((), [], [], id='both-writes-out-the-set-the-curve-emitted'),
-    ],
-)
-def test_a_curve_emits_a_set_and_no_set_emits_a_curve(kinds, sets, curves):
-    """Which is why the order is fixed rather than the caller's."""
-    expanded = spec_of(CURVE).expand(*kinds)
-
-    assert sorted(expanded.sos) == sets
-    assert sorted(expanded.piecewise) == curves

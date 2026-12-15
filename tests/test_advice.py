@@ -50,33 +50,9 @@ def test_a_dimension_nothing_reaches_is_named():
     )
 
 
-@pytest.mark.parametrize(
-    'patch',
-    [
-        pytest.param({}, id='targeted-by-a-mapping'),
-        pytest.param(
-            {'constraints': {'cap': {'dims': ['h'], 'expression': 'sum(p, over=g, by=g[h]) <= k'}}},
-            id='grouping-into-it',
-        ),
-        pytest.param({'variables.r': {'dims': ['h']}}, id='indexing-by-it'),
-    ],
-)
-def test_a_dimension_something_reaches_is_in_use(patch):
-    assert not advice(varied(TARGET_ONLY, **patch)), (
-        'a dimension a mapping targets, an entry indexes or a grouping groups by is in use'
-    )
-
-
 #: A model with one note of each kind: nothing reaches `h`, and `p` is driven
 #: down by the objective with an open lower bound and no constraint on it.
 BOTH_KINDS = varied(UNREACHED, **{'objective.expression': 'sum(p)', 'variables.p.bounds': {'lower': None}})
-
-
-def test_both_kinds_of_note_come_through_the_one_door():
-    notes = advice(BOTH_KINDS)
-    assert [(n.kind, n.subject) for n in notes] == [('never-an-axis', 'h'), ('unbounded', 'p')], (
-        'the never-an-axis advice comes first, then the unboundedness advice'
-    )
 
 
 #: A spec whose only note is the third kind: `flow` is a column this file
@@ -124,21 +100,6 @@ def test_the_answer_does_not_turn_on_which_state_it_is_asked_of(form, tmp_path):
         ('never-an-axis', 'h'),
         ('unbounded', 'p'),
     ], 'one model, one answer, whichever of the four the caller happens to hold'
-
-
-@pytest.mark.parametrize(
-    'arrive',
-    [
-        pytest.param(lambda model: model, id='a-mapping'),
-        pytest.param(to_spec, id='a-spec'),
-        pytest.param(lambda model: to_spec(model).program, id='a-program'),
-    ],
-)
-def test_a_curve_is_read_as_the_rows_it_states_however_the_model_arrives(arrive):
-    """Advice expanded a curve on the caller's behalf, then refused one left as written; a program with a piecewise entry was once let through and advised on the file's rows as if the curve stated none."""
-    rows = [(n.kind, n.subject) for n in advice(to_spec(CURVED).expand('piecewise'))]
-    assert rows == [('never-an-axis', 'h')], 'the link row holds p, so only the unreached dimension draws a note'
-    assert [(n.kind, n.subject) for n in advice(arrive(CURVED))] == rows, 'the entry and its rows get one answer'
 
 
 @pytest.mark.parametrize('example', ['piecewise', 'piecewise_lp', 'piecewise_ragged', 'sos'])

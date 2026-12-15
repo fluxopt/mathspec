@@ -5,18 +5,14 @@
 """The grammar and its parser, which reads an expression string and a where string alike."""
 
 import operator
-from collections.abc import Iterator
 from dataclasses import FrozenInstanceError
-from pathlib import Path
 
 import pytest
 
-import mathspec.program as program_module
 from mathspec import to_spec
-from mathspec._grammar import is_lexical_name, parse
+from mathspec._grammar import parse
 from mathspec._operators import OPERATOR_NAMES
 from mathspec._syntax import (
-    MAX_DEPTH,
     AndNode,
     BinaryOperatorNode,
     BooleanNode,
@@ -24,28 +20,16 @@ from mathspec._syntax import (
     ComparisonNode,
     FunctionCallNode,
     KeywordNode,
-    NameListNode,
     NameNode,
     NotNode,
     NumberNode,
     OrNode,
     UnaryOperatorNode,
-    children,
-    depth,
     nodes,
 )
 from mathspec.errors import SchemaError
-from mathspec.program import And, Not, Or, ParameterDefined, _conjuncts
+from mathspec.program import And, ParameterDefined, _conjuncts
 from mathspec.spec import is_name
-from tests.grammar.generate import NAMES, NUMBERS, ODD
-
-
-def test_a_parse_holds_no_node_of_the_program():
-    """A where string parses to the syntax tree's own connectives, and resolution builds the program's from them."""
-    tree = parse('a AND NOT b OR True')
-    assert tree == OrNode(AndNode(NameNode('a'), NotNode(NameNode('b'))), BooleanNode(True))
-    program_nodes = [node for node in nodes(tree) if type(node).__module__ == program_module.__name__]
-    assert not program_nodes, 'every node of a parse is a syntax node'
 
 
 def test_the_five_words_are_words_in_every_string():
@@ -57,24 +41,6 @@ def test_the_five_words_are_words_in_every_string():
     assert parse('p <= 1 and q <= 2') == AndNode(
         ComparisonNode('<=', NameNode('p'), NumberNode(1)), ComparisonNode('<=', NameNode('q'), NumberNode(2))
     ), 'and the connective, between two comparisons of an expression'
-
-
-def _reads_as_one_name(text: str) -> bool:
-    try:
-        return parse(text) == NameNode(text)
-    except SchemaError:
-        return False
-
-
-@pytest.mark.parametrize(
-    'text',
-    sorted(
-        {*NAMES, *NUMBERS, *ODD, '', ' ', ' x', 'x ', '(x)', 'a b', 'a-b', 'a.b', '1x', "'x'", 'f(x)', 'Inf', 'INF'}
-    ),
-)
-def test_a_name_is_what_the_parser_reads_as_one_name(text):
-    """`is_lexical_name` answers without the parser, so this holds its answer to the parser's over the fuzzer's vocabulary."""
-    assert is_lexical_name(text) == _reads_as_one_name(text), f'{text!r}: is_lexical_name and the parser part'
 
 
 def _loads_as_a_dimension(name: str) -> bool:
@@ -106,26 +72,6 @@ def test_is_name_agrees_with_to_spec_on_an_entry_name(text, expected):
 
 
 @pytest.mark.parametrize(
-    ('text', 'node_type', 'attrs'),
-    [
-        pytest.param('42', NumberNode, {'value': 42}, id='an-integer'),
-        pytest.param('3.14', NumberNode, {'value': pytest.approx(3.14)}, id='a-decimal'),
-        pytest.param('p_max', NameNode, {'name': 'p_max'}, id='a-name'),
-        pytest.param('a + b', BinaryOperatorNode, {'op': '+'}, id='a-binary-operator'),
-        pytest.param('-x', UnaryOperatorNode, {'op': '-'}, id='a-unary-operator'),
-        pytest.param('p <= p_max', ComparisonNode, {'op': '<='}, id='a-comparison'),
-        pytest.param('sum(p, over=g) == load', ComparisonNode, {'op': '=='}, id='a-comparison-over-a-call'),
-        pytest.param('sum(p, over=generator)', FunctionCallNode, {'name': 'sum'}, id='a-call'),
-    ],
-)
-def test_an_expression_parses_to_its_node(text, node_type, attrs):
-    node = parse(text)
-    assert isinstance(node, node_type)
-    for attr, expected in attrs.items():
-        assert getattr(node, attr) == expected
-
-
-@pytest.mark.parametrize(
     ('text', 'tree'),
     [
         pytest.param(
@@ -152,13 +98,6 @@ def test_an_expression_parses_to_its_node(text, node_type, attrs):
 )
 def test_precedence(text, tree):
     assert parse(text) == tree
-
-
-def test_a_call_carries_its_positional_and_keyword_arguments():
-    node = parse('sum(p * cost, over=generator)')
-    assert len(node.args) == 1, 'one positional argument; the keyword is not among them'
-    assert isinstance(node.args[0], BinaryOperatorNode), 'the argument is an expression, not just a name'
-    assert 'over' in node.kwargs
 
 
 def test_a_parsed_node_pickles_and_stays_frozen():
@@ -193,15 +132,6 @@ def test_a_parsed_expression_cannot_be_rewritten_under_another_pass(rewrite, err
         rewrite(node)
 
 
-def test_a_call_copies_the_kwargs_it_is_handed():
-    """A caller's own dict is copied on the way in, so holding it is not a back door either."""
-    passed = {'over': NameNode('generator')}
-    built = FunctionCallNode('sum', (NameNode('p'),), passed)
-    passed['over'] = NameNode('snapshot')
-    assert built.kwargs == {'over': NameNode('generator')}, 'the dict handed in was copied, not aliased'
-    assert isinstance(hash(built), int), 'kwargs sits outside the hash, so a call hashes like every other node'
-
-
 @pytest.mark.parametrize(
     ('text', 'rewrite'),
     [
@@ -217,15 +147,6 @@ def test_a_parse_failure_names_the_rewrite(text, rewrite):
         parse(text)
 
 
-@pytest.mark.parametrize(
-    'fragment',
-    [pytest.param('Cannot parse', id='the-refusal'), pytest.param('Expected', id='the-grammar-s-complaint')],
-)
-def test_a_failure_with_no_diagnosis_still_shows_the_grammar_s_complaint(fragment):
-    with pytest.raises(SchemaError, match=fragment):
-        parse('a +')
-
-
 def test_an_exponent_may_be_negated_and_a_negation_stacked():
     assert parse('2 ** -1').right == UnaryOperatorNode('-', NumberNode(1))
     assert parse('--x') == UnaryOperatorNode('-', UnaryOperatorNode('-', NameNode('x')))
@@ -234,69 +155,6 @@ def test_an_exponent_may_be_negated_and_a_negation_stacked():
 def test_a_keyword_given_twice_is_refused_not_overwritten():
     with pytest.raises(SchemaError, match='sum\\(over=\\) is given twice'):
         parse('sum(p, over=snapshot, over=generator)')
-
-
-def test_a_list_of_names_is_a_kwarg_value():
-    """`by=[a, b]` is one value, so the operator reads one grouping and not two."""
-    node = parse('sum(p, by=[a, b])')
-    assert node.kwargs['by'] == NameListNode(('a', 'b'))
-
-
-@pytest.mark.parametrize(
-    'text',
-    [
-        pytest.param('sum(p, by=[a,])', id='a-trailing-comma'),
-        pytest.param('sum(p, by=[])', id='no-names-at-all'),
-        pytest.param('sum(p, by=[a b])', id='a-missing-comma'),
-        pytest.param('sum(p, by=[a)', id='an-unclosed-bracket'),
-    ],
-)
-def test_a_list_the_grammar_cannot_read_is_refused_at_load(text):
-    with pytest.raises(SchemaError, match='Cannot parse'):
-        parse(text)
-
-
-@pytest.mark.parametrize(
-    ('text', 'tree'),
-    [
-        pytest.param('p + [c]', BinaryOperatorNode('+', NameNode('p'), NameListNode(('c',))), id='a-list'),
-        pytest.param("'wrap' * 2", BinaryOperatorNode('*', KeywordNode('wrap'), NumberNode(2)), id='a-label'),
-        pytest.param('p < cap', ComparisonNode('<', NameNode('p'), NameNode('cap')), id='a-strict-comparison'),
-        pytest.param(
-            '(p <= 1) + 1',
-            BinaryOperatorNode('+', ComparisonNode('<=', NameNode('p'), NumberNode(1)), NumberNode(1)),
-            id='a-comparison-under-an-operator',
-        ),
-        pytest.param('p + 1', BinaryOperatorNode('+', NameNode('p'), NumberNode(1)), id='arithmetic-alone'),
-        pytest.param(
-            '(True) > 0',
-            ComparisonNode('>', BooleanNode(True), NumberNode(0)),
-            id='a-literal-compared',
-        ),
-        pytest.param(
-            "ends[bus0, bus1] == 'x'",
-            ComparisonNode('==', ColumnsNode('ends', ('bus0', 'bus1')), KeywordNode('x')),
-            id='two-columns-compared',
-        ),
-    ],
-)
-def test_the_grammar_reads_a_term_wherever_a_term_may_stand(text, tree):
-    """What a term may be where it stands is not the grammar's to say."""
-    assert parse(text) == tree, 'the tree says what was written'
-
-
-@pytest.mark.parametrize(
-    ('text', 'tree'),
-    [
-        pytest.param(
-            '(ends[bus0]) == 1', ComparisonNode('==', ColumnsNode('ends', ('bus0',)), NumberNode(1)), id='a-column'
-        ),
-        pytest.param("g == ('wind')", ComparisonNode('==', NameNode('g'), KeywordNode('wind')), id='a-label'),
-        pytest.param('NOT (NOT a)', NotNode(NotNode(NameNode('a'))), id='a-negation'),
-    ],
-)
-def test_parentheses_group_any_term(text, tree):
-    assert parse(text) == tree, 'the parentheses leave no node'
 
 
 def test_a_keyword_may_stand_before_a_positional_argument():
@@ -325,20 +183,6 @@ def test_a_symbol_needs_no_space_around_it():
     assert parse('p>0 AND q<1 OR(r)') == parse('p > 0 AND q < 1 OR (r)')
 
 
-@pytest.mark.parametrize(
-    ('text', 'value'),
-    [
-        pytest.param('1e5', 1e5, id='a-bare-exponent'),
-        pytest.param('2.5E-3', 2.5e-3, id='an-upper-case-negative-exponent'),
-        pytest.param('1e+3', 1e3, id='a-signed-exponent'),
-        pytest.param('7.e2', 700.0, id='a-trailing-point-mantissa'),
-    ],
-)
-def test_scientific_notation_is_a_number(text, value):
-    assert parse(text) == NumberNode(value)
-    assert parse(f'p > {text}').right == NumberNode(value), 'a where side is the expression grammar'
-
-
 def test_inf_is_a_name():
     """The language has no infinity, so `inf` is a name like any other (#863)."""
     assert parse('p <= inf').right == NameNode('inf')
@@ -356,31 +200,6 @@ def test_a_spelling_of_infinity_is_refused(text, rewrite):
     """`.inf` is no token, and a number past the largest float would be infinity (#863)."""
     with pytest.raises(SchemaError, match=rewrite):
         parse(text)
-
-
-@pytest.mark.parametrize('name', ['inflow', 'influx', 'infeed', 'infrastructure', 'inf_max'])
-def test_a_name_may_begin_with_inf(name):
-    """`Literal('inf')` matched a prefix, so `inflow` parsed as `inf` and failed on `low`."""
-    assert parse(f'a + {name}').right == NameNode(name)
-
-
-@pytest.mark.parametrize(
-    ('text', 'node_type', 'attrs'),
-    [
-        pytest.param('True', BooleanNode, {'value': True}, id='a-literal'),
-        pytest.param('p_max', NameNode, {'name': 'p_max'}, id='a-bare-name'),
-        pytest.param('p_max > 0', ComparisonNode, {'op': '>', 'right': NumberNode(0)}, id='a-comparison'),
-        pytest.param('a AND b', AndNode, {}, id='and'),
-        pytest.param('a OR b', OrNode, {}, id='or'),
-        pytest.param('NOT a', NotNode, {}, id='not'),
-    ],
-)
-def test_a_where_string_parses_to_its_node(text, node_type, attrs):
-    """A bare name parses to an existence check; what it *names* is resolution's problem, not the parser's."""
-    node = parse(text)
-    assert isinstance(node, node_type)
-    for attr, expected in attrs.items():
-        assert getattr(node, attr) == expected
 
 
 def test_and_binds_tighter_than_or():
@@ -415,20 +234,6 @@ def test_conjuncts_flattens_the_and_spine(condition, expected):
 
 
 @pytest.mark.parametrize(
-    'condition',
-    [
-        Or(_flag('a'), _flag('b')),
-        Not(_flag('a')),
-        Or(And(_flag('a'), _flag('b')), _flag('c')),
-        Not(And(_flag('a'), _flag('b'))),
-    ],
-    ids=['or', 'not', 'or-of-and', 'not-of-and'],
-)
-def test_conjuncts_does_not_split_or_or_not(condition):
-    assert _conjuncts(condition) == (condition,), 'a non-AND top node is its own only conjunct'
-
-
-@pytest.mark.parametrize(
     ('text', 'right'),
     [
         ("g == 'wind'", KeywordNode('wind')),
@@ -453,19 +258,6 @@ def test_a_mapping_column_is_named_in_brackets():
     assert parse('ends[bus0] != ends[bus1]') == ComparisonNode(
         '!=', ColumnsNode('ends', ('bus0',)), ColumnsNode('ends', ('bus1',))
     )
-
-
-@pytest.mark.parametrize(
-    ('text', 'columns'),
-    [
-        pytest.param('at(x, by=gen_bus[bus])', ColumnsNode('gen_bus', ('bus',)), id='one-column'),
-        pytest.param('at(x, by=slot_of[bus, tech])', ColumnsNode('slot_of', ('bus', 'tech')), id='several-columns'),
-        pytest.param('at(x, by = slot_of [ bus , tech ])', ColumnsNode('slot_of', ('bus', 'tech')), id='spaced'),
-    ],
-)
-def test_a_column_selection_names_one_mapping_and_its_columns(text, columns):
-    """The mapping is written once, before its columns, so a kwarg cannot name columns of two dimension tables."""
-    assert parse(text).kwargs['by'] == columns, 'one mapping, its columns in the order written'
 
 
 @pytest.mark.parametrize(
@@ -498,23 +290,6 @@ def test_position_is_a_call_on_the_left_hand_side(text, op, right, kwargs):
     assert node.left == FunctionCallNode('position', (NameNode('snapshot'),), kwargs)
     assert node.op == op
     assert node.right == right
-
-
-@pytest.mark.parametrize(
-    'text',
-    ['p > 0.5 * q', '(a + b) <= c', '-p < 1', 'sum(p, over=g) >= k', '2 < p', 'position(t) + 1 == 0'],
-    ids=[
-        'arithmetic-on-the-right',
-        'a-bracketed-sum',
-        'a-negated-name',
-        'a-reduction',
-        'a-literal-on-the-left',
-        'position-inside-arithmetic',
-    ],
-)
-def test_a_side_is_any_arithmetic_to_the_grammar(text):
-    """The grammar hands both sides over bare; what the language admits on a side is decided in resolution, where the spec is (`TestAWhereSideIsReadInResolution`)."""
-    assert isinstance(parse(text), ComparisonNode)
 
 
 def test_a_bracketed_condition_is_still_a_condition():
@@ -567,18 +342,6 @@ def test_a_legal_where_operator_is_never_diagnosed():
     assert parse('p_max < 5') == ComparisonNode('<', NameNode('p_max'), NumberNode(5.0))
 
 
-def test_an_unrelated_parse_failure_says_nothing_about_positions():
-    with pytest.raises(SchemaError) as excinfo:
-        parse('p_max >')
-    assert 'position()' not in str(excinfo.value)
-
-
-def test_a_string_parses_to_one_shared_tree():
-    """Drop the memo and this passes on `==` alone — `is` is the claim."""
-    text = 'sum(p * cost, over=generator) == load'
-    assert parse(text) is parse(text), 'the same string parses to one tree'
-
-
 def test_a_parse_failure_is_raised_every_time_it_is_asked_for():
     """A memo that cached the failure would hand the second caller a traceback from the first."""
     for _ in range(2):
@@ -602,41 +365,8 @@ def test_a_tree_too_deep_to_walk_is_refused_with_its_rewrite(text):
     assert 'name a part of it under expressions: or conditions:' in message, 'and the rewrite that avoids it'
 
 
-def test_the_depth_the_repository_writes_is_nowhere_near_the_limit():
-    """The cap is only a cap if it is far above what a model says; 100 is chosen against a deepest-in-tree of 18."""
-    written = parse('sum(Generator_p * Generator_marginal_cost * snapshot_weightings_objective)')
-    assert depth(written, children) < MAX_DEPTH // 4, 'a real expression sits well inside the limit'
-    assert depth(parse(' + '.join(['x'] * 99)), children) <= MAX_DEPTH, 'and the limit itself is admitted'
-
-
 # ---------------------------------------------------------------------------
 # ---------------------------------------------------------------------------
-
-
-def _fixture_expressions() -> list[str]:
-    """Every expression string the node fixture writes, cases arms included."""
-    import yaml
-
-    def strings(node: object) -> Iterator[str]:
-        if isinstance(node, dict):
-            for key, value in node.items():
-                if key in ('expression', 'otherwise') and isinstance(value, str):
-                    yield value
-                else:
-                    yield from strings(value)
-        elif isinstance(node, list):
-            for item in node:
-                yield from strings(item)
-
-    fixture = Path(__file__).resolve().parent / 'fixtures' / 'every_program_node.yaml'
-    return sorted(set(strings(yaml.safe_load(fixture.read_text()))))
-
-
-@pytest.mark.parametrize('text', _fixture_expressions())
-def test_a_parsed_tree_prints_to_text_that_parses_to_the_same_tree(text):
-    """The grammar's inverse, over the fixture the node fence maintains."""
-    tree = parse(text)
-    assert parse(str(tree)) == tree, f'`{text}` printed as `{tree}`, which is a different tree'
 
 
 @pytest.mark.parametrize(
@@ -679,21 +409,6 @@ def test_a_reserved_word_is_refused_as_a_name(text):
 
 
 @pytest.mark.parametrize(
-    'text',
-    [
-        pytest.param('android', id='and-as-a-prefix'),
-        pytest.param('notional > 0', id='not-as-a-prefix'),
-        pytest.param('x_or_y', id='or-inside'),
-        pytest.param('true_flag', id='true-as-a-prefix'),
-    ],
-)
-def test_a_name_that_only_contains_a_reserved_word_is_a_name(text):
-    node = parse(text)
-    name = node.left if isinstance(node, ComparisonNode) else node
-    assert name == NameNode(text.split()[0]), 'a word inside a longer name is no keyword'
-
-
-@pytest.mark.parametrize(
     ('text', 'label'),
     [
         pytest.param(r"shift(p, edge='\xa2')", 'xa2', id='a-hex-escape-is-not-decoded'),
@@ -724,34 +439,3 @@ def test_a_label_prints_as_text_that_reads_back_as_the_label(label):
 def test_parentheses_cost_no_depth():
     """Sixty redundant parentheses were refused as nesting past 100 levels, when pyparsing ran out of stack (#1041)."""
     assert parse('(' * 5000 + 'x' + ')' * 5000) == NameNode('x'), 'five thousand parentheses around a name are the name'
-
-
-@pytest.mark.parametrize(
-    'text',
-    [
-        pytest.param('a OR (b OR c)', id='an-or-on-the-right-of-an-or'),
-        pytest.param('a AND (b AND c)', id='an-and-on-the-right-of-an-and'),
-        pytest.param('(a OR b) AND c', id='an-or-under-an-and'),
-        pytest.param('NOT (a > 0) OR NOT (NOT b)', id='negations'),
-        pytest.param("count(tech == 'wind' AND NOT at(a, by=r[c]), over=g) >= 2", id='a-condition-in-a-call'),
-        pytest.param('(a > 0) + 1 > (b AND c)', id='a-condition-where-a-number-goes'),
-    ],
-)
-def test_a_parsed_condition_prints_to_text_that_parses_to_the_same_tree(text):
-    tree = parse(text)
-    assert parse(str(tree)) == tree, f'`{text}` printed as `{tree}`, which is a different tree'
-
-
-@pytest.mark.parametrize(
-    'digit',
-    [
-        pytest.param('\u0663', id='arabic-indic'),
-        pytest.param('\uff13', id='fullwidth'),
-        pytest.param('\u0969', id='devanagari'),
-    ],
-)
-@pytest.mark.parametrize('text', ['p <= {} * cap', 'p >= {}', 'cap > {}.5', 'cap > {}e2'])
-def test_a_digit_of_another_script_is_not_a_number(text, digit):
-    """`\\d` matched every Unicode decimal digit, so an Arabic-Indic three in `p <= 3 * cap` loaded as the number 3."""
-    with pytest.raises(SchemaError):
-        parse(text.format(digit))

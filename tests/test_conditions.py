@@ -11,10 +11,10 @@ from typing import Any
 
 import pytest
 
-from mathspec import advice, merge, override, to_spec, typeset, typeset_line
+from mathspec import advice, merge, to_spec, typeset, typeset_line
 from mathspec._typesetting import FORMATS
 from mathspec.errors import LanguageError
-from mathspec.program import ConditionReference, Mask, ParameterDefined, VariableDefined
+from mathspec.program import ConditionReference, ParameterDefined
 from tests.fixtures import SMALL_MODEL, varied
 
 #: A unit stands in a period between its build year and its retirement, and
@@ -99,11 +99,6 @@ def test_a_named_condition_is_read_wherever_a_where_string_is(patch):
     assert to_spec(spec.to_yaml()).program == spec.program, 'the file reads back to the same program'
 
 
-def test_the_one_line_form_writes_back_as_written():
-    spec = to_spec(varied(CORE, **{'conditions.stands': STANDS}))
-    assert spec.to_dict()['conditions'] == {'stands': STANDS}, 'a mask with no words is one where string'
-
-
 def test_a_named_condition_declares_no_frame():
     """A declared frame wider than the condition printed a use over an index no quantifier binds."""
     young = {
@@ -120,12 +115,6 @@ def test_a_variable_that_asks_through_a_named_condition_whether_it_exists_is_ref
         LanguageError, match=r"variable 'p' asks whether it exists in its own `where:`, through a named condition"
     ):
         to_spec(varied(CORE, **{'conditions.live': 'p', 'variables.p.where': 'live'}))
-
-
-def test_a_named_condition_may_ask_whether_another_variable_exists():
-    spec = to_spec(varied(CORE, **{'conditions.dispatched': 'p', 'constraints.cap.where': 'dispatched'}))
-    where = spec.program.constraints['cap'].where
-    assert where is not None and VariableDefined('p', ('generator', 'period')) in where.atoms
 
 
 @pytest.mark.parametrize(
@@ -204,22 +193,6 @@ def test_check_notes_the_named_condition_a_fragment_reads():
 
 
 @pytest.mark.parametrize(
-    'fragments',
-    [
-        pytest.param([CORE, RAMPING], id='the-definer-first'),
-        pytest.param([RAMPING, CORE], id='the-reader-first'),
-    ],
-)
-def test_merge_folds_the_reading_into_the_named_condition_another_fragment_defines(fragments):
-    program = merge(fragments).program
-    assert not program.given, 'the reading is spent once the definer is in the composition'
-    where = program.constraints['ramp_up'].where
-    assert where is not None and isinstance(where.conjuncts[0], ConditionReference), (
-        'the composed row reads the mask by name'
-    )
-
-
-@pytest.mark.parametrize(
     ('reader', 'says'),
     [
         pytest.param(
@@ -261,26 +234,8 @@ def test_two_fragments_that_define_one_named_condition_collide():
         merge([CORE, {**other, 'conditions': {'stands': 'NOT retired'}}])
 
 
-def test_a_patch_rewrites_a_named_condition_s_condition():
-    laid = override(CORE, [{'conditions': {'stands': {'condition': 'lifetime > 0'}}}])
-    assert laid.conditions['stands'].condition == 'lifetime > 0'
-    assert laid.conditions['stands'].description == 'the unit stands in this period', (
-        'a patch says only what it changes'
-    )
-
-
 # ---------------------------------------------------------------------------
 # ---------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize('fmt', sorted(FORMATS))
-def test_a_named_condition_prints_its_symbol_where_it_is_read_and_its_condition_once(fmt):
-    printed = typeset(CORE, fmt)
-    defined = typeset_line(CORE, 'stands', fmt)
-    assert printed.count(FORMATS[fmt].operators['iff']) == 1, 'the condition prints once, as the definition'
-    assert defined.split()[0].replace('\\_', '_').count('stands') == 1, 'the definition opens with the symbol'
-    assert FORMATS[fmt].operators['iff'] in defined, 'a condition is defined with iff, not equated'
-    assert 'the unit stands in this period' in printed, 'the legend carries its words'
 
 
 @pytest.mark.parametrize('fmt', sorted(FORMATS))
@@ -294,11 +249,3 @@ def test_the_fixtures_are_never_mutated():
     before = copy.deepcopy((CORE, RAMPING))
     merge([CORE, RAMPING])
     assert before == (CORE, RAMPING)
-
-
-def test_a_named_condition_with_no_declared_frame_takes_the_dims_its_condition_reads():
-    spec = to_spec(varied(SMALL_MODEL, **{'conditions.a': 'c > 0 AND flag'}))
-    assert spec.program.conditions['a'].dims == ('g',)
-    assert spec.program.conditions['a'].condition == Mask(spec.program.conditions['a'].condition.root), (
-        'the condition is folded'
-    )

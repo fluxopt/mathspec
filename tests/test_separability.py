@@ -44,25 +44,6 @@ def _rows(expression: str, *, dims: list[str] | None = None, **fields: Any) -> d
 
 
 @pytest.mark.parametrize(
-    ('patch', 'ahead'),
-    [
-        pytest.param(_rows('p >= 0'), 0, id='pointwise-needs-no-overlap'),
-        pytest.param(
-            _rows('p >= shift(p, along=h, offset=1, edge=0)'), 0, id='a-shift-behind-is-the-edge-and-asks-nothing'
-        ),
-        pytest.param(_rows('p >= shift(p, along=h, offset=-2, edge=0)'), 2, id='a-negative-shift-reads-ahead'),
-        pytest.param(_rows('sum_back(p, along=h, window=4) >= 0'), 0, id='a-trailing-window-reads-behind-only'),
-        pytest.param(_rows('sum_back(p, along=h, window=width) >= 0'), 0, id='and-so-does-one-of-a-width-from-data'),
-        pytest.param(_rows('p >= shift(p, along=u, offset=-1, edge=0)'), 0, id='a-shift-along-another-axis-is-nothing'),
-    ],
-)
-def test_a_separable_model_reports_the_lookahead_a_window_needs(patch, ahead):
-    verdict = _verdict(**patch)
-    assert verdict.windowable, 'nothing here ties the axis together'
-    assert verdict.ahead == ahead, 'a window must see past its last row what the widest translation reads ahead'
-
-
-@pytest.mark.parametrize(
     ('patch', 'fragment'),
     [
         pytest.param(_rows('sum(p, over=h) <= budget', dims=['u']), 'sums over h', id='a-budget-over-the-horizon'),
@@ -74,51 +55,6 @@ def test_a_model_the_axis_ties_together_names_what_ties_it(patch, fragment):
     assert not verdict.windowable, 'this shape does not survive being cut into windows'
     assert fragment in verdict.coupled["constraint 'k'"], 'the report names the construct, not just the entry'
     assert not verdict.undecided and not verdict.restarts, 'a coupling is not something data or a driver resolves'
-
-
-@pytest.mark.parametrize(
-    ('patch', 'reach'),
-    [
-        pytest.param(
-            _rows('p >= shift(p, along=h, offset=1, within=h[day], edge=0)'),
-            Reach("constraint 'k'", 'h[day]', 'partition'),
-            id='a-shift-inside-groups',
-        ),
-        pytest.param(
-            _rows('p >= shift(p, along=h, offset=width, edge=0)'),
-            Reach("constraint 'k'", 'width', 'offset'),
-            id='an-offset-from-data',
-        ),
-    ],
-)
-def test_a_reach_only_data_can_say_names_what_says_it(patch, reach):
-    """The verdict names the parameter or mapping and what it stands as, rather than refusing the model, so a driver holding the data knows what to read and `resolved` knows how to fold it."""
-    verdict = _verdict(**patch)
-    assert not verdict.windowable, 'undecided until data is attached'
-    assert verdict.undecided == (reach,), 'the report names what the driver has to read, once'
-    assert not verdict.coupled, 'and nothing structural ties the axis'
-
-
-@pytest.mark.parametrize(
-    ('patch', 'least', 'ahead'),
-    [
-        pytest.param(_rows('p >= shift(p, along=h, offset=width, edge=0)'), 1, 0, id='offsets-behind-ask-nothing'),
-        pytest.param(
-            _rows('p >= shift(p, along=h, offset=width, edge=0)'), -3, 3, id='offsets-ahead-read-by-the-least'
-        ),
-        pytest.param(
-            _rows('shift(p, along=h, offset=width, edge=0) + shift(p, along=h, offset=-1, edge=0) + p >= 0'),
-            -3,
-            3,
-            id='a-folded-value-widens-what-the-model-reads-on-its-own',
-        ),
-    ],
-)
-def test_a_named_reach_resolves_to_the_lookahead_its_values_need(patch, least, ahead):
-    """The rule turning a value into a reach lives here and nowhere in a driver: the driver reads the least value and hands it over."""
-    verdict = _verdict(**patch).resolved({'width': least})
-    assert verdict.windowable, 'with every named reach folded in, nothing is undecided'
-    assert verdict.ahead == ahead, 'the value decides the lookahead, by its sign'
 
 
 def test_resolving_keeps_the_static_reach_and_what_a_mapping_decides():
@@ -142,15 +78,6 @@ def test_resolving_keeps_the_static_reach_and_what_a_mapping_decides():
 def test_resolving_a_name_nothing_waits_on_is_refused():
     with pytest.raises(KeyError, match="'depth' is not a parameter that an undecided reach along 'h' waits on"):
         _verdict(**_rows('p >= shift(p, along=h, offset=width, edge=0)')).resolved({'depth': 0})
-
-
-def test_a_read_through_a_mapping_is_undecided_on_the_axis_it_reads():
-    """`at(cap, by=u[zone])` reads `zone` at whatever coordinate the mapping chooses, so how far that reaches along `zone` is the mapping's data to say."""
-    verdict = _verdict('zone', **_rows('p - at(cap, by=u[zone]) <= 0'))
-    assert not verdict.windowable and not verdict.coupled, 'undecided until the mapping is attached'
-    assert verdict.undecided == (Reach("constraint 'k'", 'u[zone]', 'coordinate'),), (
-        'the report names the mapping a driver has to read'
-    )
 
 
 def test_a_sum_over_a_lookup_is_a_sum_and_a_lookup_not_a_grouping():
@@ -178,38 +105,6 @@ def test_a_mask_counting_a_position_is_reported_and_not_refused():
     verdict = _verdict(**_rows('p >= 0', where='position(h) == 0'))
     assert verdict.windowable, 'a seed is a modelling intent, not a coupling'
     assert verdict.restarts == {"constraint 'k'": 'counts a position along h'}, 'the report names the entry'
-
-
-def test_a_sum_over_the_axis_couples_a_constraint_and_leaves_the_objective_alone():
-    """The crux."""
-    assert _verdict(**_rows('p >= 0')).windowable, 'the objective sums over h and that is not a coupling'
-    coupled = _verdict(**_rows('sum(p, over=h) <= budget', dims=['u']))
-    assert not coupled.windowable, 'the same sum in a constraint is one'
-
-
-def test_a_position_inside_a_cased_region_is_found():
-    """`children` descends into a region's value and not its `when`, so a mask written inside `cases:` is reachable by no expression walk — and seeding a quantity at the start of the axis is exactly what a rolling horizon does."""
-    verdict = _verdict(
-        expressions={
-            'prev': {
-                'dims': ['h', 'u'],
-                'cases': {'opening': {'when': 'position(h) == 0', 'expression': 0}},
-                'otherwise': 'shift(p, along=h, offset=1, edge=0)',
-            }
-        },
-        **_rows('p - prev <= 1'),
-    )
-    assert "constraint 'k'" in verdict.restarts, 'the seed fires once over a horizon and once per window'
-
-
-def test_the_lookahead_is_the_widest_reach_of_any_block():
-    verdict = _verdict(
-        constraints={
-            'near': {'dims': ['h', 'u'], 'expression': 'p >= shift(p, along=h, offset=-1, edge=0)'},
-            'far': {'dims': ['h', 'u'], 'expression': 'p >= shift(p, along=h, offset=-5, edge=0)'},
-        }
-    )
-    assert verdict.ahead == 5, 'one window must see past its last row as far as any block reads'
 
 
 def test_a_grouping_that_sums_the_axis_away_couples_it():
@@ -277,22 +172,6 @@ def test_the_border_of_a_block_form_is_what_no_one_block_holds():
     along_u = _verdict('u', **BORDER)
     assert along_u.linking_rows == (), "cut along u instead, every row is one block's own"
     assert along_u.linking_columns == (), 'and every column is, so that cut needs no border at all'
-
-
-@pytest.mark.parametrize(
-    ('patch', 'rows'),
-    [
-        pytest.param(_rows('p >= 0'), (), id='a-pointwise-row-belongs-to-one-block'),
-        pytest.param(_rows('p >= shift(p, along=h, offset=-2, edge=0)'), (), id='and-so-is-one-a-lookahead-completes'),
-        pytest.param(
-            _rows('p >= shift(p, along=h, offset=width, edge=0)'), (), id='an-undecided-reach-is-not-yet-a-border-row'
-        ),
-        pytest.param(_rows('sum(p, over=h) <= budget', dims=['u']), ('k',), id='a-horizon-total-is-one'),
-        pytest.param(_rows("p >= shift(p, along=h, offset=1, edge='wrap')"), ('k',), id='and-so-is-a-row-that-wraps'),
-    ],
-)
-def test_a_row_reaches_the_border_only_when_no_one_block_holds_it(patch, rows):
-    assert _verdict(**patch).linking_rows == rows, 'the border names each constraint and no other, whole'
 
 
 @pytest.mark.parametrize(

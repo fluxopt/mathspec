@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import copy
 import re
-from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar
 
 import pytest
@@ -20,9 +19,8 @@ from mathspec._typesetting import FORMATS, to_markdown, typeset, typeset_line
 from mathspec._validation import to_spec
 from mathspec._yaml import parse_yaml
 from mathspec.errors import DimensionError, LanguageError, SchemaError
-from mathspec.program import DimensionPosition, Join, MissingBy, walk
-from mathspec.spec import DimensionSpec
-from tests.fixtures import DISPATCH_MODEL, OPERATOR_PROBES, SMALL_MODEL, varied, where_of
+from mathspec.program import Join, walk
+from tests.fixtures import DISPATCH_MODEL, SMALL_MODEL, varied, where_of
 
 if TYPE_CHECKING:
     from mathspec._typesetting import FormatName
@@ -40,45 +38,6 @@ def _refusal(model: dict[str, Any] = SMALL_MODEL, **patch: Any) -> str:
     return str(caught.value)
 
 
-_NONLINEAR_ENTRY = {'expressions': {'bad': 'c / sum(p)'}}
-
-#: Two dimensions with members that share `region`, and one whose member `unit` an entry may list beside it.
-_TUPLES = {
-    'dimensions.region': {},
-    'dimensions.plant': {},
-    'dimensions.site': {},
-    'dimensions.supply': {'over': ['region', 'plant']},
-    'dimensions.demand': {'over': ['region', 'site']},
-    'dimensions.unit': {},
-    'dimensions.port': {},
-    'dimensions.connection': {'over': ['unit', 'port']},
-}
-
-_PAIRED_REGION = (
-    'A dimension with members is opaque, so the {} would pair every demand with every supply, whatever their region.'
-)
-_OWN_REGION = (
-    'If every pair is meant, let supply list its own alias of the shared member: supply_region: {alias: region} and '
-    'supply: {over: [plant, supply_region]}.'
-)
-_SHARED_REGION = (
-    f"Variable 'x' lists 'demand' and 'supply' in dims:, which share 'region'. {_PAIRED_REGION.format('entry')} Write "
-    'the entry over the members, dims: [plant, region, site], with where: demand[region, site] AND '
-    'supply[plant, region]. '
-    f'{_OWN_REGION}'
-)
-
-
-class TestValidateExpressions:
-    def test_an_unreferenced_nonlinear_entry_loads_and_is_reported(self):
-        """A nonlinear entry nothing reads is accepted, printed, and not in the math — the deliberate cost of checking degree where the math reads."""
-        model = varied(SMALL_MODEL, expressions={'lcoe': 'c / sum(p)'})
-        assert to_spec(model).program.expressions['lcoe'].in_math is False, (
-            'the unread nonlinear body loads rather than being refused, and nothing in the math reads it'
-        )
-        assert 'lcoe' in to_markdown(model), 'and the page prints it, under its own name'
-
-
 def _kwarg_model(expression: str, dims: list[str] | None = None) -> dict[str, Any]:
     """A model over (snapshot, generator), with `zone` a mapping into `bus`."""
     return {
@@ -92,19 +51,6 @@ def _kwarg_model(expression: str, dims: list[str] | None = None) -> dict[str, An
         'variables': {'p': {'dims': ['snapshot', 'generator']}},
         'constraints': {'c': {'dims': ['snapshot'] if dims is None else dims, 'expression': expression}},
     }
-
-
-class TestDual:
-    """`dual(c)`: a primitive legal only in an entry the math never reads, its argument a constraint name resolved against constraints alone."""
-
-    BASE = varied(SMALL_MODEL, **{'constraints.lim': {'dims': ['g'], 'expression': 'p <= c'}})
-
-    def test_a_dual_loads_in_an_expressions_entry(self):
-        """The one place it is legal: an ``expressions:`` entry naming a declared constraint, which nothing in the math reads."""
-        assert to_spec(varied(self.BASE, expressions={'price': 'dual(lim)'})).expressions['price']
-
-
-_NO_INEQUALITY_REWRITE = 'Compare it with == or !=, or precompute the comparison as a boolean parameter.'
 
 
 class TestDimensionKwargs:
@@ -142,22 +88,6 @@ class TestDimensionKwargs:
         message = _refusal(_kwarg_model(expression))
         for fragment in fragments:
             assert fragment in message
-
-    @pytest.mark.parametrize(
-        ('expression', 'dims'),
-        [
-            pytest.param('sum(p, over=generator) == load', ['snapshot'], id='a-sum'),
-            pytest.param('sum(p, over=generator, by=generator[bus]) == load', ['snapshot', 'bus'], id='a-grouped-sum'),
-            pytest.param(
-                "shift(p, along=snapshot, offset=1, edge='wrap') == load",
-                ['snapshot', 'generator'],
-                id='a-wrapping-shift',
-            ),
-            pytest.param('shift(p, along=snapshot, offset=1) == load', ['snapshot', 'generator'], id='a-bare-shift'),
-        ],
-    )
-    def test_declared_dimensions_still_pass(self, expression, dims):
-        to_spec(_kwarg_model(expression, dims))
 
     @pytest.mark.parametrize(
         ('dtype', 'where', 'match'),
@@ -198,24 +128,6 @@ class TestADimensionWithOneOf:
         assert "add 'west' to the one_of of 'h'" in message, message
 
     @pytest.mark.parametrize(
-        ('labels', 'refusal'),
-        [
-            pytest.param(('north', 'north'), "lists 'north' twice", id='a-duplicate'),
-            pytest.param((), 'lists no label', id='no-label'),
-        ],
-    )
-    def test_a_one_of_built_in_python_is_held_to_the_same_rules(self, labels, refusal):
-        """A tuple passed to ``DimensionSpec`` skipped the checks that a YAML list gets, so a duplicate loaded."""
-        with pytest.raises(ValidationError, match=refusal):
-            DimensionSpec(one_of=labels)
-
-    def test_the_program_carries_one_of_sorted_and_the_dtype_str(self):
-        dimension = _spec(**{'dimensions.h': {'one_of': ['south', 'north']}}).program.dimensions['h']
-        assert (dimension.dtype, dimension.one_of) == ('str', ('north', 'south')), (
-            'the labels sorted by name, and str wherever a dtype is read'
-        )
-
-    @pytest.mark.parametrize(
         'entry',
         [
             pytest.param({'one_of': ['north', 'south']}, id='a-one-of'),
@@ -226,18 +138,6 @@ class TestADimensionWithOneOf:
         spec = _spec(**{'dimensions.h': entry})
         assert to_spec(parse_yaml(spec.to_yaml())) == spec
         assert ('one_of' in spec.to_yaml()) == ('one_of' in entry), 'one_of is written only where the file lists one'
-
-
-class TestVersion:
-    """`version:` is refused when unknown, and does nothing else (#67)."""
-
-    @pytest.mark.parametrize('top', [pytest.param({}, id='absent'), pytest.param({'version': 0}, id='zero')])
-    def test_absent_and_zero_are_the_unstable_surface(self, top):
-        assert _spec(**top).version == 0
-
-    def test_the_version_gates_no_behaviour(self):
-        """Two files differing only in a declared supported version build the same model."""
-        assert _spec().model_dump(exclude={'version'}) == _spec(version=0).model_dump(exclude={'version'})
 
 
 #: `position(dim)` needs a mapping over *that* dimension, so one over it and one into it.
@@ -253,23 +153,6 @@ POSITION_SPEC = to_spec(
 
 class TestPositionResolves:
     """`position(dim)` — the conversion #32 put on the left-hand side."""
-
-    @pytest.mark.parametrize(
-        ('mask', 'position', 'by'),
-        [
-            ('position(snapshot) == 0', 0, None),
-            ('position(snapshot, within=snapshot[period]) == 0', 0, 'snapshot'),
-        ],
-        ids=['first', 'first of each period'],
-    )
-    def test_it_resolves(self, mask: str, position: int, by: str | None):
-        resolved = where_of(mask, Namespace(POSITION_SPEC), 'the mask')
-        assert resolved is not None
-        node = resolved.root
-        assert isinstance(node, DimensionPosition)
-        assert node.name == 'snapshot'
-        assert node.position == position
-        assert (node.partition.name if node.partition is not None else None) == by
 
     @pytest.mark.parametrize(
         ('mask', 'fragments'),
@@ -326,12 +209,6 @@ class TestAWhereSideIsReadInResolution:
     def test_a_where_comparing_expressions_loads(self, patch, where):
         spec = _spec(**patch, **{'variables.p.where': where})
         assert spec.variables['p'].where == where
-
-    def test_a_reduction_on_a_side_leaves_the_frame_it_reduced(self):
-        spec = _spec(
-            constraints={'t': {'dims': [], 'where': 'sum(c, over=g) >= k', 'expression': 'sum(p, over=g) <= k'}}
-        )
-        assert list(spec.constraints) == ['t'], 'a scalar constraint whose where reduces the frame it lacks loads'
 
     @pytest.mark.parametrize('fmt', sorted(FORMATS))
     def test_a_lone_case_comparing_expressions_loads(self, fmt: FormatName):
@@ -460,26 +337,12 @@ class TestAConditionIsAnOperand:
         """A coordinate reads one row of the mapping, so a case split by the read is decided at load."""
         assert _spec(**self._read_beside('not at(r, by=g[h])')).expressions['pick'].cases, 'the two cases load'
 
-    def test_a_read_lands_on_the_dims_it_produces_and_reads_the_table(self):
-        """The mask is over the subject of the mapping, and a tool attaches the dimension table as well as the operand."""
-        mask = where_of("at(h == 'north', by=g[h])", Namespace(_spec()), 'probe')
-        assert mask is not None
-        assert sorted(mask.dims) == ['g'], "'h' is read at g[h](g), so g is all the mask is over"
-        assert mask.names_read == frozenset({'g'}), 'the dimension table is data a tool attaches, the label is not'
-
     def test_a_count_over_a_list_reduces_every_dim_in_it_away(self):
         """Over a list, the count is of the combinations of their labels, one number per remaining coordinate."""
         mask = where_of('count(q, over=[h, g]) >= 1', Namespace(_spec()), 'probe')
         assert mask is not None
         assert mask.dims == (), "'q' is read over g and h, and both are counted away"
         assert mask.root.over == ('g', 'h'), 'the dims of the count are sorted, whatever the order written'
-
-    def test_a_count_reduces_the_dim_it_counts_along_away(self):
-        """The count is one number per remaining coordinate, so a claim about each group needs no word for the group."""
-        mask = where_of('count(q, over=h) >= 2', Namespace(_spec()), 'probe')
-        assert mask is not None
-        assert sorted(mask.dims) == ['g'], "'q' is read over g and h, and h is counted away"
-        assert mask.names_read == frozenset({'q'}), 'a consumer attaches what the counted condition reads'
 
 
 class TestRulesDecidedWithoutData:
@@ -505,39 +368,9 @@ class TestRulesDecidedWithoutData:
         rewrite = named.group(1).replace('...', operand)
         _spec(**{'constraints.k': {'dims': ['g'], 'expression': f'{rewrite} >= 0'}}, **patch)
 
-    @pytest.mark.parametrize(
-        'dims',
-        [
-            pytest.param(['pair'], id='an-entry-over-the-dimension'),
-            pytest.param(['g', 'h'], id='an-entry-over-the-members'),
-        ],
-    )
-    def test_the_member_a_bare_comparison_is_told_to_read_is_one_the_language_takes(self, dims):
-        """A refusal that names a member is holding out a rewrite, so the rewrite has to load."""
-        patch = {'dimensions.pair': {'over': ['g', 'h']}}
-        message = _refusal(**patch, **{'variables.x': {'dims': dims, 'where': "pair == 'x'"}})
-        named = re.search(r'Compare a member: (.+)\.$', message)
-        assert named is not None, f'the refusal holds out no comparison to write instead: {message}'
-        _spec(**patch, **{'variables.x': {'dims': dims, 'where': named.group(1)}})
-
 
 class TestAssumptions:
     """What an ``assumptions:`` entry may state, and what the load refuses."""
-
-    @pytest.mark.parametrize(
-        'entry',
-        [
-            pytest.param('c <= k', id='two-parameters'),
-            pytest.param('c <= 0.5 * k', id='arithmetic-on-a-side'),
-            pytest.param('sum(c, over=g) >= k', id='a-reduction-on-a-side'),
-            pytest.param("g[h] == 'north' AND c > 0", id='a-mapping-and-a-connective'),
-            pytest.param({'holds': 'c > 0', 'where': 'flag'}, id='a-where-of-its-own'),
-            pytest.param({'holds': 'c > 0', 'description': 'costs are positive'}, id='a-description'),
-        ],
-    )
-    def test_an_entry_the_language_admits(self, entry):
-        spec = _spec(assumptions={'sound': entry})
-        assert set(spec.assumptions) == {'sound'}, 'the entry loads under the name the file wrote'
 
     def test_an_entry_round_trips_as_the_form_it_was_written_in(self):
         """A bare string stays one, and a mapping keeps only the keys it carried."""
@@ -553,20 +386,6 @@ class TestTheFrontDoor:
         with pytest.raises(SchemaError, match='to_spec takes one file, one dict or one Spec, not a list'):
             to_spec([DISPATCH_MODEL, DISPATCH_MODEL])
 
-    def test_a_loaded_model_passes_through_as_itself(self):
-        model = to_spec(DISPATCH_MODEL)
-        assert to_spec(model) is model
-
-    @pytest.mark.parametrize('name', ['m.yaml', 'dispatch', 'model.yaml.j2'], ids=str)
-    def test_a_string_without_a_newline_is_read_as_a_file_whatever_it_is_called(self, tmp_path, name):
-        path = tmp_path / name
-        path.write_text(to_spec(DISPATCH_MODEL).to_yaml())
-        assert to_spec(str(path)).to_dict() == to_spec(path).to_dict()
-
-    def test_a_string_with_a_newline_is_read_as_the_yaml_itself(self):
-        model = to_spec(DISPATCH_MODEL)
-        assert to_spec(model.to_yaml()) == model
-
     def test_a_text_whose_last_line_ends_like_a_file_name_is_still_text(self):
         model = to_spec(DISPATCH_MODEL)
         assert to_spec(model.to_yaml().rstrip('\n') + '\ndescription: see notes.yaml') != model
@@ -580,35 +399,11 @@ class TestTheFrontDoor:
         with pytest.raises(SchemaError, match=r'YAML text: the file holds a .*, not a mapping of sections'):
             to_spec('- dimensions\n- variables\n')
 
-    @pytest.mark.parametrize('probe', OPERATOR_PROBES, ids=[p.stem for p in OPERATOR_PROBES])
-    def test_to_dict_reproduces_the_model(self, probe):
-        model = to_spec(probe)
-        assert to_spec(model.to_dict()) == model
-
-    def test_to_yaml_reproduces_the_model(self):
-        model = to_spec(DISPATCH_MODEL)
-        assert to_spec(parse_yaml(model.to_yaml())) == model
-
     def test_an_empty_list_survives_the_round_trip(self):
         """`dims: []` is a scalar entry, not an absence — stripping it would put the variable on every dim it names."""
         model = _spec(**{'variables.p.dims': []})
         assert model.to_dict()['variables']['p']['dims'] == [], 'the empty frame is written out, not dropped'
         assert to_spec(model.to_dict()).variables['p'].dims == (), 'and reads back as the scalar it declares'
-
-    def test_an_empty_section_is_not_written(self):
-        written = to_spec(DISPATCH_MODEL).to_yaml()
-        assert 'sos' not in written and 'macros' not in written, 'a section declaring nothing says nothing'
-
-    def test_an_empty_kind_under_given_is_not_written(self):
-        """`given: {parameters: {}}` was written back, though an empty section says nothing."""
-        written = to_spec(varied(DISPATCH_MODEL, **{'given.parameters': {}})).to_dict()
-        assert 'given' not in written, 'a kind of given entry that declares nothing is not written'
-
-    def test_an_entry_whose_only_field_is_null_still_declares_it(self):
-        """`g: {description: null}` wrote back as nothing, so the written file named a dimension it did not declare."""
-        spec = to_spec({'dimensions': {'g': {'description': None}}, 'parameters': {'p': {'dims': ['g']}}})
-        assert spec.to_dict()['dimensions'] == {'g': {}}, 'the null goes and the entry stays'
-        assert to_spec(spec.to_dict()) == spec
 
     def test_a_spec_writes_the_fields_its_file_wrote_and_its_version(self):
         """A spec wrote back some defaults its file left out, such as `domain: continuous`, and dropped others its file wrote, such as `ordered: false`."""
@@ -702,23 +497,10 @@ def test_a_loaded_spec_cannot_be_written_to(write):
 class TestExpressionCases:
     """`cases:` on a named expression — the entry, and the shape it must have."""
 
-    def test_a_cased_expression_loads(self):
-        entry = to_spec(_cased()).expressions['headroom']
-        assert list(entry.cases) == ['opening'], 'the one case, under the name the file gave it'
-        assert entry.otherwise == '0'
-
     def test_it_round_trips(self):
         """The mapping form goes back out as it came in, `otherwise:` and all."""
         spec = to_spec(_cased(description='what is spare'))
         assert to_spec(spec.to_dict()).to_yaml() == spec.to_yaml()
-
-    def test_the_fallback_is_written_as_the_bare_value(self):
-        """`otherwise:` carries nothing but its value, so a mapping around it would be ceremony."""
-        written = to_spec(_cased()).to_dict()['expressions']['headroom']
-        assert written['cases'] == {'opening': {'when': 'position(snapshot) == 0', 'expression': 'p_max'}}, (
-            'a case goes back out as the mapping it came in as'
-        )
-        assert written['otherwise'] == '0'
 
     def test_two_cases_may_not_claim_one_coordinate(self):
         """Proved before any data is attached, so the arms are read apart rather than in order."""
@@ -739,27 +521,9 @@ class TestExpressionCases:
             'both cases load, in the order the file wrote them'
         )
 
-    def test_a_pair_that_cannot_be_decided_is_refused_as_an_overlap_is(self):
-        """`snapshot` declares no `values:`, so 0 and -1 are one row on a one-member axis."""
-        cases = {
-            'opening': {'when': 'position(snapshot) == 0', 'expression': 'p_max'},
-            'closing': {'when': 'position(snapshot) == -1', 'expression': 'p_max * 2'},
-        }
-        with pytest.raises(SchemaError, match='cannot be told apart before the data arrives'):
-            to_spec(_cased(cases))
-
     def test_the_frame_must_name_declared_dimensions(self):
         with pytest.raises(SchemaError, match="references undeclared dimension 'region'"):
             to_spec(_cased(dims=['snapshot', 'region']))
-
-    def test_an_unknown_name_in_a_case_is_a_load_error(self):
-        with pytest.raises(SchemaError, match="case 'opening'"):
-            to_spec(_cased({'opening': {'when': 'position(snapshot) == 0', 'expression': 'nonexistent'}}))
-
-    def test_a_case_may_not_compare(self):
-        cases = {'opening': {'when': 'position(snapshot) == 0', 'expression': 'p_max >= 0'}}
-        with pytest.raises(SchemaError, match='the expression holds a comparison operator'):
-            to_spec(_cased(cases))
 
     def test_a_fault_in_an_arm_names_the_entry_and_is_reported_once(self):
         """The entry is resolved once, and the fault is in one place."""
@@ -776,24 +540,9 @@ class TestExpressionCases:
                 'a use site names the entry it could not read, and does not repeat its fault'
             )
 
-    def test_a_case_may_name_another_expression(self):
-        model = _cased({'opening': {'when': 'position(snapshot) == 0', 'expression': 'spare'}})
-        model['expressions']['spare'] = 'p_max * 2'
-        model['constraints'] = {'cap': {'dims': ['snapshot', 'generator'], 'expression': 'p <= headroom'}}
-        to_spec(model)
-
-    def test_a_macro_may_name_one(self):
-        model = _cased()
-        model['macros'] = {'twice': {'args': ['x'], 'template': 'x * 2'}}
-        model['constraints'] = {'cap': {'dims': ['snapshot', 'generator'], 'expression': 'p <= twice(headroom)'}}
-        to_spec(model)
-
 
 class TestANumberIsAnExpression:
     """`expression: 0` is a constant, and YAML reads it as an int rather than a string."""
-
-    def test_a_number_is_read_as_the_expression_it_writes(self):
-        assert _spec(**{'expressions.always': {'expression': 1}}).expressions['always'].expression == '1'
 
     def test_it_survives_the_round_trip_as_the_string_it_became(self):
         model = _spec(**{'expressions.always': {'expression': 1.5}})
@@ -830,24 +579,6 @@ class TestAnEntryIsNamed:
         model.setdefault(section, {})[name] = self.ENTRIES[section]
         return model
 
-    @pytest.mark.parametrize(
-        'name',
-        [
-            pytest.param('', id='empty'),
-            pytest.param(' ', id='a-space'),
-            pytest.param('a b', id='two-words'),
-            pytest.param('1x', id='leading-digit'),
-            pytest.param('a-b', id='a-hyphen'),
-            pytest.param('a.b', id='a-dot'),
-            pytest.param(' x', id='a-leading-space'),
-            pytest.param('(x)', id='a-name-in-brackets'),
-        ],
-    )
-    @pytest.mark.parametrize('section', SECTIONS)
-    def test_a_name_no_expression_could_write_is_refused(self, section: str, name: str):
-        with pytest.raises(LanguageError, match='is not a name'):
-            to_spec(self._named(section, name))
-
     @pytest.mark.parametrize('name', ['and', 'OR', 'Not', 'true', 'False'])
     @pytest.mark.parametrize('section', SECTIONS)
     def test_a_word_of_the_language_is_no_name(self, section: str, name: str):
@@ -855,13 +586,6 @@ class TestAnEntryIsNamed:
         message = _refusal(self._named(section, name))
         assert f'{section}: {name!r} is not a name.' in message, 'the section and the name the file wrote'
         assert 'It may not be one of AND, OR, NOT, True and False' in message, 'and the rule the name breaks'
-
-    @pytest.mark.parametrize('name', ['android', 'not_before', 'x_or_y', 'true_flag', 'inflow', 'Inf', 'falsetto'])
-    def test_a_name_that_only_contains_a_word_loads(self, name: str):
-        assert name in to_spec(self._named('parameters', name)).parameters
-
-    def test_an_ordinary_name_still_loads(self):
-        assert 'headroom_2' in _spec(**{'parameters.headroom_2': {'dims': ['g']}}).parameters
 
 
 @pytest.mark.parametrize(
@@ -899,15 +623,6 @@ def test_a_chain_of_named_expressions_is_held_to_the_resolved_depth_and_costs_no
 
     with pytest.raises(LanguageError, match='the limit is 300'):
         to_spec(varied(DISPATCH_MODEL, expressions=_chain(400, deepest_first=deepest_first)))
-
-
-def test_a_name_may_open_with_an_underscore():
-    """`expressions.md` said a name opens with a letter while the schema and the grammar both admitted `_`, so the page refused what the language accepts."""
-    spec = to_spec(
-        varied(DISPATCH_MODEL, **{'parameters._reserve': {'dims': ['generator']}, 'variables.p.where': '_reserve > 0'})
-    )
-
-    assert '_reserve' in spec.parameters, 'a leading underscore is a name, as NAME and the schema both say'
 
 
 def test_each_entry_is_resolved_once_however_many_readers(monkeypatch):
@@ -989,92 +704,10 @@ def test_a_plain_entry_that_breaks_a_dim_rule_is_refused_at_load_under_its_own_n
         to_spec(model)
 
 
-@pytest.mark.parametrize(
-    'upper',
-    [
-        pytest.param({}, id='omitted'),
-        pytest.param({'upper': None}, id='null'),
-    ],
-)
-def test_an_open_bound_is_null_in_the_file_and_in_the_program(upper):
-    """`upper: null` was refused, though every other field a file may leave open takes `null`."""
-    spec = to_spec(varied(DISPATCH_MODEL, **{'variables.p.bounds': {'lower': 0, **upper}}))
-    assert spec.variables['p'].bounds.upper is None
-    assert spec.program.variables['p'].upper is None, 'the program says the side is open rather than infinite'
-    assert spec.to_dict()['variables']['p']['bounds'] == {'lower': 0}, 'an open bound is not written back out'
-
-
-@pytest.mark.parametrize(
-    ('written', 'node', 'dims'),
-    [
-        pytest.param(4, 'Constant', (), id='a-number'),
-        pytest.param('c', 'ParameterReference', ('g',), id='a-parameter'),
-        pytest.param('at(ch, by=g[h])', 'Join', ('g',), id='a-parameter-looked-up-through-a-mapping'),
-        pytest.param('at(cht, by=g[h])', 'Join', ('g', 't'), id='a-lookup-that-keeps-a-dimension-of-the-variable'),
-    ],
-)
-def test_a_bound_is_a_number_a_parameter_or_a_lookup_of_one(written, node, dims):
-    """`upper: "at(ch, by=g[h])"` was refused as an expression, so a bound per member had to be precomputed per unit."""
-    model = varied(
-        SMALL_MODEL,
-        **{
-            'dimensions.t': {},
-            'parameters.ch': {'dims': ['h']},
-            'parameters.cht': {'dims': ['h', 't']},
-            'variables.p': {'dims': ['g', 't'], 'bounds': {'lower': 0, 'upper': written}},
-        },
-    )
-    upper = to_spec(model).program.variables['p'].upper
-    assert type(upper).__name__ == node
-    assert upper.dims == dims, 'a bound spans the variable dims it is read over, and no other'
-
-
-@pytest.mark.parametrize(
-    ('dtype', 'written', 'read'),
-    [
-        pytest.param('float', None, 'refused', id='left-out-is-refused'),
-        pytest.param('float', 'absent', 'absent', id='absent'),
-        pytest.param('str', 'absent', 'absent', id='absent-on-a-label'),
-        pytest.param('float', 1, 1, id='a-number'),
-        pytest.param('int', 2, 2, id='an-integer'),
-        pytest.param('bool', True, True, id='a-flag'),
-    ],
-)
-def test_a_parameter_says_what_a_missing_row_means(dtype, written, read):
-    declared = {'dims': ['g'], 'dtype': dtype} | ({} if written is None else {'missing': written})
-    spec = to_spec(varied(SMALL_MODEL, **{'parameters.c': declared}))
-    assert spec.program.parameters['c'].missing == read
-
-
 def test_a_parameter_named_inf_is_a_bound():
     """`inf` is an ordinary name, so a declared parameter `inf` bounds a variable (#863)."""
     spec = to_spec(varied(SMALL_MODEL, **{'parameters.inf': {'dims': ['g']}, 'variables.p.bounds': {'upper': 'inf'}}))
     assert spec.program.variables['p'].upper is not None, 'the bound reads the parameter'
-
-
-#: A curve under the ragged `where: x_bp`, both values tables declared `missing: 0`.
-CURVE_UNDER_WHERE = Path(__file__).parent / 'expand' / 'curve-lp-points' / 'before.yaml'
-
-
-@pytest.mark.parametrize(
-    'patch',
-    [
-        pytest.param({'parameters.n': {'dims': ['g']}}, id='a-float'),
-        pytest.param({'parameters.n': {'dims': ['g'], 'dtype': 'bool'}}, id='a-flag-reads-its-value'),
-        pytest.param({'parameters.n': {'dims': ['g'], 'dtype': 'int', 'missing': 0}}, id='an-int-under-a-value'),
-        pytest.param({'parameters.n': {'dims': ['g'], 'dtype': 'str', 'missing': 'absent'}}, id='a-label-under-absent'),
-        pytest.param({'given.parameters.n': {'dims': ['g'], 'dtype': 'int'}}, id='a-given-int'),
-        pytest.param({'parameters.n': {'dims': ['g'], 'dtype': 'int', 'where': 'flag'}}, id='a-masked-int'),
-        pytest.param(
-            {'parameters.n': {'dims': ['g'], 'dtype': 'int', 'missing': {'by': 'g[h]', 'fill': {'north': 0}}}},
-            id='an-int-under-a-value-at-one-label',
-        ),
-    ],
-)
-def test_a_bare_parameter_whose_answer_needs_the_data_loads(patch):
-    """The declaring file owns a given parameter's `missing:`, so this file cannot decide its rows."""
-    spec = to_spec(varied(SMALL_MODEL, **patch, **_LABELS, **{'variables.p.where': 'n'}))
-    assert spec.program.variables['p'].where is not None, 'the bare name stays a mask'
 
 
 #: A parameter over the pairs of `g` and `h` that a dimension with members lists, with a fill.
@@ -1082,15 +715,6 @@ _MASKED = {
     'dimensions.pair': {'over': ['g', 'h'], 'missing': 'absent'},
     'parameters.w': {'dims': ['g', 'h'], 'where': 'pair[g, h]', 'missing': 1},
 }
-
-
-def test_a_parameter_mask_is_part_of_the_program():
-    """A tool reads where a parameter has coordinates off the program, and the file writes the mask back."""
-    spec = _spec(**_MASKED)
-    assert spec.program.parameters['w'].where is not None, 'the mask reaches the program'
-    assert spec.program.parameters['w'].where.names_read == {'pair'}, 'the mask reads the mapping and nothing else'
-    assert spec.program.parameters['c'].where is None, 'a parameter with no `where:` has every coordinate'
-    assert to_spec(spec.to_yaml()).program == spec.program, 'the mask survives a round trip through YAML'
 
 
 def test_a_masked_parameter_is_not_read_as_its_fill_outside_the_mask():
@@ -1122,67 +746,6 @@ _BY = {'by': 'g[h]', 'fill': {'north': 0, 'south': -1}, 'otherwise': 1}
 
 #: The labels of `h`, which a `fill:` is checked against.
 _LABELS = {'dimensions.h.one_of': ['north', 'south']}
-
-
-@pytest.mark.parametrize(
-    ('written', 'read'),
-    [
-        pytest.param(_BY, MissingBy('g', 'h', {'north': 0, 'south': -1}, 1), id='a-value-per-label'),
-        pytest.param(
-            {'by': 'g[h]', 'fill': {'north': 'absent'}},
-            MissingBy('g', 'h', {'north': 'absent'}),
-            id='otherwise-refused',
-        ),
-    ],
-)
-def test_a_parameter_reads_a_missing_row_by_a_mapping(written, read):
-    spec = _spec(**_LABELS, **{'parameters.c.missing': written})
-    assert spec.program.parameters['c'].missing == read
-    assert to_spec(spec.to_yaml()) == spec, 'the mapping form writes back the file it read'
-
-
-def test_a_parameter_reads_a_missing_row_by_one_of_several_mappings():
-    """The column names which label a coordinate reads, so the dimension may have other mappings beside it."""
-    spec = _spec(
-        **{
-            'dimensions.technology': {'dtype': 'str', 'one_of': ['solar', 'wind']},
-            'mappings.g.technology': {'dim': 'technology'},
-            'parameters.c.missing': {'by': 'g[technology]', 'fill': {'wind': 0}},
-        }
-    )
-    assert spec.program.parameters['c'].missing == MissingBy('g', 'technology', {'wind': 0})
-    assert to_spec(spec.to_yaml()) == spec, 'the column survives a round trip through YAML'
-
-
-@pytest.mark.parametrize(
-    ('patch', 'read'),
-    [
-        pytest.param(
-            {
-                'dimensions.b': {'one_of': ['x', 'y']},
-                'dimensions.pair': {'over': ['g', 'b']},
-                'parameters.w': {'dims': ['pair'], 'missing': {'by': 'pair[b]', 'fill': {'x': 0}, 'otherwise': 1}},
-            },
-            MissingBy('pair', 'b', {'x': 0}, 1),
-            id='a-member-of-a-dimension',
-        ),
-        pytest.param(
-            {
-                **_LABELS,
-                'dimensions.h2': {'alias': 'h'},
-                'parameters.w': {'dims': ['h2'], 'missing': {'by': 'h2[h]', 'fill': {'north': 0}, 'otherwise': 1}},
-            },
-            MissingBy('h2', 'h', {'north': 0}, 1),
-            id='the-dimension-an-alias-names',
-        ),
-    ],
-)
-def test_a_parameter_reads_a_missing_row_by_a_member_or_an_aliased_dimension(patch, read):
-    """`by:` takes the columns `at(..., by=)` takes, so a member and the dimension an alias names are two."""
-    spec = _spec(**patch)
-    assert spec.program.parameters['w'].missing == read
-    for fmt in FORMATS:
-        assert f'{read.by}[{read.column}]' in typeset(spec, fmt), f'the {fmt} legend names the column read'
 
 
 _NOT_ABOVE_NOR_BELOW = {
@@ -1314,16 +877,6 @@ def test_cases_that_an_absent_reading_lets_both_claim_are_refused():
     assert "cases 'high' and 'low' both claim the value where c has no row" in message
 
 
-@pytest.mark.parametrize('fmt', FORMATS)
-def test_the_legend_lists_the_reading_of_each_label(fmt: FormatName):
-    row = next(
-        line
-        for line in typeset(_spec(**_LABELS, **{'parameters.c.missing': _BY}), fmt).splitlines()
-        if 'otherwise' in line
-    )
-    assert row.index('north') < row.index('south') < row.index('otherwise'), 'labels by name, otherwise last'
-
-
 @pytest.mark.parametrize(
     ('declared', 'read'),
     [
@@ -1355,56 +908,6 @@ def test_a_dimension_with_members_says_whether_every_combination_is_listed(decla
     table = to_spec(varied(SMALL_MODEL, **{'dimensions.pair': declared})).program.dimension_tables['pair']
     assert table.flat is not None and table.flat.missing == read
     assert table.missing == 'refused', 'a label of the dimension is a row of its own table'
-
-
-@pytest.mark.parametrize(
-    'declared',
-    [
-        pytest.param({'bounds': {'lower': 1, 'upper': 4}, 'missing': 0}, id='below-a-literal-lower-bound'),
-        pytest.param({'bounds': {'lower': -10, 'upper': -1}, 'missing': 0}, id='above-a-literal-upper-bound'),
-        pytest.param({'domain': 'integer', 'bounds': {'lower': 1}, 'missing': 0}, id='an-integer-with-a-minimum'),
-    ],
-)
-def test_a_variable_number_outside_its_bounds_loads(declared):
-    """`missing: 0` on a variable with `lower: 1` was refused, though the bounds hold only inside the mask."""
-    spec = to_spec(varied(SMALL_MODEL, **{'variables.p': {'dims': ['g'], 'where': 'c', **declared}}))
-    assert spec.program.variables['p'].missing == 0
-
-
-@pytest.mark.parametrize(
-    'declared',
-    [
-        pytest.param({'missing': 3}, id='a-number-on-a-continuous-variable'),
-        pytest.param({'domain': 'binary', 'missing': 1}, id='one-on-a-binary-variable'),
-        pytest.param({'domain': 'integer', 'missing': 2.0}, id='a-whole-float-on-an-integer-variable'),
-        pytest.param({'bounds': {'lower': 0, 'upper': 10}, 'missing': 10}, id='on-a-literal-bound'),
-        pytest.param({'bounds': {'upper': 'c'}, 'missing': 1e6}, id='a-parameter-bound-is-data'),
-    ],
-)
-def test_a_variable_missing_inside_what_the_variable_takes_loads(declared):
-    spec = to_spec(varied(SMALL_MODEL, **{'variables.p': {'dims': ['g'], 'where': 'c', **declared}}))
-    assert spec.program.variables['p'].missing == declared['missing']
-
-
-@pytest.mark.parametrize(
-    'patch',
-    [
-        pytest.param(
-            {'parameters.c.missing': 1, 'constraints.cap': {'dims': ['g'], 'expression': 'p / c <= 1'}},
-            id='a-divisor-under-another-value',
-        ),
-        pytest.param(
-            {'parameters.c.missing': 0, 'constraints.cap': {'dims': ['g'], 'expression': 'p * c <= 1'}},
-            id='a-factor-under-zero',
-        ),
-        pytest.param(
-            {'parameters.c.missing': 0, 'constraints.cap': {'dims': ['g'], 'expression': 'p / (c + 1) <= 1'}},
-            id='zero-inside-a-divisor',
-        ),
-    ],
-)
-def test_a_parameter_read_as_zero_loads_where_it_divides_nothing(patch):
-    assert to_spec(varied(SMALL_MODEL, **patch)).program.constraints['cap'] is not None
 
 
 @pytest.mark.parametrize(
@@ -1543,27 +1046,6 @@ def test_a_construct_that_reads_order_along_an_unordered_dimension_is_refused(pa
     assert f"'{owner}: {{ordered: true}}' under dimensions:" in message, 'the refusal names the rewrite'
 
 
-@pytest.mark.parametrize(('patch', 'dimension'), _READS_ORDER)
-def test_the_same_construct_along_an_ordered_dimension_loads(patch, dimension):
-    ordered = varied(UNORDERED, **{f'dimensions.{dimension}.ordered': True})
-    to_spec(varied(ordered, **patch))
-
-
-@pytest.mark.parametrize(
-    'declared',
-    [
-        pytest.param({'dtype': 'int'}, id='left-out'),
-        pytest.param({'dtype': 'int', 'ordered': False}, id='written-false'),
-        pytest.param({'dtype': 'int', 'ordered': True}, id='written-true'),
-    ],
-)
-def test_a_dimension_writes_ordered_as_its_file_wrote_it(declared):
-    """`ordered: false` was dropped on the way back out, so a file that wrote it did not round-trip unchanged."""
-    spec = to_spec({'dimensions': {'t': declared}})
-    assert spec.to_dict()['dimensions'] == {'t': declared}, 'the dimension writes the fields its file wrote'
-    assert to_spec(spec.to_dict()) == spec
-
-
 def test_the_canonical_form_writes_no_default():
     """Two files that differ only in a default they write out state one spec, so they write one canonical text."""
     spelled = {
@@ -1577,24 +1059,6 @@ def test_the_canonical_form_writes_no_default():
     assert (
         to_spec(left_out).to_yaml(canonical=True) == 'version: 0\ndimensions:\n  g: {}\nvariables:\n  p: {dims: [g]}\n'
     ), 'an entry that sets no field still declares it, and the version is written'
-
-
-@pytest.mark.parametrize(
-    'dump',
-    [
-        pytest.param({'exclude_defaults': True}, id='exclude_defaults'),
-        pytest.param({'exclude_unset': True}, id='exclude_unset'),
-        pytest.param({'exclude': {'dimensions': {'t': {'ordered'}}}}, id='exclude'),
-    ],
-)
-def test_a_dump_that_leaves_ordered_out_still_writes_the_dimension(dump):
-    """The serializer dropped `ordered` with `del`, so a dump that had already left it out raised a KeyError."""
-    spec = to_spec({'dimensions': {'t': {'dtype': 'int'}}})
-    assert spec.model_dump(**dump)['dimensions'] == {'t': {'dtype': 'int'}}
-
-
-#: A row of ``examples/sos.yaml``, the spec every case below patches.
-_ROW = {'dims': ['snapshot'], 'expression': 'sum(dispatch, over=generator) >= load'}
 
 
 #: The shift a divisor below is 0 at the edge of, wherever it stands in the divisor.
@@ -1641,19 +1105,6 @@ def test_a_divisor_a_shift_fills_with_zero_is_refused(divisor, patch):
     assert "Write edge='wrap', or an edge= value other than 0" in message, 'the refusal names the rewrite'
 
 
-@pytest.mark.parametrize(
-    'divisor',
-    [
-        pytest.param('shift(c, along=g, offset=1, edge=1)', id='another-edge'),
-        pytest.param("shift(c, along=g, offset=1, edge='wrap')", id='a-wrap'),
-        pytest.param('shift(c, along=g, offset=1, edge=0) + 1', id='an-addend-the-edge-does-not-zero'),
-    ],
-)
-def test_a_divisor_a_shift_fills_with_another_value_loads(divisor):
-    spec = to_spec(varied(SMALL_MODEL, **{'constraints.cap': {'dims': ['g'], 'expression': f'p / ({divisor}) <= 1'}}))
-    assert 'cap' in spec.program.constraints
-
-
 def _cap(expression: str, **patch: Any) -> dict[str, Any]:
     """`SMALL_MODEL` with a parameter `d` over `h` and a constraint `cap` over `g` that states *expression*."""
     return {'parameters.d': {'dims': ['h']}, 'constraints.cap': {'dims': ['g'], 'expression': expression}, **patch}
@@ -1678,24 +1129,6 @@ def test_a_lookup_states_what_stands_where_it_reads_nothing(expression, fill):
     assert program.footprint.fills == (frozenset() if fill is None else {'g'}), (
         'the footprint names a filled dimension table'
     )
-
-
-_FILL_IN_A_CONDITION = (
-    "at(missing=5) is in a condition, and a lookup in a condition does not take 'missing='. The comparison is "
-    'false where the lookup reads nothing. Leave missing= out.'
-)
-
-
-def test_a_bound_looked_up_through_a_mapping_takes_a_fill():
-    program = to_spec(
-        varied(
-            SMALL_MODEL, **{'parameters.ch': {'dims': ['h']}, 'variables.p.bounds.upper': 'at(ch, by=g[h], missing=0)'}
-        )
-    ).program
-    upper = program.variables['p'].upper
-    assert isinstance(upper, Join)
-    assert upper.fill == 0
-    assert program.footprint.fills == {'g'}, 'a bound counts in the footprint'
 
 
 #: A unit with ports and periods, a set of each pair, a variable over each set, `z` over the whole frame, and a

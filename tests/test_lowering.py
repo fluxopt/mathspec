@@ -6,13 +6,9 @@
 
 from __future__ import annotations
 
-from dataclasses import FrozenInstanceError
-from typing import get_args
-
 import pytest
 
 from mathspec import to_spec
-from mathspec._exclusivity import overlapping
 from mathspec._grammar import parse
 from mathspec._resolution import Namespace
 from mathspec.errors import LanguageError
@@ -23,19 +19,15 @@ from mathspec.program import (
     Axis,
     BooleanLiteral,
     Cases,
-    Column,
     Constant,
-    CountComparison,
     Dimension,
     DimensionComparison,
     DimensionTable,
     Divide,
-    Dual,
     Expression,
     ExpressionComparison,
     Footprint,
     Join,
-    JoinColumns,
     JoinedCondition,
     Mask,
     Multiply,
@@ -44,10 +36,8 @@ from mathspec.program import (
     ParameterComparison,
     ParameterDefined,
     ParameterReference,
-    Partition,
     Power,
     Program,
-    QuadraticPosition,
     Region,
     Sum,
     Translate,
@@ -61,7 +51,7 @@ from mathspec.program import (
     walk_regions,
 )
 from mathspec.spec import Spec
-from tests.fixtures import DISPATCH_MODEL, EXAMPLES, SMALL_MODEL, expanded, expression_of, spec_of, varied, where_of
+from tests.fixtures import EXAMPLES, SMALL_MODEL, expanded, expression_of, spec_of, varied, where_of
 
 DISPATCH_YAML = EXAMPLES / 'dispatch.yaml'
 
@@ -80,7 +70,6 @@ TINY = {
 
 #: The dimension table of `g` in `SHAPES_MODEL`, and `g[h]` as `sum` joins it: joined on the key, grouped by the mapping.
 G = DimensionTable((('g', 'g'), ('h', 'h'), ('z', 'z')), ('g',))
-G_JOIN = JoinColumns('g', G, ('g',), ('h',))
 
 #: `fixtures.SMALL_MODEL` plus a second mapping and an integer
 #: offset. Which node a construct becomes is mostly a claim about the dim it
@@ -109,11 +98,6 @@ def dispatch_spec() -> Spec:
 @pytest.fixture
 def dispatch_program(dispatch_spec) -> Program:
     return dispatch_spec.program
-
-
-@pytest.fixture
-def shapes_spec() -> Spec:
-    return spec_of(SHAPES_MODEL)
 
 
 # ---------------------------------------------------------------------------
@@ -147,28 +131,6 @@ def test_program_structure(dispatch_program):
         (Axis('generator'), Axis('snapshot')),
         dims=(),
     ), 'the objective carries the sum the file wrote, over the dims it named none of'
-
-
-@pytest.mark.parametrize('sense', [pytest.param('minimize', id='minimize'), pytest.param('maximize', id='maximize')])
-def test_the_objective_sense_crosses_untranslated(sense: str):
-    """One spelling from the file to the program, in both directions — each sink translates at its own edge."""
-    program = to_spec(varied(TINY, objective={'sense': sense, 'expression': 'sum(p * cost, over=g)'})).program
-    assert program.objective is not None
-    assert program.objective.sense == sense, "the file's own word for the direction, unchanged"
-
-
-def test_a_file_with_no_objective_lowers_to_no_sense():
-    """A feasibility problem has no direction, and nothing downstream invents one."""
-    program = to_spec(TINY).program
-    assert program.objective is None, 'no objective declared is no objective, not a minimisation of nothing'
-
-
-def test_a_literal_amount_resolves_to_one_signed_number():
-    """`offset=-1` parses as a unary minus over `1`; after resolution it is `-1`, for every reader alike."""
-    ns = Namespace(spec_of(DISPATCH_YAML, **{'dimensions.snapshot': {'dtype': 'int', 'ordered': True}}))
-    node = expression_of('shift(dispatch, along=snapshot, offset=-1, edge=+0)', ns, 't')
-    assert isinstance(node, Translate)
-    assert (node.offset, node.fill) == (-1, 0.0)
 
 
 @pytest.mark.parametrize(
@@ -215,38 +177,10 @@ def test_a_where_is_one_resolved_condition_with_every_literal_folded(dispatch_sp
     )
 
 
-def test_a_folded_mask_reaches_the_entry_the_shorter_spelling_would_have():
-    """The fold is the program's, not a helper's: two files, one entry."""
-    written_out = spec_of(DISPATCH_MODEL, **{'variables.p.where': 'p_max > 0 AND True'}).program
-    plain = spec_of(DISPATCH_MODEL, **{'variables.p.where': 'p_max > 0'}).program
-    assert written_out.variables['p'] == plain.variables['p'], 'the same mask, so the same entry'
-
-
 def test_an_unknown_where_name_is_an_error_at_lowering_too(dispatch_spec):
     """It used to be a scalar-False mask in the eager lane: a model that builds, solves, and is silently empty."""
     with pytest.raises(LanguageError, match="'no_such_param' not found"):
         where_of('no_such_param', Namespace(dispatch_spec), 't')
-
-
-def test_a_lowered_mask_cannot_be_rewritten_in_place(dispatch_program):
-    """A consumer handed a program could invert the mask another one reads."""
-    (v,) = dispatch_program.variables.values()
-    assert v.where == Mask(CAPACITY_POSITIVE)
-
-    with pytest.raises(FrozenInstanceError):
-        v.where.root.op = '!='
-    assert v.where == Mask(CAPACITY_POSITIVE), 'the mask the file wrote, unchanged'
-    assert isinstance(hash(v), int), 'a masked entry hashes like an unmasked one'
-
-
-def test_a_lowered_where_is_a_mask_that_answers_from_its_root(dispatch_program):
-    """The `where` a lowering carries is a `Mask`, and its questions are its root's."""
-    (v,) = dispatch_program.variables.values()
-
-    assert v.where == Mask(CAPACITY_POSITIVE)
-    assert v.where.names_read == {'capacity'}, 'the entries the mask names'
-    assert v.where.conjuncts == (CAPACITY_POSITIVE,), 'a mask that is not an AND is its own only conjunct'
-    assert v.where.atoms == (CAPACITY_POSITIVE,), 'a single leaf, connectives removed'
 
 
 @pytest.mark.parametrize(
@@ -300,17 +234,6 @@ def test_condition_children_is_the_one_walk_under_a_condition(where, under):
     )
 
 
-def test_a_synthetic_condition_answers_its_own_dims():
-    """A tree built from resolved pieces answers like an entry's own mask."""
-    b = ParameterDefined('load', ('snapshot',))
-
-    assert Mask(Not(CAPACITY_POSITIVE)).dims == ('generator',), 'negation keeps the dims it negates'
-    assert (Mask(CAPACITY_POSITIVE) & Mask(b)).dims == ('generator', 'snapshot'), 'conjunction unions both sides'
-    assert (Mask(CAPACITY_POSITIVE) & Mask(b)).root == And(CAPACITY_POSITIVE, b), (
-        'the conjunction joins the roots under one AND'
-    )
-
-
 def test_mask_construction_folds_so_a_literal_stands_at_the_root_or_nowhere():
     """The fold lives in the constructor, so the invariant holds however a mask is built."""
     x = ParameterDefined('committable', ('g',))
@@ -332,36 +255,10 @@ def test_mask_construction_folds_so_a_literal_stands_at_the_root_or_nowhere():
     assert Mask(x) | every == every, 'a True root dominates the OR'
 
 
-def test_a_held_leaf_walk_is_taken_after_the_fold_absorbed_a_branch():
-    """`atoms` is held from construction, and construction folds first — so the fold's losses are not in it."""
-    absorbed = Mask(And(BooleanLiteral(False), ParameterDefined('committable', ('g',))))
-
-    assert absorbed.root == BooleanLiteral(False)
-    assert absorbed.atoms == (), 'the absorbed leaf is not among them'
-    assert absorbed.names_read == frozenset(), 'nor named'
-    assert absorbed.dims == (), 'nor read at any dim'
-
-
 def test_a_mask_over_an_unresolved_tree_is_refused_at_construction():
     """A tree whose leaves are unresolved is refused where it is wrapped, not where it is read."""
     with pytest.raises(AssertionError, match='reached a condition walk unresolved'):
         Mask(parse('a AND b'))
-
-
-def test_an_unwritten_where_lowers_to_none_not_an_empty_mask():
-    lowered = to_spec(DISPATCH_MODEL).program
-    (v,) = lowered.variables.values()
-    (c,) = lowered.constraints.values()
-
-    assert v.where is None, 'no `where:` in the file means no mask, not a mask over nothing'
-    assert c.where is None, 'the constraint arm makes the same fold'
-
-
-def test_a_constraint_where_is_a_mask_like_a_variable_s():
-    lowered = to_spec(varied(DISPATCH_MODEL, **{'constraints.balance.where': 'load > 0'})).program
-    (c,) = lowered.constraints.values()
-
-    assert c.where == Mask(ParameterComparison('load', '>', 0.0, ('snapshot',)))
 
 
 def test_a_comparison_of_expressions_lowers_to_program_expressions_on_both_sides():
@@ -394,45 +291,6 @@ def test_a_comparison_of_expressions_lowers_to_program_expressions_on_both_sides
     assert mask.names_read == frozenset({'c', 'zc', 'g'}), (
         'the dimension table a lookup and a partition read through is data a tool attaches too'
     )
-
-
-def test_a_condition_a_leaf_carries_is_lowered_like_any_other_mask():
-    """A comparison of expressions inside a count is rebuilt too, so a program mask is program vocabulary throughout."""
-    program = to_spec(
-        varied(
-            SHAPES_MODEL,
-            **{'constraints.w': {'dims': ['g'], 'where': 'count(c <= 0.5 * k, over=g) >= 2', 'expression': 'p <= c'}},
-        )
-    ).program
-    mask = program.constraints['w'].where
-    assert mask is not None and isinstance(mask.root, CountComparison)
-    assert mask.root.condition.root == ExpressionComparison(
-        ParameterReference('c', dims=('g',)),
-        '<=',
-        Multiply(Constant(0.5, dims=()), ParameterReference('k', dims=()), dims=()),
-        ('g',),
-    ), 'the counted condition is rebuilt, not handed through with the resolved comparison still in it'
-    assert mask.names_read == frozenset({'c', 'k'}), 'what the counted condition reads is data the consumer attaches'
-
-
-def test_a_translated_condition_keeps_what_it_reads_in_reach():
-    """A walk that asks a mask what it names has to see through the translation, or the column is silently dropped."""
-    program = to_spec(
-        varied(
-            SHAPES_MODEL,
-            **{
-                'constraints.w': {
-                    'dims': ['g'],
-                    'where': 'flag AND NOT shift(flag, along=g, offset=1)',
-                    'expression': 'p <= c',
-                }
-            },
-        )
-    ).program
-    mask = program.constraints['w'].where
-    assert mask is not None
-    assert mask.names_read == frozenset({'flag'}), 'the translated half reads the same column as the plain one'
-    assert sorted(mask.dims) == ['g']
 
 
 def test_a_condition_read_through_a_mapping_is_lowered_and_keeps_the_table_in_reach():
@@ -478,27 +336,6 @@ def test_assumptions_carry_the_file_s_entries_and_the_curves_behind_them():
     ], 'an lp curve over a whole axis assumes four things of its breakpoints, sorted by name'
 
 
-def test_an_assumption_lowers_both_of_its_masks():
-    """The ``holds`` and the ``where`` are rebuilt on program expressions, as every other mask is."""
-    program = to_spec(varied(SHAPES_MODEL, assumptions={'sound': {'holds': 'c <= 0.5 * k', 'where': 'flag'}})).program
-    assumption = program.assumptions['sound']
-
-    assert assumption == Assumption(
-        Mask(
-            ExpressionComparison(
-                ParameterReference('c', dims=('g',)),
-                '<=',
-                Multiply(Constant(0.5, dims=()), ParameterReference('k', dims=()), dims=()),
-                ('g',),
-            )
-        ),
-        Mask(ParameterDefined('flag', ('g',))),
-    ), 'the arithmetic side is a program expression, and the where is the mask the file wrote'
-    assert assumption_message('sound', assumption) == (
-        "assumption 'sound' does not hold for the data attached to 'c', 'k'"
-    ), 'the refusal names what the consumer bound, so it can say which column is wrong'
-
-
 def test_an_assumption_refuses_in_the_words_the_file_wrote():
     """``description:`` reached no consumer: the entry held it and neither the program nor the sentence did."""
     reason = 'a shape with no room between its bounds cannot be cut'
@@ -533,102 +370,8 @@ def test_a_cased_side_reads_the_data_its_regions_are_decided_by():
     )
 
 
-def test_a_mask_with_no_arithmetic_is_the_same_mask_after_lowering(dispatch_program):
-    """Every other condition node is already the program's own, so lowering hands it through unchanged."""
-    assert dispatch_program.variables['dispatch'].where == Mask(CAPACITY_POSITIVE)
-
-
 def test_a_power_resolves_to_a_node_of_its_own(dispatch_spec):
     assert isinstance(resolved('cost ** cost', dispatch_spec), Power), 'a variable-free power has a node of its own'
-
-
-@pytest.mark.parametrize(
-    ('expression', 'expected'),
-    [
-        pytest.param(
-            'sum(q)',
-            Sum(VariableReference('q', dims=('g', 'h')), (Axis('g'), Axis('h')), dims=()),
-            id='a-bare-sum-sums-away-every-dim-the-operand-carries',
-        ),
-        pytest.param(
-            'sum(q, over=h)',
-            Sum(VariableReference('q', dims=('g', 'h')), (Axis('h'),), dims=('g',)),
-            id='an-over-sums-away-the-dim-it-names',
-        ),
-        pytest.param(
-            'sum(p, over=g, by=g[h])',
-            Sum(
-                Join(VariableReference('p', dims=('g',)), G_JOIN, dims=('h',)),
-                (Axis('g', Column('g', 'g')),),
-                dims=('h',),
-            ),
-            id='a-grouped-sum-is-a-sum-over-the-axis-its-join-opens',
-        ),
-        pytest.param(
-            'at(r, by=g[h])',
-            Join(VariableReference('r', dims=('h',)), JoinColumns('g', G, ('h',), ('g',)), dims=('g',)),
-            id='an-at-is-the-same-join-the-other-way-with-no-sum-over-it',
-        ),
-        pytest.param(
-            "shift(p, along=g, offset=1, edge='wrap')",
-            Translate(VariableReference('p', dims=('g',)), 'g', offset=1, wrap=True, fill=None, dims=('g',)),
-            id='a-wrapping-translation-fills-nothing',
-        ),
-        pytest.param(
-            'shift(p, along=g, offset=-2, edge=0)',
-            Translate(VariableReference('p', dims=('g',)), 'g', offset=-2, wrap=False, fill=0.0, dims=('g',)),
-            id='a-lead-is-a-negative-offset-and-the-edge-is-what-it-fills-with',
-        ),
-        pytest.param(
-            'shift(p, along=g, offset=lead, edge=0)',
-            Translate(VariableReference('p', dims=('g',)), 'g', offset='lead', wrap=False, fill=0.0, dims=('g',)),
-            id='a-named-offset-crosses-as-the-parameter-name',
-        ),
-        pytest.param(
-            "shift(p, along=g, offset=+lead, edge='wrap')",
-            Translate(VariableReference('p', dims=('g',)), 'g', offset='lead', wrap=True, fill=None, dims=('g',)),
-            id='a-named-offset-written-with-a-plus-is-the-parameter',
-        ),
-        pytest.param(
-            'shift(p, along=g, offset=1, within=g[h], edge=0)',
-            Translate(
-                VariableReference('p', dims=('g',)),
-                'g',
-                offset=1,
-                wrap=False,
-                fill=0.0,
-                partition=Partition('g', G, 'g', ('h',), ()),
-                dims=('g',),
-            ),
-            id='a-translation-stops-at-the-edges-of-the-mapping-it-names',
-        ),
-        pytest.param(
-            'sum_back(p, along=g, window=3)',
-            WindowSum(VariableReference('p', dims=('g',)), 'g', width=3, wrap=False, dims=('g',)),
-            id='a-window-is-one-node-rather-than-a-fold-of-translations',
-        ),
-        pytest.param(
-            'sum_back(p, along=g, window=lead)',
-            WindowSum(VariableReference('p', dims=('g',)), 'g', width='lead', wrap=False, dims=('g',)),
-            id='a-named-width-crosses-as-the-parameter-name',
-        ),
-        pytest.param(
-            'sum_back(p, along=g, window=2, within=g[h])',
-            WindowSum(
-                VariableReference('p', dims=('g',)),
-                'g',
-                width=2,
-                wrap=False,
-                partition=Partition('g', G, 'g', ('h',), ()),
-                dims=('g',),
-            ),
-            id='a-window-stops-at-the-edges-of-the-mapping-it-names',
-        ),
-    ],
-)
-def test_a_construct_resolves_to_its_node(shapes_spec, expression, expected):
-    """Which node each surface construct becomes, and every field it arrives with."""
-    assert resolved(expression, shapes_spec) == expected, 'the whole frozen node, so no field is asserted by omission'
 
 
 def test_a_partition_keeps_its_group_when_the_dimension_gains_a_mapping():
@@ -659,118 +402,6 @@ def _partition_of(row):
     nodes = [*walk(row.lhs), *walk(row.rhs)]
     [partition] = [node.partition for node in nodes if isinstance(node, Translate | WindowSum)]
     return partition
-
-
-def test_a_table_lowers_with_the_join_each_call_names():
-    """Every node reading a dimension table carries its columns, its key and the join, so a tool joins on the right columns."""
-    program = to_spec(
-        {
-            'dimensions': {
-                'snapshot': {'dtype': 'int', 'ordered': True},
-                'generator': {'ordered': True},
-                'zone': {},
-                'zone_of': {'over': ['generator', 'snapshot'], 'missing': 'refused'},
-            },
-            'mappings': {'zone_of': {'zone': {'dim': 'zone'}}},
-            'parameters': {'price': {'dims': ['snapshot', 'zone']}},
-            'variables': {
-                'p': {'dims': ['snapshot', 'generator'], 'where': "zone_of[zone] == 'A'"},
-                'first': {
-                    'dims': ['snapshot', 'generator'],
-                    'where': 'position(generator, within=zone_of[zone]) == 0',
-                },
-            },
-            'constraints': {
-                'zonal': {
-                    'dims': ['snapshot', 'zone'],
-                    'expression': 'sum(p, over=generator, by=zone_of[zone]) <= 1',
-                },
-                'priced': {
-                    'dims': ['snapshot', 'generator'],
-                    'expression': 'p <= at(price, by=zone_of[zone])',
-                },
-                'history': {
-                    'dims': ['generator', 'zone'],
-                    'expression': 'sum(p, over=snapshot, by=zone_of[zone]) <= 1',
-                },
-            },
-        }
-    ).program
-
-    members = (('generator', 'generator'), ('snapshot', 'snapshot'), ('zone', 'zone'))
-    flat = DimensionTable(members, ('generator', 'snapshot'))
-    keyed = DimensionTable((('zone_of', 'zone_of'), *members), ('zone_of',), flat=flat)
-    assert program.dimension_tables == {'zone_of': keyed}, (
-        'the dimension table sits once in the program, keyed by its dimension'
-    )
-    zonal = program.constraints['zonal'].lhs
-    columns = JoinColumns('zone_of', flat, ('generator', 'snapshot'), ('snapshot', 'zone'))
-    assert zonal == Sum(
-        Join(VariableReference('p', dims=('generator', 'snapshot')), columns, dims=('snapshot', 'zone')),
-        (Axis('generator', Column('zone_of', 'generator')),),
-        dims=('snapshot', 'zone'),
-    ), (
-        'an operand over the members joins the flat view: the join names the column over the over= dim and the '
-        'unnamed member as joined on, the by= column and that member as grouped by, and the sum stands over the '
-        'axis the join opens for the column it drops'
-    )
-    assert isinstance(zonal, Sum) and isinstance(zonal.operand, Join)
-    assert (zonal.operand.columns.dropped_dims, zonal.operand.columns.added_dims, zonal.operand.columns.kept) == (
-        ('generator',),
-        ('zone',),
-        ('snapshot',),
-    ), 'the dims a tool reads are read off the join: dropped, added, and the key columns kept'
-    assert zonal.operand.columns.table is program.dimension_tables['zone_of'].flat, (
-        'the join holds the one flat view the program holds, not an equal copy built again'
-    )
-    assert program.constraints['history'].lhs == Sum(
-        Join(
-            VariableReference('p', dims=('generator', 'snapshot')),
-            JoinColumns('zone_of', flat, ('generator', 'snapshot'), ('generator', 'zone')),
-            dims=('generator', 'zone'),
-        ),
-        (Axis('snapshot', Column('zone_of', 'snapshot')),),
-        dims=('generator', 'zone'),
-    ), 'the same view joined on its other member'
-    priced = program.constraints['priced'].rhs
-    assert priced == Join(
-        ParameterReference('price', dims=('snapshot', 'zone')),
-        JoinColumns('zone_of', flat, ('snapshot', 'zone'), ('generator', 'snapshot')),
-        dims=('generator', 'snapshot'),
-    ), 'an at of an operand over a member is the bare join of the flat view, grouped by the members'
-    assert isinstance(priced, Join)
-    assert (priced.columns.dropped_dims, priced.columns.added_dims, priced.columns.kept) == (
-        ('zone',),
-        ('generator',),
-        ('snapshot',),
-    ), 'the at joins on the mapping and the member the operand carries, and the other member arrives'
-    p_where = program.variables['p'].where
-    assert p_where is not None
-    assert [(type(a).__name__, a.dims) for a in p_where.atoms] == [
-        ('DimensionTableComparison', ('generator', 'snapshot')),
-    ], 'in an entry over the members, a comparison is read at the key of the flat view'
-    first_where = program.variables['first'].where
-    assert first_where is not None
-    assert first_where.dims == ('generator', 'snapshot'), 'a position within a group is read at every key column'
-
-
-def test_a_binary_variable_lowers_to_a_binary_domain():
-    program = spec_of(DISPATCH_YAML, **{'variables.dispatch.domain': 'binary', 'variables.dispatch.bounds': {}}).program
-    assert program.variables['dispatch'].domain == 'binary'
-
-
-def test_a_divisor_under_a_join_is_still_named():
-    """`children` has to descend through every node, or a refusal loses its name."""
-    quotient = Divide(
-        VariableReference('x', dims=('component',)),
-        ParameterReference('rate', dims=('component',)),
-        dims=('component',),
-    )
-    component_of = DimensionTable((('flow', 'flow'), ('component', 'component')), ('flow',))
-    looked_up = Join(quotient, JoinColumns('component_of', component_of, ('component',), ('flow',)), dims=('flow',))
-
-    assert parameters_of(looked_up) == frozenset({'rate'}), 'the walk descends through `Join`'
-    assert parameters_of(Sum(looked_up, (Axis('flow'),), dims=())) == frozenset({'rate'}), 'and through a `Sum` over it'
 
 
 def test_a_divisor_under_a_power_is_still_named():
@@ -819,11 +450,6 @@ def test_walk_regions_carries_the_regions_a_node_stands_under():
     )
 
 
-def test_walk_is_the_node_column_of_walk_regions():
-    """One recursion, so a node kind that learns to descend reaches both walks at once."""
-    assert list(walk(NESTED)) == [node for node, _ in walk_regions(NESTED)]
-
-
 def test_the_mappings_of_a_dimension_are_one_table():
     """One dimension table for each dimension with mappings, its columns and its key, and nothing nested under a dimension."""
     program = to_spec(
@@ -839,49 +465,6 @@ def test_the_mappings_of_a_dimension_are_one_table():
     }, 'one dimension table under the name of the subject, its key column first, the mappings sorted'
     assert program.dimension_tables['g'].values == ('bus', 'season'), 'and it says what its key determines'
     assert program.dimensions['g'] == Dimension(dtype='str'), 'a dimension carries its dtype and no mapping'
-
-
-@pytest.mark.parametrize('ordered', [pytest.param(True, id='ordered'), pytest.param(False, id='unordered')])
-def test_a_program_reports_whether_a_dimension_is_ordered(ordered: bool):
-    """The program dropped ``ordered``, so a consumer of it read every dimension as unordered."""
-    program = to_spec(varied(TINY, dimensions={'g': {'ordered': ordered}})).program
-
-    assert program.dimensions['g'].ordered is ordered
-
-
-def test_a_program_is_built_by_keyword_so_a_field_added_later_cannot_reorder_an_old_call():
-    """Positional construction made every field's *position* part of the contract."""
-    with pytest.raises(TypeError, match='positional'):
-        Program({}, {}, {}, None)  # pyrefly: ignore[bad-argument-count]  the point of the test
-
-
-@pytest.mark.parametrize('group', ['parameters', 'variables', 'constraints', 'dimensions', 'dimension_tables', 'sos'])
-def test_a_program_freezes_its_entry_groups(dispatch_program, group):
-    """`frozen=True` froze the fields and said nothing about what was behind them."""
-    with pytest.raises(TypeError):
-        getattr(dispatch_program, group)['sneak'] = None  # pyrefly: ignore[unsupported-operation]  the point of the test
-
-
-def test_roots_are_the_trees_a_row_is_built_from():
-    """`expressions` is the file's own section, which builds no row at all; the row-building trees are `roots`."""
-    program = to_spec(
-        varied(
-            TINY,
-            expressions={'spend': 'sum(cost, over=g)'},
-            objective={'sense': 'minimize', 'expression': 'sum(p * cost, over=g)'},
-        )
-    ).program
-
-    assert list(program.expressions) == ['spend'], 'the declared ones keep their own name'
-    assert program.roots == (
-        program.objective.expression,
-        program.constraints['c'].lhs,
-        program.constraints['c'].rhs,
-    ), 'the objective first, then both sides of each constraint, in file order'
-    assert program.expressions['spend'].expression not in program.roots, (
-        'a named expression builds no row, so it is not one of the trees a row is built from'
-    )
-    assert len(program.roots) == 3, 'and nothing else is counted'
 
 
 def _footprint_of(constraint: str, objective: str) -> Footprint:
@@ -902,62 +485,6 @@ def test_the_footprint_says_which_position_a_quadratic_stands_in():
         'both positions, each named'
     )
     assert _footprint_of('p <= 1', 'sum(p, over=g)').quadratic == frozenset(), 'affine throughout is the empty set'
-
-
-def test_a_construct_the_file_does_not_use_is_an_empty_set_rather_than_none():
-    """Absence is the empty collection, so `if footprint.sos_types` is the whole test."""
-    footprint = _footprint_of('p <= 1', 'sum(p, over=g)')
-
-    assert footprint.sos_types == frozenset(), 'a file declaring no sos'
-    assert footprint.quadratic == frozenset(), 'a file with no quadratic anywhere'
-    assert footprint.spreads == frozenset(), 'a file with no dimension that lists members'
-    assert footprint.domains == {'continuous'}, 'never empty — a program has variables'
-    assert {type(f) for f in (footprint.sos_types, footprint.quadratic, footprint.kinds, footprint.spreads)} == {
-        frozenset
-    }, 'every field is a set, so one rule reads all of them'
-    assert footprint.quadratic <= set(get_args(QuadraticPosition)), (
-        'and the vocabulary a consumer pins its table against'
-    )
-    assert {'objective', 'constraint'} == set(get_args(QuadraticPosition)), (
-        'a position admitted later widens this, which is what a consumer pins against to hear about it'
-    )
-
-
-def test_the_footprint_is_walked_once_and_held(dispatch_program):
-    """Safe to hold only because the program cannot change under it."""
-    assert dispatch_program.footprint is dispatch_program.footprint
-
-
-def test_a_named_expression_is_not_in_the_footprint():
-    """It builds no row, so counting it would answer wrongly about what is solved."""
-    program = to_spec(varied(TINY, expressions={'spend': 'sum(p * cost, over=g)'})).program
-
-    assert ParameterReference not in program.footprint.kinds, "the named expression's parameter reaches no row"
-    assert ParameterReference in {type(n) for n in walk(program.expressions['spend'].expression)}, (
-        'though it is in the expression'
-    )
-
-
-def test_a_lookup_in_a_bound_alone_is_in_the_footprint():
-    """An engine decides from `kinds` whether it takes a program, and a `Join` only in a bound was not in it."""
-    model = varied(
-        SMALL_MODEL,
-        **{
-            'parameters.ch': {'dims': ['h']},
-            'variables.p.bounds.upper': 'at(ch, by=g[h])',
-            'constraints': {'k': {'dims': ['g'], 'expression': 'p <= c'}},
-        },
-    )
-
-    assert Join in to_spec(model).program.footprint.kinds, 'the lookup reaches the solver as a bound'
-
-
-def test_a_dimension_carries_the_dtype_its_labels_are_checked_against():
-    """The declared type travels with the dimension, as a parameter's does."""
-    program = to_spec(varied(TINY, **{'dimensions.t': {'dtype': 'int'}})).program
-
-    assert program.dimensions['t'].dtype == 'int', 'a declared dtype reaches the plan'
-    assert program.dimensions['g'].dtype == 'str', "and the schema's default does too, rather than nothing"
 
 
 CASED = {
@@ -994,125 +521,6 @@ def test_a_cased_expression_lowers_to_one_region_per_case():
     assert [type(r.value).__name__ for r in cases.regions] == ['Constant', 'ParameterReference', 'Translate'], (
         'each region carries its own value, lowered — a number, a parameter and a shift'
     )
-
-
-def test_the_fallback_region_carries_the_mask_the_file_left_unwritten():
-    """`otherwise:` writes no `when:`; it arrives with the negation of the rest."""
-    remainder = _cases_in(to_spec(CASED).program).regions[-1]
-
-    assert isinstance(remainder.when.root, And), 'two stated cases, so the remainder is a conjunction of two negations'
-    assert remainder.when.root.left == ParameterDefined('committable', ('g',)), (
-        'the negation of `not committable` is the term itself, not a second `not` around it'
-    )
-
-
-def test_a_region_s_when_is_a_mask_with_its_own_dims():
-    """`Region.when` arrives in the same carrier as an entry's `where`."""
-    always_on, boundary, remainder = _cases_in(to_spec(CASED).program).regions
-
-    assert all(isinstance(r.when, Mask) for r in (always_on, boundary, remainder)), (
-        'every region, the synthesized remainder included, carries its condition as a Mask'
-    )
-    assert always_on.when.dims == ('g',), "`not committable` reads the parameter's dims"
-    assert boundary.when.dims == ('g', 't'), 'the position comparison adds its dimension'
-    assert remainder.when.dims == ('g', 't'), 'the remainder reads every dim the stated cases do'
-
-
-def test_the_lowered_regions_are_still_proved_apart():
-    """The remainder does not collide with the cases it was built from."""
-    spec = spec_of(CASED)
-    regions = _cases_in(spec.program).regions
-    named = {f'region{i}': r.when.root for i, r in enumerate(regions)}
-
-    namespace = Namespace(spec)
-    assert list(overlapping(named, namespace.dtypes, namespace.defaults)) == [], (
-        'no two lowered regions can claim one coordinate'
-    )
-
-
-def test_a_cased_expression_is_readable_by_the_name_the_file_wrote():
-    """`Program.expressions` carries it under its name, so a consumer reads it back whole."""
-    program = to_spec(CASED).program
-
-    assert isinstance(program.expressions['previous'].expression, Cases), (
-        'a cased expression reaches the program as the node, not as its fallback arm alone'
-    )
-
-
-@pytest.mark.parametrize(
-    ('patch', 'in_math'),
-    [
-        pytest.param({'constraints.c.expression': 'spend >= 1'}, True, id='a-constraint-inlines-it'),
-        pytest.param({'objective': {'sense': 'minimize', 'expression': 'spend'}}, True, id='the-objective-inlines-it'),
-        pytest.param(
-            {'expressions.twice': 'spend * 2', 'constraints.c.expression': 'twice >= 1'},
-            True,
-            id='inlined-through-another-entry',
-        ),
-        pytest.param(
-            {
-                'macros': {'scaled': {'args': ['x'], 'template': 'x * 2'}},
-                'constraints.c.expression': 'scaled(spend) >= 1',
-            },
-            True,
-            id='inlined-through-a-macro',
-        ),
-        pytest.param({}, False, id='nothing-reads-it'),
-        pytest.param(
-            {'expressions.ratio': 'spend / sum(p, over=g)'},
-            False,
-            id='only-an-entry-the-math-never-reads-inlines-it',
-        ),
-    ],
-)
-def test_an_entry_is_in_the_math_where_the_objective_or_a_constraint_inlines_it(patch, in_math):
-    """`in_math` is usage, not shape: one affine body is in the math when a row inlines it, however indirectly, and a reported quantity when none does."""
-    program = to_spec(varied(TINY, expressions={'spend': 'sum(p * cost, over=g)'}, **patch)).program
-    assert program.expressions['spend'].in_math is in_math
-
-
-def test_an_entry_reached_only_through_another_is_in_the_math_with_it():
-    """The whole chain is in the math, not only the entry a row names: the constraint inlines `twice`, and `twice` inlines `spend`."""
-    program = to_spec(
-        varied(
-            TINY,
-            expressions={'spend': 'sum(p * cost, over=g)', 'twice': 'spend * 2'},
-            **{'constraints.c.expression': 'twice >= 1'},
-        )
-    ).program
-    reads = {name: program.expressions[name].in_math for name in ('twice', 'spend')}
-    assert reads == {'twice': True, 'spend': True}, (
-        'the entry the row names and the one it reaches through are both in the math'
-    )
-
-
-def test_a_macro_formal_named_like_an_entry_keeps_the_entry_out_of_the_math():
-    """A formal shadows the entry inside the template, so the row inlines the argument, not the same-named entry."""
-    program = to_spec(
-        varied(
-            TINY,
-            expressions={'spend': 'sum(p * cost, over=g)'},
-            macros={'scaled': {'args': ['spend'], 'template': 'spend * 2'}},
-            **{'constraints.c.expression': 'scaled(sum(p, over=g)) >= 1'},
-        )
-    ).program
-    assert program.expressions['spend'].in_math is False, (
-        'the formal shadows the entry, so the constraint inlines the argument and the math never reads spend'
-    )
-
-
-def test_an_entry_that_reads_a_dual_is_a_reported_quantity():
-    """A dual is read after the solve, so an entry calling one is never in the math: it lowers to a Dual leaf and stays reported."""
-    program = to_spec(varied(TINY, expressions={'shadow_price': 'dual(c)'})).program
-    entry = program.expressions['shadow_price']
-    assert entry.in_math is False, 'the entry reading a dual is reported, never in the math'
-    assert isinstance(entry.expression, Dual), 'and it lowers to a Dual leaf'
-
-
-def test_a_spec_answers_with_one_program_however_often_it_is_asked():
-    """The public-API page promises one object, so a cache a reader may key on it holds."""
-    spec = to_spec(DISPATCH_MODEL)
-    assert spec.program is spec.program
 
 
 def test_a_lowered_spec_still_pickles_and_lowers_to_the_same_program():

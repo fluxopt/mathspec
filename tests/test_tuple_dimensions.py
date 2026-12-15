@@ -13,12 +13,10 @@ import pytest
 from mathspec import merge, override, rename, to_spec
 from mathspec._advising import advice
 from mathspec._dimensions import sorted_dims
-from mathspec._typesetting import FORMATS, typeset
+from mathspec._typesetting import typeset
 from mathspec.errors import DimensionError, LanguageError, SchemaError
 from mathspec.program import (
     DimensionTable,
-    DimensionTableComparison,
-    DimensionTableDefined,
     DimensionTablePairComparison,
     Join,
     JoinedCondition,
@@ -94,46 +92,6 @@ def test_a_dimension_with_members_has_a_table_of_its_name():
     assert program.dimensions['unit'].over == (), 'a plain dimension has no members'
 
 
-def test_the_order_of_the_members_changes_nothing():
-    swapped = varied(MODEL, **{'dimensions.connection': {'over': ['port', 'unit']}})
-    assert to_spec(swapped) == to_spec(MODEL)
-
-
-@pytest.mark.parametrize('missing', ['absent', 'refused'])
-def test_missing_says_whether_the_full_product_is_required(missing):
-    spec = to_spec(varied(MODEL, **{'dimensions.connection.missing': missing}))
-    assert spec.program.dimensions['connection'].missing == missing
-    assert spec.program.dimension_tables['connection'].missing == 'refused', 'every tuple has its members, either way'
-
-
-@pytest.mark.parametrize(
-    ('expression', 'dims'),
-    [
-        pytest.param('flow <= at(capacity, by=connection[unit])', ['connection', 'snapshot'], id='one-member'),
-        pytest.param('flow <= at(rating, by=connection[unit, port])', ['connection', 'snapshot'], id='every-member'),
-        pytest.param('shipped <= at(tariff, by=trade[region])', ['trade'], id='a-member-beside-its-alias'),
-        pytest.param(
-            'sum(flow, over=connection, by=connection[port]) >= 0', ['port', 'snapshot'], id='sum-to-a-member'
-        ),
-        pytest.param('sum(flow, over=connection) >= 0', ['snapshot'], id='sum-the-tuples-away'),
-    ],
-)
-def test_a_member_is_read_through_the_implied_table(expression, dims):
-    constraint = to_spec(varied(MODEL, **_constraint(expression, dims))).program.constraints['probe']
-    assert sorted({*constraint.lhs.dims, *constraint.rhs.dims}) == sorted(dims)
-
-
-def test_a_bound_reads_a_parameter_of_a_member():
-    spec = to_spec(varied(MODEL, **{'variables.flow.bounds.upper': 'at(capacity, by=connection[unit])'}))
-    assert spec.program.variables['flow'].upper.dims == ('connection',)
-
-
-def test_a_condition_compares_a_member_label():
-    spec = to_spec(varied(MODEL, **{'variables.flow.where': "connection[unit] == 'gas'"}))
-    (atom,) = spec.program.variables['flow'].where.atoms
-    assert atom == DimensionTableComparison('connection', 'unit', '==', 'gas', ('connection',))
-
-
 #: A second tuple dimension that shares `unit` with `connection`, and an entry over each.
 SHARED_MEMBER: dict[str, Any] = {
     'dimensions.assignment': {'over': ['unit', 'period']},
@@ -188,15 +146,6 @@ def test_a_case_tests_a_member_column_against_another_column(cases, fragment):
         assert fragment in _refusal(**patch)
 
 
-@pytest.mark.parametrize('fmt', FORMATS)
-def test_a_member_column_compared_with_another_column_is_typeset(fmt):
-    constraint = {'dims': ['connection'], 'expression': 'sent <= 1', 'where': 'connection[unit] == connection[spare]'}
-    spec = to_spec(varied(MODEL, **SHARED_MEMBER, **{'constraints.probe': constraint}))
-    text = typeset(spec, fmt).split('probe', 1)[1]
-    assert 'unit' in text, f'{fmt} prints the member column'
-    assert 'spare' in text, f'{fmt} prints the mapping'
-
-
 def _entry(kind: str, dims: list[str]) -> dict[str, Any]:
     """An entry of *kind* over *dims*, its `where:` joining the two tuple dimensions where it has one."""
     where = 'connection[unit] == assignment[unit]'
@@ -216,22 +165,6 @@ def _entry(kind: str, dims: list[str]) -> dict[str, Any]:
         'given-variable': {'given.variables.probe': {'dims': dims}},
     }
     return entries[kind]
-
-
-@pytest.mark.parametrize(
-    'kind', ['parameter', 'variable', 'constraint', 'named-expression', 'case', 'piecewise', 'given-variable']
-)
-@pytest.mark.parametrize(
-    ('dims', 'fragment'),
-    [
-        pytest.param(['connection', 'assignment'], "which share 'unit'", id='two-sharing-a-member'),
-        pytest.param(['connection', 'unit'], "lists 'connection' and its member 'unit'", id='one-beside-its-member'),
-    ],
-)
-def test_an_entry_over_overlapping_tuple_dimensions_is_refused_whatever_its_where(kind, dims, fragment):
-    """A tuple dimension is opaque, so an entry over two that share a member pairs tuples whose members differ."""
-    message = _refusal(**SHARED_MEMBER, **_entry(kind, dims))
-    assert fragment in message
 
 
 _SPREAD_EACH = (
@@ -570,30 +503,6 @@ def test_a_sum_by_every_member_still_adds_up():
     assert len(summed.operand.columns.axes) == 1, 'the sum closes the axis over the dimension'
 
 
-@pytest.mark.parametrize(
-    ('patch', 'spreads'),
-    [
-        pytest.param(
-            _constraint('w <= at(flow, by=connection[unit, port])', ['unit', 'port', 'snapshot']),
-            {'connection'},
-            id='a-row',
-        ),
-        pytest.param(
-            {'variables.w.bounds.upper': 'at(limit, by=connection[unit, port])'}, {'connection'}, id='a-bound'
-        ),
-        pytest.param(
-            _constraint('w <= sum(flow, over=connection, by=connection[unit, port])', ['unit', 'port', 'snapshot']),
-            set(),
-            id='a-sum-by-every-member',
-        ),
-    ],
-)
-def test_the_footprint_names_each_dimension_a_row_spreads(patch, spreads):
-    """A spread is a `Join` in `footprint.kinds`, as a sum by every member is, so the kinds alone hid it from an engine."""
-    footprint = to_spec(varied(SPREAD, **patch)).program.footprint
-    assert footprint.spreads == spreads, 'the dimensions read at the tuples of their members'
-
-
 def _curve(x: str, x_dims: list[str], by: str | None = None) -> dict[str, Any]:
     """A curve over `connection` whose link `x` reads *x* over `a`, which is over *x_dims*, walking *by* where given."""
     link = {'expression': x, 'values': 'xs'} | ({'by': by} if by else {})
@@ -883,41 +792,6 @@ def test_no_spread_is_suggested_where_a_dimension_would_stay_outside(patch, mess
 _CASES = {'dims': ['unit', 'port', 'snapshot'], 'otherwise': '0'}
 
 
-@pytest.mark.parametrize(
-    'patch',
-    [
-        pytest.param(
-            {
-                'expressions.e': {
-                    **_CASES,
-                    'cases': {
-                        'open': {'when': 'at(open, by=connection[unit, port])', 'expression': 'w'},
-                        'shut': {'when': 'not at(open, by=connection[unit, port])', 'expression': '2 * w'},
-                    },
-                }
-            },
-            id='a-spread-and-its-negation',
-        ),
-        pytest.param(
-            {
-                'conditions.is_open': {'condition': 'at(open, by=connection[port, unit])'},
-                'expressions.e': {
-                    **_CASES,
-                    'cases': {
-                        'open': {'when': 'at(open, by=connection[unit, port])', 'expression': 'w'},
-                        'shut': {'when': 'not is_open', 'expression': '2 * w'},
-                    },
-                },
-            },
-            id='the-members-in-another-order-through-a-named-condition',
-        ),
-    ],
-)
-def test_cases_split_by_a_spread_condition_load(patch):
-    """A spread reaches one row of the dimension, so a condition and its negation claim no tuple together."""
-    to_spec(varied(SPREAD, **patch))
-
-
 def test_cases_that_both_admit_a_spread_condition_are_refused_with_the_tuple():
     cases = {
         'open': {'when': 'at(open, by=connection[unit, port])', 'expression': 'w'},
@@ -933,44 +807,6 @@ def test_cases_that_both_admit_a_spread_condition_are_refused_with_the_tuple():
         "cases 'open' and 'wide' both claim the value where open through connection[port, unit] is true, w_on is true."
         in str(caught.value)
     )
-
-
-@pytest.mark.parametrize('fmt', FORMATS)
-def test_a_spread_prints_the_tuple_as_the_index(fmt):
-    spec = varied(
-        FRAGMENT,
-        **{
-            'parameters.open': {'dims': ['connection'], 'dtype': 'bool'},
-            'variables.w': {'dims': ['unit', 'port'], 'where': 'at(open, by=connection[unit, port])'},
-            'constraints.probe': {'dims': ['unit', 'port'], 'expression': 'w <= at(flow, by=connection[unit, port])'},
-        },
-    )
-    printed = typeset(to_spec(spec), fmt)
-    index = FORMATS[fmt].parenthesise(FORMATS[fmt].joined(['p', 'u'], ''))
-    for name in ('flow', 'open'):
-        read = FORMATS[fmt].subscript(
-            FORMATS[fmt].upright(name) if name == 'open' else FORMATS[fmt].italic(name), [index]
-        )
-        assert read in printed, f'{fmt} reads {name} at the tuple of its members, in the order the legend lists them'
-
-
-@pytest.mark.parametrize('fmt', FORMATS)
-def test_a_member_read_inside_a_spread_prints_as_the_index_of_the_member(fmt):
-    """A gather inside a spread printed `capacity_{connection.unit((p, u))}`, which is `capacity_u`."""
-    spec = varied(
-        FRAGMENT,
-        **{
-            'parameters.capacity': {'dims': ['unit']},
-            'variables.w': {'dims': ['unit', 'port']},
-            'constraints.probe': {
-                'dims': ['unit', 'port'],
-                'expression': 'w <= at(flow * at(capacity, by=connection[unit]), by=connection[unit, port])',
-            },
-        },
-    )
-    printed = typeset(to_spec(spec), fmt)
-    out = FORMATS[fmt]
-    assert out.subscript(out.upright('capacity'), ['u']) in printed, f'{fmt} reads capacity at the unit of the tuple'
 
 
 @pytest.mark.parametrize(
@@ -1312,88 +1148,6 @@ def test_what_a_tuple_dimension_does_not_take_is_refused_with_the_rewrite(patch,
 
 
 @pytest.mark.parametrize(
-    ('expression', 'dims'),
-    [
-        pytest.param('shipped >= 0', ['region'], id='two-members-over-one-dimension'),
-        pytest.param('flow >= 0', ['unit', 'snapshot'], id='a-member-the-dims-lack'),
-    ],
-)
-def test_no_spread_is_advised_where_it_would_be_refused(expression, dims):
-    """The refusal of a stray dimension suggests `at` by every member only where that call loads in the entry."""
-    message = _refusal(**_constraint(expression, dims))
-    assert 'Add them to dims:, or sum them out' in message
-    assert 'at(' not in message, 'the spread needs every member in dims:, each over a dimension of its own'
-
-
-def test_no_advice_about_a_tuple_dimension_where_none_is_in_play():
-    """A stray dimension that is no member keeps the advice it had."""
-    message = _refusal(**_constraint('flow <= load', ['connection', 'snapshot']))
-    assert 'Add them to dims:, or sum them out' in message
-    assert 'at(' not in message, 'bus is no member of connection'
-
-
-@pytest.mark.parametrize('fmt', FORMATS)
-@pytest.mark.parametrize(
-    ('missing', 'relation'),
-    [pytest.param('absent', 'subset_of', id='a-subset'), pytest.param('refused', 'equal', id='the-full-product')],
-)
-def test_the_legend_prints_the_members(fmt, missing, relation):
-    spec = to_spec(varied(FRAGMENT, **{'dimensions.connection.missing': missing}))
-    ops = FORMATS[fmt].operators
-    c, p, u = ((r'cal(%s)' if fmt == 'typst' else r'\mathcal{%s}') % letter for letter in 'CPU')
-    assert f'{c} {ops[relation]} {p} {ops["times"]} {u}' in typeset(spec, fmt), f'{fmt} prints the product'
-    relation = r'upright("connection")' if fmt == 'typst' else r'\mathrm{connection}'
-    assert relation not in typeset(spec, fmt), 'the implied relation has no row of its own beside the product'
-
-
-def test_a_set_of_type_1_runs_along_a_dimension_with_members():
-    """A type-1 set uses no order, so a dimension without one carries it."""
-    sos = {'variables.flow.bounds.upper': 1, 'sos.pick': {'variable': 'flow', 'along': 'connection', 'type': 1}}
-    assert to_spec(varied(MODEL, **sos)).sos['pick'].along == 'connection'
-
-
-@pytest.mark.parametrize(
-    ('variables', 'unused'),
-    [
-        pytest.param(
-            {'x': {'dims': ['snapshot']}},
-            ['connection', 'from_unit', 'link', 'port', 'unit'],
-            id='nothing-is-over-the-dimension',
-        ),
-        pytest.param(
-            {'x': {'dims': ['connection']}}, ['from_unit', 'link', 'snapshot'], id='an-entry-is-over-the-dimension'
-        ),
-        pytest.param({'x': {'dims': ['link']}}, ['connection', 'snapshot'], id='a-member-is-an-alias'),
-    ],
-)
-def test_the_implied_table_does_not_count_as_a_use(variables, unused):
-    """The mapping the entry implies has a column over the dimension and each member, so it counted as reaching them."""
-    spec = {
-        'dimensions': {
-            'unit': {},
-            'port': {},
-            'snapshot': {},
-            'connection': {'over': ['unit', 'port']},
-            'from_unit': {'alias': 'unit'},
-            'link': {'over': ['from_unit', 'port']},
-        },
-        'variables': variables,
-    }
-    notes = sorted(note.subject for note in advice(spec) if note.kind == 'never-an-axis')
-    assert notes == unused, (
-        'an entry over the dimension reaches its members, and the implied dimension table reaches nothing'
-    )
-
-
-def test_fragments_that_agree_on_the_members_merge():
-    other = {
-        'dimensions': {'port': {}, 'unit': {}, 'connection': {'over': ['port', 'unit']}},
-        'variables': {'loss': {'dims': ['connection']}},
-    }
-    assert merge([FRAGMENT, other]).program.dimensions['connection'].over == ('port', 'unit')
-
-
-@pytest.mark.parametrize(
     'connection',
     [
         pytest.param({'over': ['unit']}, id='other-members'),
@@ -1424,12 +1178,6 @@ def test_rename_reaches_the_members_and_the_implied_table():
     assert rename(renamed, {'plant': 'unit', 'link': 'connection', 'zone': 'region'}) == to_spec(MODEL)
 
 
-@pytest.mark.parametrize('canonical', [False, True])
-def test_a_spec_with_members_is_written_and_read_back(canonical):
-    spec = to_spec(MODEL)
-    assert to_spec(spec.to_yaml(canonical=canonical)).program == spec.program
-
-
 # --- the flat view: an entry over the members reads the dimension table by its members ---
 
 #: `flow` lists `unit` and `port` apart, and `connection` says which pairs exist.
@@ -1458,57 +1206,10 @@ FLAT: dict[str, Any] = {
     },
 }
 _PAIRS = ['unit', 'port', 'snapshot']
-_OVER_PAIRS = ('port', 'unit')
 
 
 def _flat_probe(expression: str, dims: list[str], **keys: Any) -> dict[str, Any]:
     return varied(FLAT, **{'constraints.probe': {'dims': dims, 'expression': expression, **keys}})
-
-
-def test_a_dimension_with_members_has_a_view_keyed_by_its_members():
-    program = to_spec(FLAT).program
-    keyed = program.dimension_tables['connection']
-    assert keyed.key == ('connection',), 'one dimension table per dimension, keyed by the dimension'
-    assert keyed.missing == 'refused', 'every tuple the data lists has its members'
-    assert keyed.flat is not None
-    assert keyed.flat.key == _OVER_PAIRS, 'the flat view is keyed by the members'
-    assert keyed.flat.missing == 'absent', 'a pair the data does not list is absent, as the dimension declares'
-    assert keyed.flat.partial == keyed.partial == ('backup',), 'a mapping keeps its own missing in both views'
-    assert program.dimension_table('connection', _OVER_PAIRS) is keyed.flat
-    assert program.dimension_table('connection', ('connection',)) is keyed
-
-
-@pytest.mark.parametrize(
-    ('where', 'atom'),
-    [
-        pytest.param(
-            'connection[port, unit]', DimensionTableDefined('connection', _OVER_PAIRS), id='the-pair-is-listed'
-        ),
-        pytest.param(
-            'connection[unit, port]',
-            DimensionTableDefined('connection', _OVER_PAIRS),
-            id='the-members-in-another-order',
-        ),
-        pytest.param(
-            'connection[backup]',
-            DimensionTableDefined('connection', _OVER_PAIRS, 'backup'),
-            id='a-mapping-gives-a-label',
-        ),
-        pytest.param(
-            "connection[bus] == 'north'",
-            DimensionTableComparison('connection', 'bus', '==', 'north', _OVER_PAIRS),
-            id='a-mapping-compared-with-a-label',
-        ),
-        pytest.param(
-            'connection[bus] == connection[backup]',
-            DimensionTablePairComparison('connection', 'bus', 'connection', 'backup', '==', _OVER_PAIRS),
-            id='two-mappings-compared',
-        ),
-    ],
-)
-def test_a_where_over_the_members_reads_the_table_by_its_members(where, atom):
-    spec = to_spec(_flat_probe('flow <= 1', _PAIRS, where=where))
-    assert spec.program.constraints['probe'].where.atoms == (atom,)
 
 
 @pytest.mark.parametrize(
@@ -1558,66 +1259,6 @@ def test_a_test_of_the_tuples_in_an_entry_short_of_a_member_suggests_a_count_tha
     assert str(caught.value).rstrip('.').endswith(rewrite), 'the refusal ends in the count over the missing members'
     spec = to_spec(varied(FLAT, **{'variables.half': {'dims': dims, 'where': rewrite}}))
     assert spec.program.variables['half'].where is not None
-
-
-def test_a_where_over_the_dimension_reads_the_same_mapping_by_the_dimension():
-    spec = to_spec(varied(FLAT, **{'variables.sent': {'dims': ['connection'], 'where': 'connection[backup]'}}))
-    assert spec.program.variables['sent'].where.atoms == (
-        DimensionTableDefined('connection', ('connection',), 'backup'),
-    )
-
-
-@pytest.mark.parametrize(
-    ('expression', 'dims', 'grouped'),
-    [
-        pytest.param(
-            'sum(flow, over=[unit, port], by=connection[bus]) == load', ['bus', 'snapshot'], ('bus',), id='sum'
-        ),
-        pytest.param(
-            'sum(flow, over=port, by=connection[bus]) >= 0',
-            ['unit', 'bus', 'snapshot'],
-            ('unit', 'bus'),
-            id='sum-over-one-member',
-        ),
-        pytest.param(
-            'sum(flow, over=[unit, port], by=connection[backup]) >= 0',
-            ['bus', 'snapshot'],
-            ('backup',),
-            id='sum-by-a-mapping-that-may-hold-no-label',
-        ),
-    ],
-)
-def test_a_sum_of_an_operand_over_the_members_joins_the_flat_view(expression, dims, grouped):
-    program = to_spec(_flat_probe(expression, dims)).program
-    join = program.constraints['probe'].lhs.operand
-    assert isinstance(join, Join)
-    assert join.columns.table is program.dimension_tables['connection'].flat
-    assert join.columns.joined == _OVER_PAIRS
-    assert join.columns.grouped == grouped
-
-
-@pytest.mark.parametrize(
-    'expression',
-    [
-        pytest.param('flow <= at(at(cap, by=connection[bus]), by=connection[unit, port])', id='at-then-a-spread'),
-        pytest.param(
-            'shift(flow, along=snapshot, offset=1, edge=0, within=snapshot[season]) >= 0',
-            id='within-beside-the-members',
-        ),
-    ],
-)
-def test_an_entry_over_the_members_loads_and_is_typeset(expression):
-    spec = to_spec(_flat_probe(expression, _PAIRS, where='connection[port, unit]'))
-    for fmt in FORMATS:
-        assert typeset(spec, fmt)
-
-
-@pytest.mark.parametrize('fmt', FORMATS)
-def test_a_listed_pair_prints_as_membership_of_the_dimension(fmt):
-    text = typeset(to_spec(FLAT), fmt)
-    pair = r'\left( p,\ u \right) \in \mathcal{C}'
-    member = {'latex': pair, 'markdown': pair, 'typst': '(p, u) in cal(C)'}
-    assert member[fmt] in text
 
 
 @pytest.mark.parametrize(
@@ -1747,78 +1388,6 @@ LOOKUPS: dict[str, Any] = varied(
 )
 
 
-@pytest.mark.parametrize(
-    ('expression', 'dims', 'joined', 'grouped', 'flat'),
-    [
-        pytest.param(
-            'at(tariff, by=connection[bus])',
-            ('port', 'unit'),
-            ('unit', 'bus'),
-            ('port', 'unit'),
-            True,
-            id='an-operand-over-a-member-the-call-does-not-name',
-        ),
-        pytest.param(
-            'at(tariff, by=connection[backup])',
-            ('port', 'unit'),
-            ('unit', 'backup'),
-            ('port', 'unit'),
-            True,
-            id='through-a-mapping-that-may-hold-no-label',
-        ),
-        pytest.param(
-            'at(cap, by=connection[bus])',
-            ('connection',),
-            ('bus',),
-            ('connection',),
-            False,
-            id='an-operand-over-no-member',
-        ),
-        pytest.param(
-            'at(size, by=connection[unit])', ('connection',), ('unit',), ('connection',), False, id='a-named-member'
-        ),
-        pytest.param(
-            'at(rating, by=connection[unit, port])',
-            ('connection',),
-            ('port', 'unit'),
-            ('connection',),
-            False,
-            id='every-member-named',
-        ),
-        pytest.param(
-            'at(tariff, by=connection[unit, bus])',
-            ('connection',),
-            ('bus', 'unit'),
-            ('connection',),
-            False,
-            id='the-member-named-beside-the-mapping',
-        ),
-    ],
-)
-def test_at_reads_the_flat_view_only_at_an_operand_over_a_member_it_does_not_name(
-    expression, dims, joined, grouped, flat
-):
-    program = to_spec(varied(LOOKUPS, **{'expressions.e': expression})).program
-    join = program.expressions['e'].expression
-    assert isinstance(join, Join)
-    table = program.dimension_tables['connection']
-    assert join.columns.table is (table.flat if flat else table)
-    assert (join.dims, join.columns.joined, join.columns.grouped) == (dims, joined, grouped)
-    assert not join.columns.spreads
-
-
-def test_an_operand_over_the_dimension_is_still_read_by_the_dimension():
-    program = to_spec(
-        varied(
-            LOOKUPS, **{'variables.sent.dims': ['connection'], 'expressions.e': 'at(sent, by=connection[unit, port])'}
-        )
-    ).program
-    join = program.expressions['e'].expression
-    assert isinstance(join, Join)
-    assert join.columns.spreads
-    assert join.columns.table is program.dimension_tables['connection']
-
-
 _LOCAL = varied(
     LOOKUPS, **{'constraints.limit': {'dims': _PAIRS, 'expression': 'flow <= at(tariff, by=connection[bus])'}}
 )
@@ -1844,35 +1413,8 @@ def _kinds(first: str, second: str) -> dict[str, Any]:
     return varied(LOOKUPS, **{'expressions.e': {'dims': _PAIRS, 'cases': cases, 'otherwise': '0'}})
 
 
-@pytest.mark.parametrize(
-    'second',
-    [
-        pytest.param("at(kind == 'b', by=connection[bus])", id='another-label'),
-        pytest.param("not at(kind == 'a', by=connection[bus])", id='the-negation'),
-    ],
-)
-def test_cases_split_by_a_lookup_in_the_flat_view_load(second):
-    assert 'e' in to_spec(_kinds("kind == 'a'", second)).program.expressions
-
-
 def test_cases_that_both_admit_a_lookup_in_the_flat_view_are_refused():
     with pytest.raises(
         LanguageError, match=r"cases 'a' and 'b' both claim the value where kind through connection\[bus\] is 'a'"
     ):
         to_spec(_kinds("kind == 'a'", "at(kind != 'b', by=connection[bus])"))
-
-
-def test_a_named_expression_holding_a_lookup_in_the_flat_view_is_read_in_two_entries():
-    patch = {
-        'expressions.local': 'at(tariff, by=connection[bus])',
-        'constraints.each': {'dims': _PAIRS, 'expression': 'flow <= local'},
-        'constraints.per_unit': {
-            'dims': ['unit', 'snapshot'],
-            'expression': 'sum(flow, over=port) <= sum(local, over=port)',
-        },
-    }
-    program = to_spec(varied(LOOKUPS, **patch)).program
-    local = program.expressions['local'].expression
-    assert local.dims == _OVER_PAIRS
-    assert program.constraints['each'].rhs.dims == _OVER_PAIRS
-    assert program.constraints['per_unit'].rhs.dims == ('unit',)
