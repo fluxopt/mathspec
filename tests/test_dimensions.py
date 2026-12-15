@@ -374,6 +374,13 @@ FRAGMENT: dict[str, Any] = {
 }
 
 
+def _refusal(**patch: Any) -> str:
+    """The message `to_spec` refuses the model patched with, and it has to refuse."""
+    with pytest.raises(LanguageError) as caught:
+        to_spec(varied(MODEL, **patch))
+    return str(caught.value)
+
+
 def _constraint(expression: str, dims: list[str]) -> dict[str, Any]:
     return {'constraints.probe': {'dims': dims, 'expression': expression}}
 
@@ -408,6 +415,86 @@ def test_a_member_column_is_compared_with_a_column_of_a_mapping_keyed_alike():
     spec = to_spec(varied(MODEL, **SHARED_MEMBER, **{'constraints.probe': constraint}))
     pair = DimensionTablePairComparison('connection', 'unit', 'connection', 'spare', '==', ('connection',))
     assert spec.program.constraints['probe'].where.atoms == (pair,)
+
+
+def test_two_tuple_dimensions_compare_no_member_column():
+    constraint = {'dims': ['connection'], 'expression': 'sent <= 1', 'where': 'connection[unit] == assignment[unit]'}
+    message = _refusal(**SHARED_MEMBER, **{'constraints.probe': constraint})
+    assert "keyed over different dimensions ('connection' by ['connection'], 'assignment' by ['assignment'])" in message
+    assert 'Compare columns of one dimension, or of two with the same members' in message
+
+
+@pytest.mark.parametrize(
+    ('cases', 'fragment'),
+    [
+        pytest.param(
+            {'same': 'connection[unit] == connection[spare]', 'apart': 'connection[unit] != connection[spare]'},
+            None,
+            id='a-comparison-and-its-complement',
+        ),
+        pytest.param(
+            {'same': 'connection[unit] == connection[spare]', 'gas': "connection[unit] == 'gas'"},
+            'connection[spare] vs connection[unit] is equal',
+            id='a-comparison-and-a-label',
+        ),
+    ],
+)
+def test_a_case_tests_a_member_column_against_another_column(cases, fragment):
+    entry = {
+        'dims': ['connection'],
+        'cases': {name: {'when': when, 'expression': 'sent'} for name, when in cases.items()},
+        'otherwise': 0,
+    }
+    patch = {**SHARED_MEMBER, 'expressions.e': entry}
+    if fragment is None:
+        to_spec(varied(MODEL, **patch))
+    else:
+        assert fragment in _refusal(**patch)
+
+
+def _entry(kind: str, dims: list[str]) -> dict[str, Any]:
+    """An entry of *kind* over *dims*, its `where:` joining the two tuple dimensions where it has one."""
+    where = 'connection[unit] == assignment[unit]'
+    entries: dict[str, dict[str, Any]] = {
+        'parameter': {'parameters.probe': {'dims': dims, 'where': where}},
+        'variable': {'variables.probe': {'dims': dims, 'where': where}},
+        'constraint': {'constraints.probe': {'dims': dims, 'expression': 'sent <= 1', 'where': where}},
+        'named-expression': {'expressions.probe': {'dims': dims, 'expression': 'sent'}},
+        'case': {
+            'expressions.probe': {'dims': dims, 'cases': {'a': {'when': where, 'expression': 'sent'}}, 'otherwise': 0}
+        },
+        'piecewise': {
+            'parameters.xs': {'dims': ['period']},
+            'parameters.ys': {'dims': ['period']},
+            'piecewise.probe': {'dims': dims, 'along': 'period', 'links': {'x': ['sent', 'xs'], 'y': ['on', 'ys']}},
+        },
+        'given-variable': {'given.variables.probe': {'dims': dims}},
+    }
+    return entries[kind]
+
+
+_SPREAD_EACH = (
+    'and spread each operand onto them: at(<operand>, by=assignment[period, unit]) and at(<operand>, '
+    'by=connection[port, unit])'
+)
+_KEYED = 'with where: assignment[period, unit] AND connection[port, unit]'
+
+
+@pytest.mark.parametrize(
+    ('kind', 'rewrite'),
+    [
+        pytest.param('constraint', _SPREAD_EACH, id='constraint'),
+        pytest.param('named-expression', _SPREAD_EACH, id='named-expression'),
+        pytest.param('case', _SPREAD_EACH, id='case'),
+        pytest.param('parameter', _KEYED, id='parameter'),
+        pytest.param('variable', _KEYED, id='variable'),
+        pytest.param('piecewise', _KEYED, id='piecewise'),
+        pytest.param('given-variable', _KEYED, id='given-variable'),
+    ],
+)
+def test_an_overlap_refusal_suggests_a_spread_only_to_an_entry_with_an_expression(kind, rewrite):
+    message = _refusal(**SHARED_MEMBER, **_entry(kind, ['connection', 'assignment']))
+    assert f'Write the entry over the members, dims: [period, port, unit], {rewrite}.' in message
 
 
 #: `connection` and `assignment` share `unit`; `f` steps along `snapshot`, which `snap_unit` sends to a unit.
