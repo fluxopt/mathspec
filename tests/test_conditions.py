@@ -124,22 +124,6 @@ def test_a_named_condition_is_read_wherever_a_where_string_is(patch):
     assert to_spec(spec.to_yaml()).program == spec.program, 'the file reads back to the same program'
 
 
-def test_a_named_condition_declares_no_frame():
-    young = {
-        'conditions.young': {'dims': FRAME, 'condition': 'lifetime > 10'},
-        'constraints.total': {'dims': ['generator'], 'where': 'young', 'expression': 'sum(p, over=period) <= p_nom'},
-    }
-    with pytest.raises(LanguageError, match=r"conditions\.young: unknown key 'dims' in a condition entry"):
-        to_spec(varied(CORE, **young))
-
-
-def test_a_variable_that_asks_through_a_named_condition_whether_it_exists_is_refused():
-    with pytest.raises(
-        LanguageError, match=r"variable 'p' asks whether it exists in its own `where:`, through a named condition"
-    ):
-        to_spec(varied(CORE, **{'conditions.live': 'p', 'variables.p.where': 'live'}))
-
-
 def test_cases_split_by_a_named_condition_are_proved_apart_through_its_condition():
     case = {
         'dims': ['g'],

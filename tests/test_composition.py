@@ -549,19 +549,6 @@ def test_a_patch_creates_a_given_entry_of_every_kind(kind, entry):
 #: The fragment that introduces `flow`, with the bounds and the balance that go with it.
 
 
-def test_given_holds_five_kinds_and_refuses_a_sixth():
-    with pytest.raises(LanguageError) as raised:
-        to_spec({**SUPPLY, 'given': {'macros': {'twice': {'params': ['x'], 'template': '2 * x'}}}})
-    assert 'Valid keys: conditions, constraints, expressions, parameters, variables' in str(raised.value), (
-        'the refusal names what the section takes'
-    )
-
-
-def test_a_given_name_is_held_to_the_name_rule():
-    with pytest.raises(LanguageError, match=r"given: variables: 'no-flow' is not a name"):
-        to_spec({**SUPPLY, 'given': {'variables': {'no-flow': {'dims': ['snapshot', 'port']}}}})
-
-
 def test_a_fragment_round_trips_through_its_own_data():
     spec = to_spec(SUPPLY)
     assert to_spec(spec.to_dict()) == spec
@@ -582,12 +569,6 @@ def test_what_a_program_reads_is_frozen_like_what_it_builds():
     program = to_spec(SUPPLY).program
     with pytest.raises(TypeError, match='does not support item assignment'):
         program.given.variables['p'] = program.given.variables['flow']
-
-
-def test_a_name_both_introduced_and_given_in_one_file_is_refused():
-    both = {**SUPPLY, 'variables': {**SUPPLY['variables'], 'flow': {'dims': ['snapshot', 'port']}}}
-    with pytest.raises(LanguageError, match=r"Given variable 'flow' collides with the variable"):
-        to_spec(both)
 
 
 def test_merging_folds_the_given_entry_into_the_one_that_introduces_it():

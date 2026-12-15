@@ -64,3 +64,9 @@ verdicts:
   a-dual-of-no-constraint-says-where-to-declare-it: { spec: *layer, patch: { expressions.price.expression: dual(balnce) }, says: ["'constraints:'", "'given: constraints:'"] }
   a-parameter-declared-and-given-collides: { spec: *priced, patch: { parameters.gen_cost: { dims: [generator] } }, says: Given parameter 'gen_cost' collides with the parameter }
   a-given-expression-is-no-where: { spec: *balance, patch: { constraints.balance.where: injection > 0 }, says: before variables exist }
+  given-holds-five-kinds-and-refuses-a-sixth:
+    spec: SUPPLY
+    patch: { given.macros.twice: { params: [x], template: 2 * x } }
+    says: "Valid keys: conditions, constraints, expressions, parameters, variables"
+  a-given-name-is-held-to-the-name-rule: { spec: SUPPLY, patch: { given.variables.no-flow: { dims: [snapshot, port] } }, says: "given: variables: 'no-flow' is not a name" }
+  a-name-both-introduced-and-given-in-one-file-is-refused: { spec: SUPPLY, patch: { variables.flow: { dims: [snapshot, port] } }, says: Given variable 'flow' collides with the variable }

@@ -32,3 +32,191 @@ verdicts:
         objective.expression: sum(op_cost),
       }
     says: "activity 'u' is over ['generator'], which is not in dims: ['snapshot']"
+  an-emitted-variable-may-not-take-any-name-the-file-declares-a-dimension:
+    spec: NONCONVEX_YAML
+    patch: { dimensions.cost_curve_lam: { dtype: int } }
+    says: writes variable 'cost_curve_lam', which this file already declares under 'dimensions:'
+    raises: SchemaError
+  an-emitted-variable-may-not-take-any-name-the-file-declares-a-parameter:
+    spec: NONCONVEX_YAML
+    patch: { parameters.cost_curve_lam: { dims: [bp] } }
+    says: writes variable 'cost_curve_lam', which this file already declares under 'parameters:'
+    raises: SchemaError
+  an-emitted-variable-may-not-take-any-name-the-file-declares-an-entry:
+    spec: NONCONVEX_YAML
+    patch: { expressions.cost_curve_lam: { expression: p } }
+    says: writes variable 'cost_curve_lam', which this file already declares under 'expressions:'
+    raises: SchemaError
+  an-emitted-variable-may-not-take-any-name-the-file-declares-a-macro:
+    spec: NONCONVEX_YAML
+    patch: { macros.cost_curve_lam: { args: [x], template: x + x } }
+    says: writes variable 'cost_curve_lam', which this file already declares under 'macros:'
+    raises: SchemaError
+  a-set-writes-a-variable-too:
+    spec: NONCONVEX_YAML
+    patch: { parameters.pick_seg: { dims: [snapshot] }, sos.pick: { variable: p, along: snapshot, type: 1 } }
+    says: writes variable 'pick_seg', which this file already declares under 'parameters:'
+    raises: SchemaError
+  a-method-this-project-does-not-have-is-refused-unknown: { spec: NONCONVEX_YAML, patch: { piecewise.cost_curve.method: disjunctive }, says: unknown piecewise method, raises: SchemaError }
+  a-method-this-project-does-not-have-is-refused-a-list: { spec: NONCONVEX_YAML, patch: { piecewise.cost_curve.method: [sos2] }, says: unknown piecewise method, raises: SchemaError }
+  a-power-of-a-variable:
+    spec: NONCONVEX_YAML
+    patch: { piecewise.cost_curve.links: { x: [p ** 2, bp_x], op_cost: [op_cost, bp_y] } }
+    says: [has a variable in its base or exponent, piecewise 'cost_curve' link 'x']
+    raises: SchemaError
+  a-product-of-variables:
+    spec: NONCONVEX_YAML
+    patch: { piecewise.cost_curve.links: { x: [p * p, bp_x], op_cost: [op_cost, bp_y] } }
+    says: [both factors of a product contain variables, piecewise 'cost_curve' link 'x']
+    raises: SchemaError
+  a-link-reading-a-nonlinear-entry-is-refused:
+    spec: NONCONVEX_YAML
+    patch: { piecewise.cost_curve.links: { ratio: [ratio, bp_x], op_cost: [op_cost, bp_y] }, expressions: { ratio: "op_cost / sum(p, over=snapshot)" } }
+    says: [the divisor contains variables, piecewise 'cost_curve' link 'ratio']
+    raises: SchemaError
+  a-link-reading-a-degree-two-product-entry-is-refused:
+    spec: NONCONVEX_YAML
+    patch: { piecewise.cost_curve.links: { sq: [sq, bp_x], op_cost: [op_cost, bp_y] }, expressions: { sq: p * op_cost } }
+    says: [which is degree 2, piecewise 'cost_curve' link 'sq']
+    raises: SchemaError
+  a-curves-conditions-cannot-collide-with-a-written-assumption:
+    spec: LP
+    patch: { assumptions: { cost_curve_increasing: bp_x > 0 } }
+    says: writes assumption 'cost_curve_increasing', which this file already declares
+    raises: SchemaError
+  outside-the-frame:
+    spec: MASKED
+    patch: { dimensions.region: { dtype: str }, parameters.onshore: { dims: [region], dtype: bool }, piecewise.cost_curve.where: onshore }
+    says: cannot add coordinates
+  a-where-the-block-cannot-read-is-refused-naming-nothing: { spec: MASKED, patch: { piecewise.cost_curve.where: nowhere }, says: nowhere }
+  a-where-over-a-dim-a-link-walks-into-is-not-sent-to-dims:
+    spec: WALKED
+    patch: { parameters.on_flow: { dims: [flow], dtype: bool }, piecewise.coupling.where: on_flow }
+    says: which link 'power' adds through the mapping it walks
+    unsaid: "to dims:"
+  a-block-without-dims: { spec: WALKED, patch: { piecewise.coupling.dims: null }, says: with one curve per coordinate }
+  a-walk-naming-no-column: { spec: WALKED, patch: { piecewise.coupling.links.power.by: flow }, says: is not a dimension with its columns in brackets }
+  an-empty-column-list: { spec: WALKED, patch: { piecewise.coupling.links.power.by: "flow[]" }, says: is not a dimension with its columns in brackets }
+  a-walk-closing-the-call-early: { spec: WALKED, patch: { piecewise.coupling.links.power.by: "flow[generator]) * (2" }, says: is not a dimension with its columns in brackets }
+  a-walk-adding-a-term: { spec: WALKED, patch: { piecewise.coupling.links.power.by: "flow[generator]) + (power" }, says: is not a dimension with its columns in brackets }
+  a-walk-naming-a-column-the-dimension-lacks:
+    spec: WALKED
+    patch: { piecewise.coupling.links.power.by: "flow[snapshot]" }
+    says: at(by=flow[snapshot]) names ['snapshot'], which is no column of 'flow'
+  dims-carrying-the-breakpoint-dim: { spec: WALKED, patch: { piecewise.coupling.dims: [generator, snapshot, bp] }, says: breakpoint dim }
+  dims-a-link-expression-leaves: { spec: WALKED, patch: { piecewise.coupling.dims: [generator] }, says: "link 'power' expression is over ['snapshot'], and its row ['flow'] is not" }
+  a-walk-through-an-undeclared-dimension: { spec: WALKED, patch: { piecewise.coupling.links.power.by: "nowhere_of[generator]" }, says: nowhere_of }
+  a-walk-consuming-a-dim-the-block-lacks:
+    spec: WALKED
+    patch: { piecewise.coupling.dims: [snapshot] }
+    says: "link 'power': by: flow looks the curve up at ['generator'], which is not in dims: ['snapshot']"
+  a-walk-into-a-dim-the-block-has: { spec: WALKED, patch: { piecewise.coupling.dims: [generator, flow, snapshot] }, says: "link 'power': by: flow adds no dimension" }
+  a-walk-into-the-breakpoint-dim:
+    spec: WALKED
+    patch: { mappings.bp.generator: { dim: generator }, piecewise.coupling.links.power.by: "bp[generator]" }
+    says: "link 'power': by: bp adds no dimension"
+  every-row-bounded: { spec: WALKED, patch: { piecewise.coupling.links.power.sign: <=, piecewise.coupling.links.fuel: [fuel, bp_fuel, ">="] }, says: nothing pins the point the curve is read at }
+  a-walk-landing-off-the-key:
+    spec: BESIDE
+    patch: { piecewise.coupling: { along: bp, dims: [flow, snapshot], links: { power: [power, bp_power], fuel: { expression: fuel, values: bp_fuel, by: "flow[flow]" } } } }
+    says: "link 'fuel': at(by=flow[flow]) names ['flow'], a key column of 'flow'"
+  a-walk-through-a-dimension-with-members-the-expression-is-not-over:
+    spec: WALKED
+    patch:
+      {
+        dimensions.period: { dtype: int },
+        dimensions.leg: { over: [flow, period], missing: refused },
+        mappings.leg.generator: { dim: generator },
+        parameters.bp_leg: { dims: [leg, bp] },
+        piecewise.coupling.links.power.by: "leg[generator]",
+      }
+    says: link 'power' expression is over ['flow'], and its row ['leg', 'snapshot'] is not
+  a-walk-from-the-dim-it-consumes:
+    spec: WALKED
+    patch: { mappings.generator.parent: { dim: generator }, piecewise.coupling.links.power.by: "generator[parent]" }
+    says: "link 'power': by: generator adds ['generator'], which the curve is already over"
+  a-link-that-only-gains-a-dimension-is-refused-and-names-the-walk:
+    spec: WALKED
+    patch:
+      {
+        dimensions.carrier: { dtype: str },
+        parameters.bp_rate: { dims: [generator, carrier, bp] },
+        variables.rate: { dims: [generator, carrier, snapshot] },
+        piecewise.coupling.links.rate: [rate, bp_rate],
+      }
+    says: "look the curve up through a mapping with by: <subject>[<mapping>]"
+  the-convexity-row: { spec: WALKED, patch: { piecewise.coupling.links.convexity: [fuel, bp_fuel] }, says: link 'convexity' has the row 'coupling_convexity' }
+  a-link-named-after-a-row-the-block-writes-is-refused-the-weights: { spec: WALKED, patch: { piecewise.coupling.links.lam: [fuel, bp_fuel] }, says: link 'lam' has the row 'coupling_lam' }
+  a-row-the-set-writes: { spec: WALKED, patch: { piecewise.coupling.links.adjacency_below: [fuel, bp_fuel] }, says: link 'adjacency_below' }
+  a-variable-incremental-writes: { spec: WALKED, patch: { piecewise.coupling.links.delta: [fuel, bp_fuel] }, says: link 'delta' has the row 'coupling_delta' }
+  a-row-incremental-writes: { spec: WALKED, patch: { piecewise.coupling.links.fill_order: [fuel, bp_fuel] }, says: link 'fill_order' }
+  a-name-two-blocks-would-both-write-is-refused-a-link-row:
+    spec: BESIDE
+    patch: { piecewise.coupling.links.b_fuel: [fuel, bp_fuel] }
+    says: writes constraint 'coupling_b_fuel', which piecewise 'coupling' also writes
+  a-row-the-other-block-writes-for-itself:
+    spec: BESIDE
+    patch: { piecewise.coupling.links.b_convexity: [fuel, bp_fuel] }
+    says: writes constraint 'coupling_b_convexity', which piecewise 'coupling' also writes
+  a-walked-links-own-condition:
+    spec: BESIDE
+    patch: { piecewise.coupling.links.b: { expression: power, values: bp_power, by: "flow[generator]" } }
+    says: writes assumption 'coupling_b_complete', which piecewise 'coupling' also writes
+  a-link-name-no-row-could-take-is-refused: { spec: WALKED, patch: { piecewise.coupling.links.2nd: [fuel, bp_fuel] }, says: "links: ['2nd'] is not a name" }
+  a-gate-landing-outside-dims:
+    spec: COMMITTED
+    patch: { dimensions.period: { dtype: int }, variables.running.dims: [status_entity, snapshot, period] }
+    says: "activity 'running' is over ['period'] after the lookup, which is not in dims: ['converter', 'snapshot']"
+  a-walk-naming-no-column-2:
+    spec: COMMITTED
+    patch: { piecewise.curve.activity: "at(running, by=converter)" }
+    says: "piecewise 'curve' activity: at(by=converter) names the dimension and none of its columns"
+  a-walk-through-something-no-dimension:
+    spec: COMMITTED
+    patch: { piecewise.curve.activity: "at(running, by=bp_p[converter])" }
+    says: "piecewise 'curve' activity: at(by=bp_p[...]) does not name a dimension"
+  a-walk-naming-a-column-the-dimension-lacks-2:
+    spec: COMMITTED
+    patch: { piecewise.curve.activity: "at(running, by=converter[snapshot])" }
+    says: at(by=converter[snapshot]) names ['snapshot'], which is no column of 'converter'
+  a-gate-read-through-a-mapping-is-held-to-the-rules-of-at-a-mapping:
+    spec: COMMITTED
+    patch: { piecewise.curve.activity: { variable: running, by: "converter[status_entity]" } }
+    says: Input should be a valid string
+  a-gate-read-through-a-mapping-is-held-to-the-rules-of-at-a-product:
+    spec: COMMITTED
+    patch: { piecewise.curve.activity: "at(running, by=converter[status_entity]) * 2" }
+    says: "activity: 'at(running, by=converter[status_entity]) * 2' is neither a variable nor one read through a mapping. Write activity: <variable>, or activity: at(<variable>, by=<subject>[<mapping>])."
+  a-gate-read-through-a-mapping-is-held-to-the-rules-of-at-a-complement:
+    spec: COMMITTED
+    patch: { piecewise.curve.activity: 1 - running }
+    says: "Write activity: <variable>, or activity: at(<variable>, by=<subject>[<mapping>])."
+  a-lookup-of-a-sum:
+    spec: COMMITTED
+    patch: { piecewise.curve.activity: "at(running + running, by=converter[status_entity])" }
+    says: "Write activity: <variable>, or activity: at(<variable>, by=<subject>[<mapping>])."
+  a-lookup-without-by: { spec: COMMITTED, patch: { piecewise.curve.activity: at(running) }, says: "Write activity: <variable>, or activity: at(<variable>, by=<subject>[<mapping>])." }
+  a-gate-read-through-a-mapping-is-held-to-the-rules-of-at-a-shift:
+    spec: COMMITTED
+    patch: { piecewise.curve.activity: "shift(running, along=snapshot, offset=1)" }
+    says: "Write activity: <variable>, or activity: at(<variable>, by=<subject>[<mapping>])."
+  a-gate-read-through-a-mapping-is-held-to-the-rules-of-at-unparsed:
+    spec: COMMITTED
+    patch: { piecewise.curve.activity: "at(running, by=converter[status_entity]" }
+    says: "Write activity: <variable>, or activity: at(<variable>, by=<subject>[<mapping>])."
+  a-walked-links-own-condition-is-a-name-the-block-reserves:
+    spec: WALKED
+    patch: { assumptions: { coupling_power_complete: bp_power >= 0 } }
+    says: writes assumption 'coupling_power_complete', which this file already declares
+  one-link-that-walks-nothing-is-still-a-bound-rather-than-a-curve: { spec: NONCONVEX_YAML, patch: { piecewise.cost_curve.links: { p: [p, bp_x] } }, says: "a bound, not a curve" }
+  the-two-restricted-methods-refuse-a-walked-link-for-their-own-reasons-convex: { spec: WALKED, patch: { piecewise.coupling.method: convex }, says: a walk puts them over different dimensions }
+  the-two-restricted-methods-refuse-a-walked-link-for-their-own-reasons-lp: { spec: WALKED, patch: { piecewise.coupling.method: lp }, says: one quantity at many coordinates }
+  the-two-restricted-methods-take-exactly-two-links-for-their-own-reasons-convex:
+    spec: CONVEX_BOUNDED
+    patch: { parameters.bp_z: { dims: [bp] }, variables.heat: { dims: [snapshot], bounds: { lower: 0 } }, piecewise.cost_curve.links.heat: [heat, bp_z] }
+    says: no single direction to check
+  the-two-restricted-methods-take-exactly-two-links-for-their-own-reasons-lp:
+    spec: THREE_WAY
+    patch: { piecewise.cost_curve.links.op_cost: [op_cost, bp_y, ">="], piecewise.cost_curve.links.heat: [heat, bp_z], piecewise.cost_curve.method: lp }
+    says: a line is one quantity against another
+  a-set-carries-no-coefficient-of-its-own: { spec: PICKED, patch: { sos.pick.bound: 500 }, says: unknown key 'bound' in a sos entry, raises: SchemaError }

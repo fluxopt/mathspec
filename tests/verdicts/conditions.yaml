@@ -17,3 +17,11 @@ verdicts:
   a-condition-named-like-a-parameter: { patch: { conditions: { c: flag } }, says: Condition 'c' collides with the parameter }
   a-condition-reading-an-unknown-name: { patch: { conditions: { a: nope } }, says: "Condition 'a': 'nope' not found" }
   a-condition-read-outside-its-dims: { patch: { variables.r.where: a, conditions: { a: c > 0 } }, says: "outside the declared dims ['h']" }
+  a-named-condition-declares-no-frame:
+    spec: CORE
+    patch: { conditions.young: { dims: [period, generator], condition: lifetime > 10 }, constraints.total: { dims: [generator], where: young, expression: "sum(p, over=period) <= p_nom" } }
+    says: "conditions.young: unknown key 'dims' in a condition entry"
+  a-variable-that-asks-through-a-named-condition-whether-it-exists-is-refused:
+    spec: CORE
+    patch: { conditions.live: p, variables.p.where: live }
+    says: variable 'p' asks whether it exists in its own `where:`, through a named condition

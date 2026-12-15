@@ -95,35 +95,6 @@ def test_an_emitted_set_may_not_collide_with_a_declared_one():
         spec_of(NONCONVEX_YAML, sos={'cost_curve': {'variable': 'p', 'along': 'snapshot', 'type': 1}})
 
 
-@pytest.mark.parametrize(
-    ('patch', 'written', 'declared'),
-    [
-        pytest.param({'dimensions.cost_curve_lam': {'dtype': 'int'}}, 'cost_curve_lam', 'dimensions', id='a-dimension'),
-        pytest.param({'parameters.cost_curve_lam': {'dims': ['bp']}}, 'cost_curve_lam', 'parameters', id='a-parameter'),
-        pytest.param(
-            {'expressions.cost_curve_lam': {'expression': 'p'}}, 'cost_curve_lam', 'expressions', id='an-entry'
-        ),
-        pytest.param(
-            {'macros.cost_curve_lam': {'args': ['x'], 'template': 'x + x'}}, 'cost_curve_lam', 'macros', id='a-macro'
-        ),
-        pytest.param(
-            {
-                'sos.pick': {'variable': 'p', 'along': 'snapshot', 'type': 1},
-                'parameters.pick_seg': {'dims': ['snapshot']},
-            },
-            'pick_seg',
-            'parameters',
-            id='a-set-writes-a-variable-too',
-        ),
-    ],
-)
-def test_an_emitted_variable_may_not_take_any_name_the_file_declares(patch, written, declared):
-    with pytest.raises(
-        SchemaError, match=f"writes variable '{written}', which this file already declares under '{declared}:'"
-    ):
-        spec_of(NONCONVEX_YAML, **patch)
-
-
 def test_a_written_name_is_refused_once_the_rest_of_the_file_lowers():
     clash = {'parameters.cost_curve_lam': {'dims': ['bp']}}
     with pytest.raises(SchemaError) as first:
@@ -132,12 +103,6 @@ def test_a_written_name_is_refused_once_the_rest_of_the_file_lowers():
     assert 'writes variable' not in str(first.value), 'the clash is not listed beside a fault that stops lowering'
     with pytest.raises(SchemaError, match="writes variable 'cost_curve_lam'"):
         spec_of(NONCONVEX_YAML, **clash)
-
-
-@pytest.mark.parametrize('method', [pytest.param('disjunctive', id='unknown'), pytest.param(['sos2'], id='a list')])
-def test_a_method_this_project_does_not_have_is_refused(method):
-    with pytest.raises(SchemaError, match='unknown piecewise method'):
-        spec_of(NONCONVEX_YAML, **{'piecewise.cost_curve.method': method})
 
 
 def test_a_program_mirrors_the_model_it_was_lowered_from():
@@ -324,22 +289,6 @@ def test_a_malformed_entry_is_refused(model, patch, match):
 
 
 @pytest.mark.parametrize(
-    ('link_expression', 'message'),
-    [
-        pytest.param('p ** 2', 'has a variable in its base or exponent', id='a-power-of-a-variable'),
-        pytest.param('p * p', 'both factors of a product contain variables', id='a-product-of-variables'),
-    ],
-)
-def test_a_link_outside_the_language_is_named_where_the_user_wrote_it(link_expression, message):
-    with pytest.raises(SchemaError, match=message) as exc:
-        spec_of(
-            NONCONVEX_YAML,
-            **{'piecewise.cost_curve.links': {'x': [link_expression, 'bp_x'], 'op_cost': ['op_cost', 'bp_y']}},
-        )
-    assert "piecewise 'cost_curve' link 'x'" in str(exc.value)
-
-
-@pytest.mark.parametrize(
     'patch',
     [
         pytest.param({'piecewise.cost_curve.along': 'nope'}, id='along'),
@@ -352,30 +301,6 @@ def test_an_undeclared_dimension_is_refused_once(patch):
     assert str(exc.value).splitlines() == [
         "piecewise 'cost_curve' references undeclared dimension 'nope'. Declare it under 'dimensions:'."
     ]
-
-
-def test_a_link_reading_a_nonlinear_entry_is_refused():
-    with pytest.raises(SchemaError, match='the divisor contains variables') as exc:
-        spec_of(
-            NONCONVEX_YAML,
-            **{
-                'expressions': {'ratio': 'op_cost / sum(p, over=snapshot)'},
-                'piecewise.cost_curve.links': {'ratio': ['ratio', 'bp_x'], 'op_cost': ['op_cost', 'bp_y']},
-            },
-        )
-    assert "piecewise 'cost_curve' link 'ratio'" in str(exc.value)
-
-
-def test_a_link_reading_a_degree_two_product_entry_is_refused():
-    with pytest.raises(SchemaError, match='which is degree 2') as exc:
-        spec_of(
-            NONCONVEX_YAML,
-            **{
-                'expressions': {'sq': 'p * op_cost'},
-                'piecewise.cost_curve.links': {'sq': ['sq', 'bp_x'], 'op_cost': ['op_cost', 'bp_y']},
-            },
-        )
-    assert "piecewise 'cost_curve' link 'sq'" in str(exc.value)
 
 
 @pytest.mark.parametrize(
@@ -494,13 +419,6 @@ def test_an_entry_assumes_of_its_data_what_the_method_implies():
     )
 
 
-def test_a_curves_conditions_cannot_collide_with_a_written_assumption():
-    with pytest.raises(
-        SchemaError, match="writes assumption 'cost_curve_increasing', which this file already declares"
-    ):
-        expanded(varied(LP, assumptions={'cost_curve_increasing': 'bp_x > 0'}), 'piecewise')
-
-
 @pytest.mark.parametrize(
     ('where', 'advice'),
     [
@@ -608,35 +526,6 @@ def test_a_ragged_where_is_grouped_where_an_edge_row_shifts_it():
     )
 
 
-@pytest.mark.parametrize(
-    ('patch', 'match'),
-    [
-        pytest.param(
-            {
-                'dimensions.region': {'dtype': 'str'},
-                'parameters.onshore': {'dims': ['region'], 'dtype': 'bool'},
-                'piecewise.cost_curve.where': 'onshore',
-            },
-            'cannot add coordinates',
-            id='outside-the-frame',
-        ),
-        pytest.param({'piecewise.cost_curve.where': 'nowhere'}, 'nowhere', id='naming-nothing'),
-    ],
-)
-def test_a_where_the_block_cannot_read_is_refused(patch, match):
-    with pytest.raises(LanguageError, match=match):
-        spec_of(MASKED, **patch)
-
-
-def test_a_where_over_a_dim_a_link_walks_into_is_not_sent_to_dims():
-    with pytest.raises(LanguageError, match=r"which link 'power' adds through the mapping it walks") as refused:
-        spec_of(
-            WALKED,
-            **{'parameters.on_flow': {'dims': ['flow'], 'dtype': 'bool'}, 'piecewise.coupling.where': 'on_flow'},
-        )
-    assert 'to dims:' not in str(refused.value), 'no advice the walk refuses'
-
-
 def test_segment_lines_carry_the_mask_that_no_weight_can_hand_them():
     expanded = expand_piecewise(spec_of(LP_WHERE))
     assert expanded.constraints['cost_curve_chord'].where == '(has_curve) AND (position(bp) > 0)'
@@ -718,8 +607,6 @@ def test_a_walked_block_round_trips_through_yaml():
     assert to_spec(raw_of(spec.to_yaml())).piecewise['coupling'] == spec.piecewise['coupling']
 
 
-NO_COLUMNS = 'is not a dimension with its columns in brackets'
-
 #: A flow in a period has one generator, so a walk through `leg` reads a curve at each listed pair.
 LEG = {
     'dimensions.period': {'dtype': 'int'},
@@ -734,86 +621,6 @@ def _walk(**written: object) -> dict[str, object]:
     link = {'expression': 'power', 'values': 'bp_power', 'by': 'flow[generator]'}
     link |= written
     return {'piecewise.coupling.links.power': {k: v for k, v in link.items() if v is not None}}
-
-
-@pytest.mark.parametrize(
-    ('patch', 'match'),
-    [
-        pytest.param({'piecewise.coupling.dims': None}, 'with one curve per coordinate', id='a-block-without-dims'),
-        pytest.param(_walk(by='flow'), NO_COLUMNS, id='a-walk-naming-no-column'),
-        pytest.param(_walk(by='flow[]'), NO_COLUMNS, id='an-empty-column-list'),
-        pytest.param(
-            _walk(by='flow[generator]) * (2'),
-            NO_COLUMNS,
-            id='a-walk-closing-the-call-early',
-        ),
-        pytest.param(
-            _walk(by='flow[generator]) + (power'),
-            NO_COLUMNS,
-            id='a-walk-adding-a-term',
-        ),
-        pytest.param(
-            _walk(by='flow[snapshot]'),
-            r"at\(by=flow\[snapshot\]\) names \['snapshot'\], which is no column of 'flow'",
-            id='a-walk-naming-a-column-the-dimension-lacks',
-        ),
-        pytest.param(
-            {'piecewise.coupling.dims': ['generator', 'snapshot', 'bp']},
-            'breakpoint dim',
-            id='dims-carrying-the-breakpoint-dim',
-        ),
-        pytest.param(
-            {'piecewise.coupling.dims': ['generator']},
-            r"link 'power' expression is over \['snapshot'\], and its row \['flow'\] is not",
-            id='dims-a-link-expression-leaves',
-        ),
-        pytest.param(_walk(by='nowhere_of[generator]'), 'nowhere_of', id='a-walk-through-an-undeclared-dimension'),
-        pytest.param(
-            {'piecewise.coupling.dims': ['snapshot']},
-            r"link 'power': by: flow looks the curve up at \['generator'\], which is not in dims: \['snapshot'\]",
-            id='a-walk-consuming-a-dim-the-block-lacks',
-        ),
-        pytest.param(
-            {'piecewise.coupling.dims': ['generator', 'flow', 'snapshot']},
-            r"link 'power': by: flow adds no dimension",
-            id='a-walk-into-a-dim-the-block-has',
-        ),
-        pytest.param(
-            {'mappings.bp.generator': {'dim': 'generator'}} | _walk(by='bp[generator]'),
-            r"link 'power': by: bp adds no dimension",
-            id='a-walk-into-the-breakpoint-dim',
-        ),
-        pytest.param(
-            {'piecewise.coupling.links.fuel': ['fuel', 'bp_fuel', '>=']} | _walk(sign='<='),
-            'nothing pins the point the curve is read at',
-            id='every-row-bounded',
-        ),
-        pytest.param(
-            {
-                'piecewise.coupling.dims': ['flow', 'snapshot'],
-                'piecewise.coupling.links': {
-                    'power': ['power', 'bp_power'],
-                    'fuel': {'expression': 'fuel', 'values': 'bp_fuel', 'by': 'flow[flow]'},
-                },
-            },
-            r"link 'fuel': at\(by=flow\[flow\]\) names \['flow'\], a key column of 'flow'",
-            id='a-walk-landing-off-the-key',
-        ),
-        pytest.param(
-            LEG | _walk(by='leg[generator]'),
-            r"link 'power' expression is over \['flow'\], and its row \['leg', 'snapshot'\] is not",
-            id='a-walk-through-a-dimension-with-members-the-expression-is-not-over',
-        ),
-        pytest.param(
-            {'mappings.generator.parent': {'dim': 'generator'}} | _walk(by='generator[parent]'),
-            r"link 'power': by: generator adds \['generator'\], which the curve is already over",
-            id='a-walk-from-the-dim-it-consumes',
-        ),
-    ],
-)
-def test_a_walked_block_the_language_cannot_read_is_refused(patch, match):
-    with pytest.raises(LanguageError, match=match):
-        spec_of(WALKED, **patch)
 
 
 #: A mapping onto the breakpoint dim that a walk can name.
@@ -867,35 +674,6 @@ def test_a_refusal_suggests_a_rewrite_that_loads(model, refused, match, rewrite)
     spec_of(varied(model, **refused), **rewrite)
 
 
-def test_a_link_that_only_gains_a_dimension_is_refused_and_names_the_walk():
-    model = varied(
-        WALKED,
-        **{
-            'dimensions.carrier': {'dtype': 'str'},
-            'parameters.bp_rate': {'dims': ['generator', 'carrier', 'bp']},
-            'variables.rate': {'dims': ['generator', 'carrier', 'snapshot']},
-            'piecewise.coupling.links.rate': ['rate', 'bp_rate'],
-        },
-    )
-    with pytest.raises(LanguageError, match=r'look the curve up through a mapping with by: <subject>\[<mapping>\]'):
-        spec_of(model)
-
-
-@pytest.mark.parametrize(
-    ('link', 'match'),
-    [
-        pytest.param('convexity', "link 'convexity' has the row 'coupling_convexity'", id='the-convexity-row'),
-        pytest.param('lam', "link 'lam' has the row 'coupling_lam'", id='the-weights'),
-        pytest.param('adjacency_below', "link 'adjacency_below'", id='a-row-the-set-writes'),
-        pytest.param('delta', "link 'delta' has the row 'coupling_delta'", id='a-variable-incremental-writes'),
-        pytest.param('fill_order', "link 'fill_order'", id='a-row-incremental-writes'),
-    ],
-)
-def test_a_link_named_after_a_row_the_block_writes_is_refused(link, match):
-    with pytest.raises(LanguageError, match=match):
-        spec_of(WALKED, **{f'piecewise.coupling.links.{link}': ['fuel', 'bp_fuel']})
-
-
 @pytest.mark.parametrize('link', ['complete', 'increasing', 'curvature', 'breakpoints', 'contiguous', 'power_complete'])
 def test_a_link_named_after_a_condition_the_block_writes_is_refused(link):
     with pytest.raises(LanguageError, match=f"link '{link}' has the row 'coupling_{link}'"):
@@ -913,39 +691,6 @@ BESIDE = varied(
         }
     },
 )
-
-
-@pytest.mark.parametrize(
-    ('key', 'link', 'match'),
-    [
-        pytest.param(
-            'b_fuel',
-            ['fuel', 'bp_fuel'],
-            "writes constraint 'coupling_b_fuel', which piecewise 'coupling' also writes",
-            id='a-link-row',
-        ),
-        pytest.param(
-            'b_convexity',
-            ['fuel', 'bp_fuel'],
-            "writes constraint 'coupling_b_convexity', which piecewise 'coupling' also writes",
-            id='a-row-the-other-block-writes-for-itself',
-        ),
-        pytest.param(
-            'b',
-            WALKED['piecewise']['coupling']['links']['power'],
-            "writes assumption 'coupling_b_complete', which piecewise 'coupling' also writes",
-            id='a-walked-links-own-condition',
-        ),
-    ],
-)
-def test_a_name_two_blocks_would_both_write_is_refused(key, link, match):
-    with pytest.raises(LanguageError, match=match):
-        spec_of(BESIDE, **{f'piecewise.coupling.links.{key}': link})
-
-
-def test_a_link_name_no_row_could_take_is_refused():
-    with pytest.raises(LanguageError, match=r"links: \['2nd'\] is not a name"):
-        spec_of(WALKED, **{'piecewise.coupling.links.2nd': ['fuel', 'bp_fuel']})
 
 
 def test_a_gate_over_fewer_dims_than_the_block_switches_each_curve_it_covers():
@@ -1000,59 +745,6 @@ def test_a_gate_read_through_a_mapping_prints_as_the_read():
     printed = typeset_line(spec_of(COMMITTED), 'curve', 'latex')
     assert r'\mathit{running}_{t,\mathrm{status\_entity}(c)}' in printed, 'the gate is read at each converter'
     assert r'\text{otherwise}' in printed, 'and a converter the mapping gives no label is ungated'
-
-
-#: What every malformed gate is refused with: the two shapes it may take.
-SHAPES = r'Write activity: <variable>, or activity: at\(<variable>, by=<subject>\[<mapping>\]\)\.'
-
-
-@pytest.mark.parametrize(
-    ('patch', 'match'),
-    [
-        pytest.param(
-            {'dimensions.period': {'dtype': 'int'}, 'variables.running.dims': ['status_entity', 'snapshot', 'period']},
-            r"activity 'running' is over \['period'\] after the lookup, which is not in dims: \['converter', 'snapshot'\]",
-            id='a-gate-landing-outside-dims',
-        ),
-        pytest.param(
-            {'piecewise.curve.activity': 'at(running, by=converter)'},
-            r"piecewise 'curve' activity: at\(by=converter\) names the dimension and none of its columns",
-            id='a-walk-naming-no-column',
-        ),
-        pytest.param(
-            {'piecewise.curve.activity': 'at(running, by=bp_p[converter])'},
-            r"piecewise 'curve' activity: at\(by=bp_p\[\.\.\.\]\) does not name a dimension",
-            id='a-walk-through-something-no-dimension',
-        ),
-        pytest.param(
-            {'piecewise.curve.activity': 'at(running, by=converter[snapshot])'},
-            r"at\(by=converter\[snapshot\]\) names \['snapshot'\], which is no column of 'converter'",
-            id='a-walk-naming-a-column-the-dimension-lacks',
-        ),
-        pytest.param(
-            {'piecewise.curve.activity': {'variable': 'running', 'by': 'converter[status_entity]'}},
-            'Input should be a valid string',
-            id='a-mapping',
-        ),
-        pytest.param(
-            {'piecewise.curve.activity': f'{RUNNING} * 2'},
-            rf"activity: '{re.escape(RUNNING)} \* 2' is neither a variable nor one read through a mapping\. " + SHAPES,
-            id='a-product',
-        ),
-        pytest.param({'piecewise.curve.activity': '1 - running'}, SHAPES, id='a-complement'),
-        pytest.param(
-            {'piecewise.curve.activity': 'at(running + running, by=converter[status_entity])'},
-            SHAPES,
-            id='a-lookup-of-a-sum',
-        ),
-        pytest.param({'piecewise.curve.activity': 'at(running)'}, SHAPES, id='a-lookup-without-by'),
-        pytest.param({'piecewise.curve.activity': 'shift(running, along=snapshot, offset=1)'}, SHAPES, id='a-shift'),
-        pytest.param({'piecewise.curve.activity': 'at(running, by=converter[status_entity]'}, SHAPES, id='unparsed'),
-    ],
-)
-def test_a_gate_read_through_a_mapping_is_held_to_the_rules_of_at(patch, match):
-    with pytest.raises(LanguageError, match=match):
-        spec_of(COMMITTED, **patch)
 
 
 #: fluxopt's system: only some generators run on a curve, and the rest have none at all.
@@ -1177,30 +869,6 @@ def test_a_mask_over_part_of_what_a_walk_reads_at_reaches_the_walked_row_through
     assert to_spec(expanded.to_yaml()).program == expanded.program, 'the rows it writes load again'
 
 
-def test_a_walked_links_own_condition_is_a_name_the_block_reserves():
-    with pytest.raises(
-        LanguageError, match="writes assumption 'coupling_power_complete', which this file already declares"
-    ):
-        spec_of(WALKED, assumptions={'coupling_power_complete': 'bp_power >= 0'})
-
-
-def test_one_link_that_walks_nothing_is_still_a_bound_rather_than_a_curve():
-    with pytest.raises(LanguageError, match='a bound, not a curve'):
-        spec_of(NONCONVEX_YAML, **{'piecewise.cost_curve.links': {'p': ['p', 'bp_x']}})
-
-
-@pytest.mark.parametrize(
-    ('method', 'match'),
-    [
-        pytest.param('convex', 'a walk puts them over different dimensions', id='convex'),
-        pytest.param('lp', 'one quantity at many coordinates', id='lp'),
-    ],
-)
-def test_the_two_restricted_methods_refuse_a_walked_link_for_their_own_reasons(method, match):
-    with pytest.raises(LanguageError, match=match):
-        spec_of(WALKED, **{'piecewise.coupling.method': method})
-
-
 @pytest.mark.parametrize(
     ('patch', 'match'),
     [
@@ -1261,28 +929,6 @@ THREE_WAY = varied(
         'variables.heat': {'dims': ['snapshot'], 'bounds': {'lower': 0}},
     },
 )
-
-
-@pytest.mark.parametrize(
-    ('method', 'match'),
-    [
-        pytest.param('convex', 'no single direction to check', id='convex'),
-        pytest.param('lp', 'a line is one quantity against another', id='lp'),
-    ],
-)
-def test_the_two_restricted_methods_take_exactly_two_links_for_their_own_reasons(method, match):
-    with pytest.raises(LanguageError, match=match):
-        spec_of(
-            THREE_WAY,
-            **{
-                'piecewise.cost_curve.method': method,
-                'piecewise.cost_curve.links': {
-                    'p': ['p', 'bp_x'],
-                    'op_cost': ['op_cost', 'bp_y', '>='],
-                    'heat': ['heat', 'bp_z'],
-                },
-            },
-        )
 
 
 @pytest.mark.parametrize('method', ['adjacency', 'sos2', 'convex', 'lp'])
@@ -1540,11 +1186,6 @@ def test_a_bound_looked_up_through_an_absent_mapping_is_absent_where_the_mapping
 
     assert isinstance(upper, Join) and upper.columns.table.partial == ('h',), 'the bound reads the mapping as declared'
     assert spec.expand('sos').constraints['pick_nonzero'].expression == 'p <= at(ch, by=g[h]) * (pick_seg)'
-
-
-def test_a_set_carries_no_coefficient_of_its_own():
-    with pytest.raises(SchemaError, match="unknown key 'bound' in a sos entry"):
-        spec_of(varied(PICKED, **{'sos.pick.bound': 500}))
 
 
 def test_a_coefficient_of_one_is_left_out_of_the_row_rather_than_printed():

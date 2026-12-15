@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import importlib
 from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
@@ -32,26 +33,31 @@ def _entries() -> list[Any]:
         assert set(document) <= {'models', 'verdicts'}, f'{path.name} holds a section the runner does not read'
         for name, entry in document['verdicts'].items():
             assert set(entry) <= WORDS, f'{path.stem}/{name}: {sorted(set(entry) - WORDS)} is no word of a verdict'
-            entries.append(pytest.param(entry, id=f'{path.stem}/{name}'))
+            entries.append(pytest.param(path.stem, entry, id=f'{path.stem}/{name}'))
     return entries
 
 
-def _model(spec: str | dict[str, Any] | None) -> dict[str, Any]:
-    """`spec:` is a mapping, the name of a model in `tests/fixtures.py`, or a path from the repository root."""
+def _model(spec: str | dict[str, Any] | None, module: str = 'validation') -> dict[str, Any]:
+    """`spec:` is a mapping, a path from the repository root, or the name of a model in `tests/fixtures.py` or in the test module the file is named after."""
     if spec is None:
         return fixtures.SMALL_MODEL
     if isinstance(spec, dict):
         return spec
-    return getattr(fixtures, spec) if spec.isupper() else read_yaml(ROOT / spec)
+    if not spec.isupper():
+        return read_yaml(ROOT / spec)
+    model = getattr(fixtures, spec, None)
+    if model is None:
+        model = getattr(importlib.import_module(f'tests.test_{module}'), spec)
+    return fixtures.raw_of(model) if isinstance(model, str) else model
 
 
 def _listed(value: str | list[str] | None) -> list[str]:
     return [value] if isinstance(value, str) else value or []
 
 
-@pytest.mark.parametrize('entry', _entries())
-def test_a_verdict(entry: dict[str, Any]):
-    model = fixtures.varied(_model(entry.get('spec')), **entry.get('patch', {}))
+@pytest.mark.parametrize(('module', 'entry'), _entries())
+def test_a_verdict(module: str, entry: dict[str, Any]):
+    model = fixtures.varied(_model(entry.get('spec'), module), **entry.get('patch', {}))
     refused = REFUSAL & set(entry)
     raises = pytest.raises(getattr(errors, entry.get('raises', 'LanguageError'))) if refused else nullcontext()
     with raises as caught:

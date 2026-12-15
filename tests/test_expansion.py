@@ -415,30 +415,6 @@ def test_a_call_site_binds_the_mapping_and_its_columns(template, call):
     )
 
 
-def test_a_selection_bound_into_arithmetic_is_refused():
-    model = GROUPED_MODEL | {
-        'macros': {'plus': {'args': ['x'], 'kwargs': ['cols'], 'template': 'x + cols'}},
-        'constraints': {'k': {'dims': ['generator'], 'expression': 'plus(p, cols=generator[bus]) <= 1'}},
-    }
-    with pytest.raises(
-        LanguageError, match=r'generator\[bus\] names columns of a dimension, which is allowed only as an operator'
-    ):
-        to_spec(model)
-
-
-def test_a_formal_inside_a_selection_takes_a_name_and_nothing_else():
-    model = GROUPED_MODEL | {
-        'macros': {
-            'grouped': {'args': ['x'], 'kwargs': ['col'], 'template': 'sum(x, over=generator, by=generator[col])'}
-        },
-        'constraints': {'k': {'dims': ['bus'], 'expression': 'grouped(p, col=2) <= cap'}},
-    }
-    with pytest.raises(
-        LanguageError, match=r"the formal 'col' is inside generator\[col\], where only a name is allowed"
-    ):
-        to_spec(model)
-
-
 #: A generator fleet: what it puts in is its term.
 FLEET = {
     'dimensions': {**BUS_DIMS, 'generator': {'dtype': 'str'}},
