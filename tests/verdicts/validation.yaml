@@ -26,6 +26,20 @@ models:
       c:
         dims: [tech]
         expression: p >= e
+  kwarg: &kwarg
+    dimensions:
+      snapshot: { dtype: int, ordered: true }
+      bus: { dtype: str }
+      generator: { dtype: str }
+    mappings:
+      generator:
+        bus: { dim: bus }
+    parameters:
+      load: { dims: [snapshot] }
+    variables:
+      p: { dims: [snapshot, generator] }
+    constraints:
+      c: { dims: [snapshot], expression: p <= 1 }
 verdicts:
   a-constraint-without-a-comparison: { patch: { constraints.cap: { dims: [g], expression: p + c } }, says: the constraint has no comparison operator }
   an-objective-with-a-comparison: { patch: { objective: { expression: "sum(p, over=g) <= 5" } }, says: [the expression holds a comparison operator, Remove the comparison.] }
@@ -1130,3 +1144,72 @@ verdicts:
     says: ["The operand is over 'generator' and 'period', the members of 'placement'", "sum(p + (2 * p), over=[generator, period])"]
     unsaid: "..."
     rewrite: { expressions.e: "sum(p + (2 * p), over=[generator, period])" }
+  a-label-not-in-one-of-compared-equal-is-refused:
+    why: A dimension that lists its labels under one_of refuses a condition naming another (#519).
+    patch: { dimensions.h: { one_of: [north, south] }, variables.r.where: h == 'west' }
+    says: ["'west' is not a label of 'h', which allows only ['north', 'south']", add 'west' to the one_of of 'h']
+  a-label-not-in-one-of-compared-not-equal-is-refused:
+    why: A dimension that lists its labels under one_of refuses a condition naming another (#519).
+    patch: { dimensions.h: { one_of: [north, south] }, variables.r.where: h != 'west' }
+    says: ["'west' is not a label of 'h', which allows only ['north', 'south']", add 'west' to the one_of of 'h']
+  an-unquoted-label-not-in-one-of-is-refused:
+    why: A dimension that lists its labels under one_of refuses a condition naming another (#519).
+    patch: { dimensions.h: { one_of: [north, south] }, variables.r.where: h == west }
+    says: ["'west' is not a label of 'h', which allows only ['north', 'south']", add 'west' to the one_of of 'h']
+  a-label-not-in-one-of-compared-with-a-mapping-column-is-refused:
+    why: A dimension that lists its labels under one_of refuses a condition naming another (#519).
+    patch: { dimensions.h: { one_of: [north, south] }, variables.p.where: "g[h] == 'west'" }
+    says: ["'west' is not a label of 'h', which allows only ['north', 'south']", add 'west' to the one_of of 'h']
+  a-label-not-in-one-of-unequal-to-a-mapping-column-is-refused:
+    why: A dimension that lists its labels under one_of refuses a condition naming another (#519).
+    patch: { dimensions.h: { one_of: [north, south] }, variables.p.where: "g[h] != 'west'" }
+    says: ["'west' is not a label of 'h', which allows only ['north', 'south']", add 'west' to the one_of of 'h']
+  a-named-condition-naming-a-label-not-in-one-of-is-refused:
+    why: A dimension that lists its labels under one_of refuses a condition naming another (#519).
+    patch: { dimensions.h: { one_of: [north, south] }, conditions.west: h == 'west' }
+    says: ["'west' is not a label of 'h', which allows only ['north', 'south']", add 'west' to the one_of of 'h']
+  an-assumption-naming-a-label-not-in-one-of-is-refused:
+    why: A dimension that lists its labels under one_of refuses a condition naming another (#519).
+    patch: { dimensions.h: { one_of: [north, south] }, assumptions.west: { holds: "g[h] != 'west'" } }
+    says: ["'west' is not a label of 'h', which allows only ['north', 'south']", add 'west' to the one_of of 'h']
+  a-datetime-compared-with-a-number-is-refused:
+    why: polars reads snapshot > 0 on a datetime as after the epoch and silently drops every earlier coordinate (#460).
+    patch: { dimensions.g: { dtype: datetime }, variables.p.where: g > 0 }
+    says: compares against 1970-01-01
+  a-string-label-compared-with-a-number-is-refused:
+    why: polars reads snapshot > 0 on a datetime as after the epoch and silently drops every earlier coordinate (#460).
+    patch: { dimensions.g: { dtype: str }, variables.p.where: g == 3 }
+    says: matches no label
+  an-integer-compared-with-a-string-is-refused:
+    why: polars reads snapshot > 0 on a datetime as after the epoch and silently drops every earlier coordinate (#460).
+    patch: { dimensions.g: { dtype: int }, variables.p.where: g > 'x' }
+    says: matches nothing
+  a-datetime-compared-with-a-string-that-is-no-date-is-refused:
+    why: polars reads snapshot > 0 on a datetime as after the epoch and silently drops every earlier coordinate (#460).
+    patch: { dimensions.g: { dtype: datetime }, variables.p.where: g > 'not-a-date' }
+    says: is not an ISO date
+  a-sum-over-a-misspelled-dimension-is-refused:
+    why: "A dim kwarg that names nothing was a silent no-op: sum(p, over=snapshto) used to load."
+    spec: *kwarg
+    patch: { constraints.c.expression: "sum(p, over=snapshto) == load" }
+    says: ["correct the spelling", "sum(over=snapshto)"]
+  a-sum-over-a-list-with-a-misspelled-dimension-is-refused:
+    why: "A dim kwarg that names nothing was a silent no-op: sum(p, over=snapshto) used to load."
+    spec: *kwarg
+    patch: { constraints.c.expression: "sum(p, over=[generator, snapshto]) == 1" }
+    says: ["correct the spelling", "sum(over=snapshto)"]
+  a-sum-by-a-dimension-rather-than-a-column-is-refused:
+    why: "A dim kwarg that names nothing was a silent no-op: sum(p, over=snapshto) used to load."
+    spec: *kwarg
+    patch: { constraints.c.expression: "sum(p, over=generator, by=bus) == load" }
+    says: ["'bus' is a dimension with no members and no mappings", "Columns over 'bus': ['generator[bus]']"]
+  a-sum-by-a-column-of-a-misspelled-dimension-is-refused:
+    why: "A dim kwarg that names nothing was a silent no-op: sum(p, over=snapshto) used to load."
+    spec: *kwarg
+    patch: { constraints.c.expression: "sum(p, over=generator, by=generatr[bus]) == load" }
+    says: ["does not name a dimension", "Did you mean 'generator'?"]
+  a-shift-along-a-misspelled-dimension-is-refused:
+    why: "A dim kwarg that names nothing was a silent no-op: sum(p, over=snapshto) used to load."
+    spec: *kwarg
+    patch: { constraints.c.expression: "shift(p, along=snapshto, offset=1) == load" }
+    says: ["does not name a declared dimension"]
