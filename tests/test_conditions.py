@@ -160,10 +160,7 @@ def test_check_notes_the_named_condition_a_fragment_reads():
             id='a-reader-that-states-less-than-the-frame',
         ),
         pytest.param(
-            varied(
-                RAMPING,
-                **{'given.conditions': {}, 'given.parameters.stands': {'dims': FRAME, 'dtype': 'bool'}},
-            ),
+            varied(RAMPING, **{'given.conditions': {}, 'given.parameters.stands': {'dims': FRAME, 'dtype': 'bool'}}),
             "reads 'stands' as a given parameter, where '#1' introduces it under 'conditions:'",
             id='a-mask-read-as-a-parameter',
         ),
@@ -246,10 +243,7 @@ SOME_TECH = {'dim': 'tech', 'missing': 'absent'}
 FLEET: dict[str, Any] = {
     'dimensions': {'unit': {}, 'tech': {}},
     'conditions': {'is_a': {'condition': "kind == 'a'"}},
-    'mappings': {
-        'unit': {'tech': SOME_TECH, 'backup': SOME_TECH},
-        'tech': {'parent': SOME_TECH},
-    },
+    'mappings': {'unit': {'tech': SOME_TECH, 'backup': SOME_TECH}, 'tech': {'parent': SOME_TECH}},
     'parameters': {'kind': {'dims': ['tech'], 'dtype': 'str', 'missing': 'absent'}, 'cap': {'dims': ['unit']}},
     'variables': {'p': {'dims': ['unit']}},
     'constraints': {'c': {'dims': ['unit'], 'expression': 'p >= 0'}},
@@ -266,9 +260,7 @@ def refusals(spec: Spec, cases: dict[str, str]) -> list[str]:
     namespace = Namespace(spec)
     return list(
         overlapping(
-            {name: _mask(when, namespace, name) for name, when in cases.items()},
-            namespace.dtypes,
-            namespace.defaults,
+            {name: _mask(when, namespace, name) for name, when in cases.items()}, namespace.dtypes, namespace.defaults
         )
     )
 
@@ -395,8 +387,7 @@ class TestProvesApart:
             pytest.param({'boundary': 'position(snapshot) == 0'}, id='boundary'),
             pytest.param({'modular': 'cyclic'}, id='modular'),
             pytest.param(
-                {'always_on': 'not committable', 'boundary': 'committable and position(snapshot) == 0'},
-                id='always_on',
+                {'always_on': 'not committable', 'boundary': 'committable and position(snapshot) == 0'}, id='always_on'
             ),
         ],
     )
@@ -675,8 +666,7 @@ class TestMappingWithNoLabel:
         'cases',
         [
             pytest.param(
-                {'same': 'not line[bus0] == line[bus1]', 'different': 'not line[bus0] != line[bus1]'},
-                id='two-columns',
+                {'same': 'not line[bus0] == line[bus1]', 'different': 'not line[bus0] != line[bus1]'}, id='two-columns'
             ),
             pytest.param(
                 {'north': "not line[bus0] == 'north'", 'elsewhere': "not line[bus0] != 'north'"},

@@ -49,11 +49,7 @@ GENERATED: list[tuple[str, Path, Callable[[str], str], str]] = [
 ]
 
 
-@pytest.mark.parametrize(
-    ('path', 'render', 'tool'),
-    [row[1:] for row in GENERATED],
-    ids=[row[0] for row in GENERATED],
-)
+@pytest.mark.parametrize(('path', 'render', 'tool'), [row[1:] for row in GENERATED], ids=[row[0] for row in GENERATED])
 def test_the_generated_page_is_current(path: Path, render: Callable[[str], str], tool: str):
     text = path.read_text()
     assert render(text) == text, (
@@ -154,9 +150,7 @@ def _site_markdown():
 
 
 @pytest.mark.parametrize(
-    'page',
-    sorted(p for p in (ROOT / 'docs').rglob('*.md') if _FENCED_MATH.search(p.read_text())),
-    ids=lambda p: p.stem,
+    'page', sorted(p for p in (ROOT / 'docs').rglob('*.md') if _FENCED_MATH.search(p.read_text())), ids=lambda p: p.stem
 )
 def test_the_site_renders_the_math_the_page_prints_for_github(page: Path):
     source = page.read_text()
@@ -201,9 +195,7 @@ def test_the_extension_rewrites_math_and_nothing_that_only_quotes_it(source: str
 
 
 @pytest.mark.parametrize(
-    'page',
-    sorted(p for p in (ROOT / 'docs').rglob('*.md') if '{{ mathspec.' in p.read_text()),
-    ids=lambda p: p.stem,
+    'page', sorted(p for p in (ROOT / 'docs').rglob('*.md') if '{{ mathspec.' in p.read_text()), ids=lambda p: p.stem
 )
 def test_the_site_substitutes_every_version_placeholder(page: Path):
     text = re.sub(r'<[^>]+>', '', _site_markdown().convert(page.read_text()))

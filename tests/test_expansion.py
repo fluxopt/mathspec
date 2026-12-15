@@ -32,11 +32,7 @@ from tests.fixtures import (
     where_of,
 )
 
-WEIGHTED_SUM = {
-    'args': ['array', 'weights'],
-    'kwargs': ['over'],
-    'template': 'sum(array * weights, over=over)',
-}
+WEIGHTED_SUM = {'args': ['array', 'weights'], 'kwargs': ['over'], 'template': 'sum(array * weights, over=over)'}
 
 spec = partial(spec_of, DISPATCH_MODEL)
 
@@ -646,11 +642,7 @@ def test_a_file_adds_its_own_part_as_a_term_of_what_it_reads():
 
 def test_a_cased_term_is_added_like_any_other():
     cased = _demand(
-        body={
-            'dims': BUS_FRAME,
-            'cases': {'peak': {'when': 'load > 5', 'expression': '-load'}},
-            'otherwise': '0',
-        }
+        body={'dims': BUS_FRAME, 'cases': {'peak': {'when': 'load > 5', 'expression': '-load'}}, 'otherwise': '0'}
     )
     composed = merge([BALANCE, cased, FLEET])
     assert composed.expressions['injection'].expression == 'demand_injection + generator_injection'

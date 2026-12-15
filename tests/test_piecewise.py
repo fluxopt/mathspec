@@ -312,10 +312,7 @@ def test_every_check_has_a_sentence(suffix):
 #: A curve only some members have: the frame is two dims, and the mask names one of them.
 MASKED = varied(
     TWO_DIM,
-    **{
-        'parameters.has_curve': {'dims': ['generator'], 'dtype': 'bool'},
-        'piecewise.cost_curve.where': 'has_curve',
-    },
+    **{'parameters.has_curve': {'dims': ['generator'], 'dtype': 'bool'}, 'piecewise.cost_curve.where': 'has_curve'},
 )
 #: The same mask on the block that states its curve as segment lines, which emits no weights to inherit one.
 LP_WHERE = varied(
@@ -480,7 +477,7 @@ def _walk(**written: object) -> dict[str, object]:
             r"activity 'u' is over \['bp'\], which is not in dims: \['snapshot'\]",
             {'variables.u.dims': ['snapshot']},
             id='a-gate-over-the-breakpoint-dim',
-        ),
+        )
     ],
 )
 def test_a_refusal_suggests_a_rewrite_that_loads(model, refused, match, rewrite):
@@ -565,11 +562,7 @@ def test_a_gate_read_through_a_mapping_prints_as_the_read():
 
 #: fluxopt's system: only some generators run on a curve, and the rest have none at all.
 CURVED = varied(
-    WALKED,
-    **{
-        'parameters.curved': {'dims': ['generator'], 'dtype': 'bool'},
-        'piecewise.coupling.where': 'curved',
-    },
+    WALKED, **{'parameters.curved': {'dims': ['generator'], 'dtype': 'bool'}, 'piecewise.coupling.where': 'curved'}
 )
 
 
@@ -642,10 +635,7 @@ def test_a_ragged_mask_reaches_a_walked_link_as_the_count_of_its_curves_breakpoi
         spec_of(
             WALKED,
             **WALKED_RAGGED,
-            **{
-                'parameters.reach': {'dims': ['generator', 'bp'], 'dtype': 'bool'},
-                'piecewise.coupling.where': 'reach',
-            },
+            **{'parameters.reach': {'dims': ['generator', 'bp'], 'dtype': 'bool'}, 'piecewise.coupling.where': 'reach'},
         )
     )
     assert expanded.variables['coupling_lam'].where == 'reach'
@@ -689,9 +679,7 @@ def test_a_mask_over_part_of_what_a_walk_reads_at_reaches_the_walked_row_through
     ('patch', 'match'),
     [
         pytest.param(
-            {'variables.power.dims': ['flow', 'snapshot', 'period']},
-            r'is over \[.period.\]',
-            id='finer-than-its-row',
+            {'variables.power.dims': ['flow', 'snapshot', 'period']}, r'is over \[.period.\]', id='finer-than-its-row'
         ),
         pytest.param(
             {
@@ -723,10 +711,7 @@ def test_a_period_the_curve_and_its_links_both_carry_loads():
             **{
                 'dimensions.period': {'dtype': 'int'},
                 'parameters.load': {'dims': ['snapshot', 'period']},
-                'constraints.balance': {
-                    'dims': ['snapshot', 'period'],
-                    'expression': 'sum(power, over=flow) == load',
-                },
+                'constraints.balance': {'dims': ['snapshot', 'period'], 'expression': 'sum(power, over=flow) == load'},
                 'variables.power.dims': ['flow', 'snapshot', 'period'],
                 'variables.fuel.dims': ['generator', 'snapshot', 'period'],
                 'piecewise.coupling.dims': ['generator', 'snapshot', 'period'],
@@ -740,10 +725,7 @@ def test_a_period_the_curve_and_its_links_both_carry_loads():
 #: Three quantities on one curve, two of them bounded rather than pinned.
 THREE_WAY = varied(
     raw_of(NONCONVEX_YAML),
-    **{
-        'parameters.bp_z': {'dims': ['bp']},
-        'variables.heat': {'dims': ['snapshot'], 'bounds': {'lower': 0}},
-    },
+    **{'parameters.bp_z': {'dims': ['bp']}, 'variables.heat': {'dims': ['snapshot'], 'bounds': {'lower': 0}}},
 )
 
 

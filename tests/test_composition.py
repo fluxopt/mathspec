@@ -30,10 +30,7 @@ SUPPLY = {
     'parameters': {'gen_cost': {'dims': ['generator']}, 'gen_p_max': {'dims': ['generator']}},
     'variables': {'gen_p': {'dims': ['snapshot', 'generator'], 'bounds': {'lower': 0, 'upper': 'gen_p_max'}}},
     'constraints': {
-        'gen_injects': {
-            'dims': ['snapshot', 'generator'],
-            'expression': 'at(flow, by=generator[port]) == gen_p',
-        }
+        'gen_injects': {'dims': ['snapshot', 'generator'], 'expression': 'at(flow, by=generator[port]) == gen_p'}
     },
     'objective': {'sense': 'minimize', 'expression': 'sum(gen_p * gen_cost)'},
 }
@@ -52,10 +49,7 @@ DEMAND = {
     'given': {'variables': {'flow': {'dims': ['snapshot', 'port']}}},
     'parameters': {'dem_load': {'dims': ['snapshot', 'demand']}},
     'constraints': {
-        'dem_withdraws': {
-            'dims': ['snapshot', 'demand'],
-            'expression': 'at(flow, by=demand[port]) == -dem_load',
-        }
+        'dem_withdraws': {'dims': ['snapshot', 'demand'], 'expression': 'at(flow, by=demand[port]) == -dem_load'}
     },
 }
 
@@ -76,9 +70,7 @@ def _priced(name: str) -> dict[str, object]:
         'parameters': {f'{name}_cost': {'dims': [name]}},
         'variables': {f'{name}_p': {'dims': [name], 'bounds': {'lower': 0}}},
         'given': {'expressions': {'total_cost': {'dims': []}}},
-        'expressions': {
-            f'{name}_spend': {'expression': f'sum({name}_p * {name}_cost)', 'adds_to': 'total_cost'},
-        },
+        'expressions': {f'{name}_spend': {'expression': f'sum({name}_p * {name}_cost)', 'adds_to': 'total_cost'}},
     }
 
 
@@ -315,8 +307,7 @@ def test_a_stale_removal_is_refused():
 )
 def test_a_null_field_takes_its_default(patch, field, default):
     base = varied(
-        DISPATCH_MODEL,
-        **{'description': 'dispatch', 'variables.p.where': 'p_max > 0', 'variables.p.domain': 'integer'},
+        DISPATCH_MODEL, **{'description': 'dispatch', 'variables.p.where': 'p_max > 0', 'variables.p.domain': 'integer'}
     )
     laid = override(base, [patch])
     assert field(laid) == default
@@ -433,14 +424,10 @@ def test_a_patch_that_says_a_dimension_is_not_ordered_is_refused(restated):
             id='declared-as-something-else',
         ),
         pytest.param(
-            {'dimensions': {'snapshot': {}}},
-            'a field the patch leaves out reads as its default',
-            id='restated-in-part',
+            {'dimensions': {'snapshot': {}}}, 'a field the patch leaves out reads as its default', id='restated-in-part'
         ),
         pytest.param(
-            {'dimensions': {'snapshot': None}},
-            'remove the entries written over it one at a time',
-            id='removed',
+            {'dimensions': {'snapshot': None}}, 'remove the entries written over it one at a time', id='removed'
         ),
     ],
 )
@@ -451,11 +438,7 @@ def test_a_patch_that_rewrites_a_dimension_is_refused(patch, says):
 
 
 @pytest.mark.parametrize(
-    'restated',
-    [
-        pytest.param({}, id='no-field'),
-        pytest.param({'dim': 'snapshot'}, id='another-dimension'),
-    ],
+    'restated', [pytest.param({}, id='no-field'), pytest.param({'dim': 'snapshot'}, id='another-dimension')]
 )
 def test_a_patch_that_restates_a_mapping_apart_is_refused_with_the_rewrite(restated):
     with pytest.raises(LanguageError, match=r"patch '#1' declares the mapping 'port\[bus\]'") as raised:
@@ -824,8 +807,7 @@ def test_a_given_expression_a_sibling_introduces_as_a_variable_is_refused():
         'variables': {**INJECTOR['variables'], 'injection': {'dims': ['snapshot', 'bus']}},
     }
     with pytest.raises(
-        LanguageError,
-        match=r"reads 'injection' as a given expression, where '#2' introduces it under 'variables:'",
+        LanguageError, match=r"reads 'injection' as a given expression, where '#2' introduces it under 'variables:'"
     ):
         merge([BALANCE, as_column])
 
@@ -842,7 +824,7 @@ UNIT = {
     },
     'conditions': {'unit_on': {'condition': 'unit_p_max > 0'}},
     'variables': {
-        'unit_p': {'dims': ['snapshot', 'unit'], 'where': 'unit_on', 'bounds': {'lower': 0, 'upper': 'unit_p_max'}},
+        'unit_p': {'dims': ['snapshot', 'unit'], 'where': 'unit_on', 'bounds': {'lower': 0, 'upper': 'unit_p_max'}}
     },
     'expressions': {
         'unit_spend': {'expression': 'sum(unit_p * unit_cost)', 'adds_to': 'total_cost'},
@@ -855,10 +837,7 @@ UNIT = {
         'unit_at_end': 'sum(unit_p, over=unit, by=unit[bus0])',
     },
     'constraints': {
-        'unit_ramp': {
-            'dims': ['snapshot', 'unit'],
-            'expression': 'unit_p - unit_previous\n<= unit_twice(unit_p_max)',
-        },
+        'unit_ramp': {'dims': ['snapshot', 'unit'], 'expression': 'unit_p - unit_previous\n<= unit_twice(unit_p_max)'}
     },
     'assumptions': {'unit_bounded': {'holds': 'unit_p_max < 1000', 'where': 'unit_on'}},
     'macros': {
@@ -933,9 +912,7 @@ COST = {
         ),
         pytest.param(lambda s: list(s['expressions']['Generator_previous']['cases']), ['unit_p'], id='case-label'),
         pytest.param(
-            lambda s: s['macros']['Generator_twice'],
-            {'args': ['unit_p'], 'template': '2 * unit_p'},
-            id='macro-formal',
+            lambda s: s['macros']['Generator_twice'], {'args': ['unit_p'], 'template': '2 * unit_p'}, id='macro-formal'
         ),
     ],
 )

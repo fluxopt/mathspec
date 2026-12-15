@@ -36,15 +36,7 @@ from mathspec.program import (
     WindowSum,
     children,
 )
-from tests.fixtures import (
-    EXAMPLES,
-    SMALL_MODEL,
-    SPECS,
-    expression_of,
-    spec_of,
-    varied,
-    where_of,
-)
+from tests.fixtures import EXAMPLES, SMALL_MODEL, SPECS, expression_of, spec_of, varied, where_of
 
 if TYPE_CHECKING:
     from mathspec.spec import Spec
@@ -92,10 +84,7 @@ BASE = {
     },
     'variables': {'p': {'dims': ['snapshot', 'generator'], 'bounds': {'lower': 0, 'upper': 'p_max'}}},
     'constraints': {
-        'balance': {
-            'dims': ['snapshot', 'bus'],
-            'expression': 'sum(p, over=generator, by=generator[bus]) == load',
-        }
+        'balance': {'dims': ['snapshot', 'bus'], 'expression': 'sum(p, over=generator, by=generator[bus]) == load'}
     },
     'objective': {'sense': 'minimize', 'expression': 'sum(p * cost)'},
 }
@@ -152,7 +141,7 @@ def test_a_bare_name_reaches_the_variable_a_dual_the_same_named_constraint():
             DimensionError,
             r"the operand is over 'generator' and not over 'snapshot'.*sum\(at\(cost, by=gen_zone\[generator\]\)",
             id='a-grouped-sum-needs-the-keys-it-joins-on',
-        ),
+        )
     ],
 )
 def test_an_expression_over_the_wrong_dims_is_refused(expr, error, match):
@@ -744,7 +733,7 @@ FLAT: dict[str, Any] = {
         'balance': {
             'dims': ['bus', 'snapshot'],
             'expression': 'sum(flow, over=[unit, port], by=connection[bus]) == load',
-        },
+        }
     },
 }
 _PAIRS = ['unit', 'port', 'snapshot']

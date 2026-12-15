@@ -37,11 +37,7 @@ SPECS = [path for path in sorted(EXAMPLES.rglob('*.yaml')) if not {'symbols', 'v
 #: example's own vocabulary.
 DISPATCH_MODEL: dict[str, Any] = {
     'dimensions': {'snapshot': {'dtype': 'int', 'ordered': True}, 'generator': {'dtype': 'str'}},
-    'parameters': {
-        'p_max': {'dims': ['generator']},
-        'cost': {'dims': ['generator']},
-        'load': {'dims': ['snapshot']},
-    },
+    'parameters': {'p_max': {'dims': ['generator']}, 'cost': {'dims': ['generator']}, 'load': {'dims': ['snapshot']}},
     'variables': {'p': {'dims': ['snapshot', 'generator'], 'bounds': {'lower': 0, 'upper': 'p_max'}}},
     'constraints': {'balance': {'dims': ['snapshot'], 'expression': 'sum(p, over=generator) == load'}},
     'objective': {'sense': 'minimize', 'expression': 'sum(p * cost)'},

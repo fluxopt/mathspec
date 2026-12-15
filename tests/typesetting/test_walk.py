@@ -154,10 +154,7 @@ def test_a_dual_prints_the_constraint_symbol_not_a_same_named_variable(name: For
     """`dual(c)` subscripts λ from a map of its own, so a variable sharing the constraint's name — a legal collision, constraints sit outside the flat namespace (#74) — cannot lend the dual its italic letter."""
     model = varied(
         DISPATCH_MODEL,
-        **{
-            'variables.balance': {'dims': ['snapshot'], 'bounds': {'lower': 0}},
-            'expressions.mp': 'dual(balance)',
-        },
+        **{'variables.balance': {'dims': ['snapshot'], 'bounds': {'lower': 0}}, 'expressions.mp': 'dual(balance)'},
     )
     text = typeset(model, name, legend=False)
     assert fmt.subscript(fmt.operators['dual'], [fmt.upright('balance'), 't']) in text, (
@@ -473,7 +470,7 @@ _NESTED = varied(
         'expressions.headroom.cases.opening.expression': 'p',
         'expressions.opening_cost.dims': ['snapshot', 'generator'],
         'expressions.opening_cost.cases': {
-            'opening': {'when': 'position(snapshot) == 0', 'expression': 'headroom * cost'},
+            'opening': {'when': 'position(snapshot) == 0', 'expression': 'headroom * cost'}
         },
         'expressions.opening_cost.otherwise': 0,
         'constraints.spare.expression': 'p <= opening_cost',
@@ -810,9 +807,7 @@ def test_a_table_spells_the_names_the_expansion_declares_and_no_other(patch):
     [
         pytest.param({'names': {'p_maxx': 'x'}}, "Did you mean 'p_max'", id='a-misspelled-name'),
         pytest.param(
-            {'dimensions': {'generatr': {'index': 'g'}}},
-            "Did you mean 'generator'",
-            id='a-misspelled-dimension',
+            {'dimensions': {'generatr': {'index': 'g'}}}, "Did you mean 'generator'", id='a-misspelled-dimension'
         ),
         pytest.param({'symbols': {'p': 'x'}}, 'unknown section', id='an-unknown-section'),
         pytest.param(

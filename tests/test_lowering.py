@@ -80,11 +80,7 @@ G = DimensionTable((('g', 'g'), ('h', 'h'), ('z', 'z')), ('g',))
 #: and two mappings of one of them.
 SHAPES_MODEL = varied(
     SMALL_MODEL,
-    **{
-        'dimensions.z': {'dtype': 'str'},
-        'mappings.g.z': {'dim': 'z'},
-        'parameters.lead': {'dims': [], 'dtype': 'int'},
-    },
+    **{'dimensions.z': {'dtype': 'str'}, 'mappings.g.z': {'dim': 'z'}, 'parameters.lead': {'dims': [], 'dtype': 'int'}},
 )
 
 
@@ -192,14 +188,7 @@ def test_an_unknown_where_name_is_an_error_at_lowering_too(dispatch_spec):
             id='a-mapping-is-read-at-its-subject-and-a-position-at-its-own-dim',
         ),
         pytest.param('p', 'k > 0', set(), 1, 1, id='a-scalar-parameter-is-read-at-no-coordinate'),
-        pytest.param(
-            'p',
-            'flag and (c > 0 or k > 0)',
-            {'g'},
-            2,
-            3,
-            id='atoms-cross-the-or-that-conjuncts-stop-at',
-        ),
+        pytest.param('p', 'flag and (c > 0 or k > 0)', {'g'}, 2, 3, id='atoms-cross-the-or-that-conjuncts-stop-at'),
     ],
 )
 def test_a_lowered_mask_answers_its_dims_conjuncts_and_atoms(variable, where, dims, conjuncts, atoms):
@@ -292,11 +281,7 @@ def test_a_condition_read_through_a_mapping_is_lowered_and_keeps_the_table_in_re
             SHAPES_MODEL,
             **{
                 'parameters.zcap': {'dims': ['z']},
-                'constraints.w': {
-                    'dims': ['g'],
-                    'where': 'at(zcap <= 0.5 * k, by=g[z])',
-                    'expression': 'p <= c',
-                },
+                'constraints.w': {'dims': ['g'], 'where': 'at(zcap <= 0.5 * k, by=g[z])', 'expression': 'p <= c'},
             },
         )
     ).program
@@ -413,11 +398,7 @@ X, P, ZERO, Q = (
 NESTED = Add(
     X,
     Cases(
-        (
-            Region(OUTER, Cases((Region(INNER, P), Region(~INNER, ZERO)), dims=('g',))),
-            Region(~OUTER, Q),
-        ),
-        dims=('g',),
+        (Region(OUTER, Cases((Region(INNER, P), Region(~INNER, ZERO)), dims=('g',))), Region(~OUTER, Q)), dims=('g',)
     ),
     dims=('g',),
 )
@@ -449,7 +430,7 @@ def test_the_mappings_of_a_dimension_are_one_table():
     ).program
 
     assert program.dimension_tables == {
-        'g': DimensionTable((('g', 'g'), ('bus', 'bus'), ('season', 'season')), ('g',)),
+        'g': DimensionTable((('g', 'g'), ('bus', 'bus'), ('season', 'season')), ('g',))
     }, 'one dimension table under the name of the subject, its key column first, the mappings sorted'
     assert program.dimension_tables['g'].values == ('bus', 'season'), 'and it says what its key determines'
     assert program.dimensions['g'] == Dimension(dtype='str'), 'a dimension carries its dtype and no mapping'

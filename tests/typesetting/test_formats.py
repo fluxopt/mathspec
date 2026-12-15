@@ -78,20 +78,8 @@ ESCAPED = {
         r'\textasciitilde{} \textasciicircum{} \textbackslash{}',
         r'*star* @ref <label> a/b [x] \texttt{raw}',
     ),
-    'typst': (
-        r'link\_to',
-        r'100% & \#1',
-        r'\$5 {net}',
-        r'\~ ^ \\',
-        r'\*star\* \@ref \<label\> a\/b \[x\] `raw`',
-    ),
-    'markdown': (
-        r'link\_to',
-        r'100% & \#1',
-        r'\$5 {net}',
-        r'\~ ^ \\',
-        r'\*star\* @ref \<label\> a/b \[x\] `raw`',
-    ),
+    'typst': (r'link\_to', r'100% & \#1', r'\$5 {net}', r'\~ ^ \\', r'\*star\* \@ref \<label\> a\/b \[x\] `raw`'),
+    'markdown': (r'link\_to', r'100% & \#1', r'\$5 {net}', r'\~ ^ \\', r'\*star\* @ref \<label\> a/b \[x\] `raw`'),
 }
 
 

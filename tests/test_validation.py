@@ -62,10 +62,7 @@ class TestDimensionWithOneOf:
 
     @pytest.mark.parametrize(
         'entry',
-        [
-            pytest.param({'one_of': ['north', 'south']}, id='a-one-of'),
-            pytest.param({'dtype': 'str'}, id='no-one-of'),
-        ],
+        [pytest.param({'one_of': ['north', 'south']}, id='a-one-of'), pytest.param({'dtype': 'str'}, id='no-one-of')],
     )
     def test_the_spec_written_back_out_reads_as_itself(self, entry):
         spec = _spec(**{'dimensions.h': entry})
@@ -128,11 +125,7 @@ class TestWhereSideIsReadInResolution:
             pytest.param({'macros.half': {'args': ['x'], 'template': 'x / 2'}}, 'c <= half(k)', id='a-macro'),
             pytest.param({'expressions.e': 'c * 2'}, 'e > 0', id='a-named-expression-on-the-left'),
             pytest.param({'expressions.e': 'c * 2'}, 'k < e', id='a-named-expression-on-the-right'),
-            pytest.param(
-                {'parameters.d': {'dims': ['h']}},
-                'c <= at(d, by=g[h])',
-                id='a-lookup-through-a-mapping',
-            ),
+            pytest.param({'parameters.d': {'dims': ['h']}}, 'c <= at(d, by=g[h])', id='a-lookup-through-a-mapping'),
             pytest.param(
                 {}, 'c - shift(c, along=g, offset=1, edge=0) <= k AND position(g) > 0', id='a-translation-with-its-edge'
             ),
@@ -351,12 +344,7 @@ def _headroom(entry: dict[str, Any]) -> dict[str, Any]:
 def _cased(cases: dict[str, Any] | None = None, **entry: Any) -> dict[str, Any]:
     """`_headroom` over a cased entry: `OPENING` or *cases*, an `otherwise:` of 0, and *entry* on top."""
     return _headroom(
-        {
-            'dims': ['snapshot', 'generator'],
-            'cases': OPENING if cases is None else cases,
-            'otherwise': 0,
-            **entry,
-        }
+        {'dims': ['snapshot', 'generator'], 'cases': OPENING if cases is None else cases, 'otherwise': 0, **entry}
     )
 
 
@@ -452,16 +440,7 @@ class TestNumberIsAnExpression:
 class TestAnEntryIsNamed:
     """An entry's key must be a name the expression grammar could write."""
 
-    SECTIONS = (
-        'dimensions',
-        'parameters',
-        'variables',
-        'expressions',
-        'macros',
-        'constraints',
-        'piecewise',
-        'sos',
-    )
+    SECTIONS = ('dimensions', 'parameters', 'variables', 'expressions', 'macros', 'constraints', 'piecewise', 'sos')
 
     ENTRIES: ClassVar[dict[str, Any]] = {
         'dimensions': {'dtype': 'str'},
@@ -615,10 +594,7 @@ _MASKED = {
 
 
 def test_a_masked_parameter_is_not_read_as_its_fill_outside_the_mask():
-    cases = {
-        'low': {'when': 'NOT cost > -1', 'expression': 1},
-        'high': {'when': 'NOT cost < 1', 'expression': 2},
-    }
+    cases = {'low': {'when': 'NOT cost > -1', 'expression': 1}, 'high': {'when': 'NOT cost < 1', 'expression': 2}}
     patch = {
         'parameters.cost': {'dims': ['g', 'h'], 'missing': 0},
         'expressions.level': {'dims': ['g', 'h'], 'cases': cases, 'otherwise': 0},
@@ -678,10 +654,7 @@ def _up(fill: dict[str, Any], otherwise: Any, a: str, b: str) -> dict[str, Any]:
     return varied(
         _UP,
         **{
-            'parameters.cap': {
-                'dims': ['tech'],
-                'missing': {'by': 'tech[kind]', 'fill': fill, 'otherwise': otherwise},
-            },
+            'parameters.cap': {'dims': ['tech'], 'missing': {'by': 'tech[kind]', 'fill': fill, 'otherwise': otherwise}},
             'expressions.e': {'dims': ['tech'], 'cases': cases, 'otherwise': 0},
         },
     )
@@ -726,8 +699,7 @@ def test_cases_apart_under_readings_of_several_parameters_load():
 
 
 @pytest.mark.parametrize(
-    ('fill', 'otherwise'),
-    [pytest.param({'x': 0}, 1, id='per-label'), pytest.param(None, 0, id='plain')],
+    ('fill', 'otherwise'), [pytest.param({'x': 0}, 1, id='per-label'), pytest.param(None, 0, id='plain')]
 )
 def test_cases_over_the_budget_without_the_readings_get_the_plain_message(fill, otherwise):
     names = ['q0', 'q1', 'q2', 'q3']
@@ -801,11 +773,7 @@ def test_a_dimension_with_members_says_whether_every_combination_is_listed(decla
 #: dimension for the two formulations; neither declares its order.
 UNORDERED: dict[str, Any] = {
     'dimensions': {'t': {'dtype': 'int'}, 'bp': {'dtype': 'int'}},
-    'parameters': {
-        'on': {'dims': ['t'], 'dtype': 'bool'},
-        'bp_x': {'dims': ['bp']},
-        'bp_y': {'dims': ['bp']},
-    },
+    'parameters': {'on': {'dims': ['t'], 'dtype': 'bool'}, 'bp_x': {'dims': ['bp']}, 'bp_y': {'dims': ['bp']}},
     'variables': {
         'x': {'dims': ['t'], 'bounds': {'lower': 0, 'upper': 1}},
         'y': {'dims': ['t'], 'bounds': {'lower': 0, 'upper': 1}},
@@ -815,14 +783,10 @@ UNORDERED: dict[str, Any] = {
 
 _READS_ORDER = [
     pytest.param(
-        {'constraints.c': {'dims': ['t'], 'expression': 'x <= shift(x, along=t, offset=1, edge=0)'}},
-        't',
-        id='shift',
+        {'constraints.c': {'dims': ['t'], 'expression': 'x <= shift(x, along=t, offset=1, edge=0)'}}, 't', id='shift'
     ),
     pytest.param(
-        {'constraints.c': {'dims': ['t'], 'expression': 'x <= sum_back(y, along=t, window=2)'}},
-        't',
-        id='sum_back',
+        {'constraints.c': {'dims': ['t'], 'expression': 'x <= sum_back(y, along=t, window=2)'}}, 't', id='sum_back'
     ),
     pytest.param(
         {'constraints.c': {'dims': ['t'], 'where': 'shift(on, along=t, offset=1)', 'expression': 'x <= 0'}},
@@ -830,9 +794,7 @@ _READS_ORDER = [
         id='a-where-shift',
     ),
     pytest.param(
-        {'constraints.c': {'dims': ['t'], 'where': 'position(t) == 0', 'expression': 'x <= 0'}},
-        't',
-        id='position',
+        {'constraints.c': {'dims': ['t'], 'where': 'position(t) == 0', 'expression': 'x <= 0'}}, 't', id='position'
     ),
     pytest.param({'conditions.first': 'position(t) == 0'}, 't', id='a-mask-condition'),
     pytest.param(
@@ -1083,9 +1045,7 @@ def test_an_operand_is_spelled_as_a_file_writes_it(expression: str, text: str):
 
 #: ``h`` is the target of ``lk`` and nothing else reaches it; ``g`` is an axis.
 TARGET_ONLY = varied(
-    SMALL_MODEL,
-    variables={'p': {'dims': ['g']}},
-    objective={'sense': 'minimize', 'expression': 'sum(p * c)'},
+    SMALL_MODEL, variables={'p': {'dims': ['g']}}, objective={'sense': 'minimize', 'expression': 'sum(p * c)'}
 )
 
 #: The same with the mapping gone, so nothing reaches ``h`` at all.
@@ -1300,10 +1260,7 @@ def test_resolving_keeps_the_static_reach_and_what_a_mapping_decides():
         constraints={
             'fixed': {'dims': ['h', 'u'], 'expression': 'p >= shift(p, along=h, offset=-2, edge=0)'},
             'named': {'dims': ['h', 'u'], 'expression': 'p >= shift(p, along=h, offset=width, edge=0)'},
-            'grouped': {
-                'dims': ['h', 'u'],
-                'expression': 'p >= shift(p, along=h, offset=1, within=h[day], edge=0)',
-            },
+            'grouped': {'dims': ['h', 'u'], 'expression': 'p >= shift(p, along=h, offset=1, within=h[day], edge=0)'},
         }
     ).resolved({'width': -1})
     assert verdict.ahead == 2, 'a folded value never narrows what the model reads on its own'
@@ -1345,10 +1302,7 @@ def test_a_mask_counting_a_position_is_reported_and_not_refused():
 
 def test_a_grouping_that_sums_the_axis_away_couples_it():
     program = to_spec(
-        {
-            **BASE,
-            'constraints': {'z': {'dims': ['h', 'zone'], 'expression': 'sum(p, over=u, by=u[zone]) <= cap'}},
-        }
+        {**BASE, 'constraints': {'z': {'dims': ['h', 'zone'], 'expression': 'sum(p, over=u, by=u[zone]) <= cap'}}}
     ).program
     verdict = program.separability['u']
     assert not verdict.windowable, 'the grouping sums u away, so a window of u is a different sum'
@@ -1383,10 +1337,7 @@ def test_a_reduction_over_several_axes_couples_every_one_of_them():
 #: own, `budget` is a row the horizon ties together, and `peak` is a row the
 #: horizon does not index at all.
 BORDER: dict[str, Any] = {
-    'variables': {
-        'p': {'dims': ['h', 'u'], 'bounds': {'lower': 0}},
-        'built': {'dims': ['u'], 'bounds': {'lower': 0}},
-    },
+    'variables': {'p': {'dims': ['h', 'u'], 'bounds': {'lower': 0}}, 'built': {'dims': ['u'], 'bounds': {'lower': 0}}},
     'constraints': {
         'cap': {'dims': ['h', 'u'], 'expression': 'p <= built'},
         'budget': {'dims': ['u'], 'expression': 'sum(p, over=h) <= built'},
