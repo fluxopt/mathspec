@@ -173,34 +173,6 @@ def test_a_malformed_entry_is_refused(model, patch, match):
         expand_piecewise(spec_of(model, **patch))
 
 
-@pytest.mark.parametrize(
-    'patch',
-    [
-        pytest.param({'piecewise.cost_curve.along': 'nope'}, id='along'),
-        pytest.param({'piecewise.cost_curve.dims': ['snapshot', 'nope']}, id='dims'),
-    ],
-)
-def test_an_undeclared_dimension_is_refused_once(patch):
-    with pytest.raises(SchemaError) as exc:
-        spec_of(NONCONVEX_YAML, **patch)
-    assert str(exc.value).splitlines() == [
-        "piecewise 'cost_curve' references undeclared dimension 'nope'. Declare it under 'dimensions:'."
-    ]
-
-
-@pytest.mark.parametrize(
-    ('activity', 'match'),
-    [
-        pytest.param('at(u_unit, by=generator[unit])', 'is not a declared variable', id='a-lookup-through-a-mapping'),
-        pytest.param('shift(u, along=snapshot, offset=1)', 'is neither a variable nor one read', id='a-shifted-gate'),
-        pytest.param('u * 2', 'is neither a variable nor one read', id='an-arithmetic-gate'),
-    ],
-)
-def test_a_gate_that_is_not_a_variable_is_refused(activity, match):
-    with pytest.raises(SchemaError, match=match):
-        expand_piecewise(spec_of(GATED, **{'piecewise.cost_curve.activity': activity}))
-
-
 #: ``lp`` bounded the other way: the same curve read as its lower envelope.
 LP_CONCAVE = varied(
     raw_of(NONCONVEX_YAML),

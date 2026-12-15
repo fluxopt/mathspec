@@ -290,3 +290,16 @@ verdicts:
     says: "link 'power' expression is not over ['leg'], which by: leg[generator] adds"
     unsaid: ["to dims:", "from dims:"]
     rewrite: { piecewise.coupling.links.power: { expression: "at(power, by=leg[flow])", values: bp_leg, by: "leg[generator]" } }
+  a-curve-along-an-undeclared-dimension-is-refused-once:
+    spec: NONCONVEX_YAML
+    patch: { piecewise.cost_curve.along: nope }
+    message: piecewise 'cost_curve' references undeclared dimension 'nope'. Declare it under 'dimensions:'.
+    raises: SchemaError
+  a-curve-over-an-undeclared-dimension-is-refused-once:
+    spec: NONCONVEX_YAML
+    patch: { piecewise.cost_curve.dims: [snapshot, nope] }
+    message: piecewise 'cost_curve' references undeclared dimension 'nope'. Declare it under 'dimensions:'.
+    raises: SchemaError
+  a-gate-looked-up-through-a-mapping-is-refused: { spec: GATED, patch: { piecewise.cost_curve.activity: "at(u_unit, by=generator[unit])" }, says: is not a declared variable, raises: SchemaError }
+  a-shifted-gate-is-refused: { spec: GATED, patch: { piecewise.cost_curve.activity: "shift(u, along=snapshot, offset=1)" }, says: is neither a variable nor one read, raises: SchemaError }
+  an-arithmetic-gate-is-refused: { spec: GATED, patch: { piecewise.cost_curve.activity: u * 2 }, says: is neither a variable nor one read, raises: SchemaError }
