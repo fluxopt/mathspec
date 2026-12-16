@@ -2,21 +2,6 @@
 #
 # SPDX-License-Identifier: MIT
 
-models:
-  kwarg: &kwarg
-    dimensions:
-      snapshot: { dtype: int, ordered: true }
-      bus: { dtype: str }
-      generator: { dtype: str }
-    mappings:
-      generator:
-        bus: { dim: bus }
-    parameters:
-      load: { dims: [snapshot] }
-    variables:
-      p: { dims: [snapshot, generator] }
-    constraints:
-      c: { dims: [snapshot], expression: p <= 1 }
 contract:
   a-bare-sum-of-a-scalar-is-an-error-not-a-noop: { spec: BASE, expression: sum(sum(p)), raises: SchemaError, says: its operand has no dimensions to sum over }
   a-partial-list:
@@ -82,12 +67,12 @@ refusals:
     says: sum() expects sum(<expr>), sum(<expr>, over=<dim>)
   a-sum-over-a-misspelled-dimension-is-refused:
     why: "A dim kwarg that names nothing was a silent no-op: sum(p, over=snapshto) used to load."
-    spec: *kwarg
+    spec: KWARG
     patch: { constraints.c.expression: "sum(p, over=snapshto) == load" }
     says: ["correct the spelling", "sum(over=snapshto)"]
   a-sum-over-a-list-with-a-misspelled-dimension-is-refused:
     why: "A dim kwarg that names nothing was a silent no-op: sum(p, over=snapshto) used to load."
-    spec: *kwarg
+    spec: KWARG
     patch: { constraints.c.expression: "sum(p, over=[generator, snapshto]) == 1" }
     says: ["correct the spelling", "sum(over=snapshto)"]
   a-selection-in-over-beside-by:

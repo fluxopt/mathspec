@@ -2,35 +2,6 @@
 #
 # SPDX-License-Identifier: MIT
 
-models:
-  kwarg: &kwarg
-    dimensions:
-      snapshot: { dtype: int, ordered: true }
-      bus: { dtype: str }
-      generator: { dtype: str }
-    mappings:
-      generator:
-        bus: { dim: bus }
-    parameters:
-      load: { dims: [snapshot] }
-    variables:
-      p: { dims: [snapshot, generator] }
-    constraints:
-      c: { dims: [snapshot], expression: p <= 1 }
-  up: &up
-    dimensions:
-      kind: { one_of: [x, y] }
-      tech: {}
-    mappings:
-      tech:
-        kind: { dim: kind }
-        parent: { dim: tech }
-    variables:
-      p: { dims: [tech] }
-    constraints:
-      c:
-        dims: [tech]
-        expression: p >= e
 contract:
   the-dot-is-legal-on-a-mapping: { spec: BASE, expression: "sum(p, over=generator, by=generator[bus])", dims: [bus, snapshot] }
   a-dim-the-mapping-has-no-column-over-is-summed-after-the-group-by: { spec: BASE, expression: "sum(p, over=[generator, snapshot], by=generator[bus])", dims: [bus] }
@@ -273,7 +244,7 @@ refusals:
     patch: { dimensions.h.one_of: [north, south], parameters.c.missing: { by: "g[h]", fill: { north: 0, south: 0 }, otherwise: 1 }, constraints.cap: { dims: [g], expression: p / c <= 1 } }
     says: 'Constraint ''cap'': the divisor contains ''c'', whose missing: reads 0 under fill: north and fill: south, so a missing row of ''c'' there makes the divisor 0. Change each reading to refused, absent, or a value other than 0, or guard the quotient with a where such as "c > 0".'
   a-parent-and-its-parent:
-    spec: *up
+    spec: UP
     patch:
       {
         parameters.cap: { dims: [tech], missing: { by: "tech[kind]", fill: { x: 0 }, otherwise: 1 } },
@@ -286,7 +257,7 @@ refusals:
       }
     says: cases 'a' and 'b' both claim the value where cap through tech[parent] has no row and reads 0.0, cap through tech[parent] through tech[parent] has no row and reads 1.0.
   a-reading-on-a-literal-and-a-reading-past-it-are-told-apart:
-    spec: *up
+    spec: UP
     patch:
       {
         parameters.cap: { dims: [tech], missing: { by: "tech[kind]", fill: { x: 0 }, otherwise: 0.5 } },
@@ -323,12 +294,12 @@ refusals:
     says: ["'g[h] == h' compares the column 'g[h]' against dimension 'h'", "write at(<operand>, by=g[h])", "write sum(<operand>, over=g, by=g[h])"]
   a-sum-by-a-dimension-rather-than-a-column-is-refused:
     why: "A dim kwarg that names nothing was a silent no-op: sum(p, over=snapshto) used to load."
-    spec: *kwarg
+    spec: KWARG
     patch: { constraints.c.expression: "sum(p, over=generator, by=bus) == load" }
     says: ["'bus' is a dimension with no members and no mappings", "Columns over 'bus': ['generator[bus]']"]
   a-sum-by-a-column-of-a-misspelled-dimension-is-refused:
     why: "A dim kwarg that names nothing was a silent no-op: sum(p, over=snapshto) used to load."
-    spec: *kwarg
+    spec: KWARG
     patch: { constraints.c.expression: "sum(p, over=generator, by=generatr[bus]) == load" }
     says: ["does not name a dimension", "Did you mean 'generator'?"]
   a-number-as-a-value: { patch: { mappings.g.second: { dim: h, missing: 0 } }, says: "missing: 0 on a mapping, which takes refused or absent" }

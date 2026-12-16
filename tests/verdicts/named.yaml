@@ -2,44 +2,6 @@
 #
 # SPDX-License-Identifier: MIT
 
-models:
-  cased-base: &cased-base
-    dimensions:
-      snapshot: { dtype: int, ordered: true }
-      generator: {}
-    parameters:
-      p_max: { dims: [generator] }
-      load: { dims: [snapshot] }
-    variables:
-      p: { dims: [snapshot, generator] }
-  kwarg: &kwarg
-    dimensions:
-      snapshot: { dtype: int, ordered: true }
-      bus: { dtype: str }
-      generator: { dtype: str }
-    mappings:
-      generator:
-        bus: { dim: bus }
-    parameters:
-      load: { dims: [snapshot] }
-    variables:
-      p: { dims: [snapshot, generator] }
-    constraints:
-      c: { dims: [snapshot], expression: p <= 1 }
-  up: &up
-    dimensions:
-      kind: { one_of: [x, y] }
-      tech: {}
-    mappings:
-      tech:
-        kind: { dim: kind }
-        parent: { dim: tech }
-    variables:
-      p: { dims: [tech] }
-    constraints:
-      c:
-        dims: [tech]
-        expression: p >= e
 contract:
   a-condition-that-folds-to-true: { patch: { conditions: { a: "True" } }, says: "folds to true, so it admits every row" }
   a-variable-that-asks-through-a-named-condition-whether-it-exists-is-refused:
@@ -65,13 +27,13 @@ contract:
     patch: { expressions.e: { dims: [g], cases: { wide: { when: c > 2 * k, expression: c }, narrow: { when: c <= 2 * k, expression: k } }, otherwise: 0 } }
     says: ["cannot be told apart before the data arrives: it compares expressions", precompute the test as a boolean parameter]
   folds-to-every-row:
-    spec: *cased-base
+    spec: CASED_BASE
     patch: { expressions.headroom: { dims: [snapshot, generator], cases: { opening: { when: position(snapshot) == 0 OR True, expression: p_max } }, otherwise: 0 } }
     says: no other arm can hold anywhere
     raises: SchemaError
   a-shift-along-a-misspelled-dimension-is-refused:
     why: "A dim kwarg that names nothing was a silent no-op: sum(p, over=snapshto) used to load."
-    spec: *kwarg
+    spec: KWARG
     patch: { constraints.c.expression: "shift(p, along=snapshto, offset=1) == load" }
     says: ["does not name a declared dimension"]
 refusals:
@@ -214,38 +176,38 @@ refusals:
     patch: { variables.p.where: "c > half(k, k)", macros.half: { args: [x], template: x / 2 } }
     says: "Variable 'p': macro 'half' expects 1 positional argument(s), and the call passes 2"
   the-two-forms-do-not-mix-both:
-    spec: *cased-base
+    spec: CASED_BASE
     patch: { expressions.headroom: { expression: load, dims: [snapshot], cases: { opening: { when: position(snapshot) == 0, expression: p_max } }, otherwise: 0 } }
     says: has both `expression:` and `cases:`
     raises: SchemaError
   the-two-forms-do-not-mix-no-dims:
-    spec: *cased-base
+    spec: CASED_BASE
     patch: { expressions.headroom: { cases: { opening: { when: position(snapshot) == 0, expression: p_max } }, otherwise: 0 } }
     says: "`cases:` needs a `dims:`"
     raises: SchemaError
   the-two-forms-do-not-mix-no-otherwise:
-    spec: *cased-base
+    spec: CASED_BASE
     patch: { expressions.headroom: { dims: [snapshot, generator], cases: { opening: { when: position(snapshot) == 0, expression: p_max } } } }
     says: "`cases:` needs an `otherwise:`"
     raises: SchemaError
-  the-two-forms-do-not-mix-otherwise-alone: { spec: *cased-base, patch: { expressions.headroom: { expression: load, otherwise: 0 } }, says: "`otherwise:` needs `cases:`", raises: SchemaError }
+  the-two-forms-do-not-mix-otherwise-alone: { spec: CASED_BASE, patch: { expressions.headroom: { expression: load, otherwise: 0 } }, says: "`otherwise:` needs `cases:`", raises: SchemaError }
   case-without-when:
-    spec: *cased-base
+    spec: CASED_BASE
     patch: { expressions.headroom: { dims: [snapshot, generator], cases: { opening: { expression: p_max } }, otherwise: 0 } }
     says: "expressions.headroom.cases.opening.when: Field required"
     raises: SchemaError
   the-schema-itself-states-the-shape-of-a-case-no-cases:
-    spec: *cased-base
+    spec: CASED_BASE
     patch: { expressions.headroom: { dims: [snapshot, generator], cases: {}, otherwise: 0 } }
     says: "expressions.headroom.cases: Dictionary should have at least 1 item after validation, not 0"
     raises: SchemaError
   a-case-may-not-widen-the-frame:
-    spec: *cased-base
+    spec: CASED_BASE
     patch: { expressions.headroom: { dims: [generator], cases: { gas: { when: generator == 'gas', expression: p_max } }, otherwise: load } }
     says: "otherwise: the value carries dims ['snapshot']"
     raises: DimensionError
   the-fallback-is-not-named-as-a-case:
-    spec: *cased-base
+    spec: CASED_BASE
     patch:
       {
         expressions.headroom: { dims: [snapshot, generator], cases: { opening: { when: position(snapshot) == 0, expression: p_max } }, otherwise: nope },
@@ -278,7 +240,7 @@ refusals:
     patch: { dimensions.kind: { one_of: [end] }, parameters.x_bp.missing: { by: "bp[kind]", fill: { end: refused }, otherwise: refused }, mappings.bp.kind: { dim: kind } }
     says: "parameter 'x_bp' reads a missing row as refused under fill: end and otherwise:, and it is a values parameter of piecewise 'curve' under where: 'x_bp', which sets where each curve ends. Write absent, or a value of its dtype, under each of them."
   cases-that-a-reading-at-another-coordinate-lets-both-claim-are-refused-two-values:
-    spec: *up
+    spec: UP
     patch:
       {
         parameters.cap: { dims: [tech], missing: { by: "tech[kind]", fill: { x: 0 }, otherwise: 1 } },
@@ -286,7 +248,7 @@ refusals:
       }
     says: cases 'a' and 'b' both claim the value where cap has no row and reads 0.0, cap through tech[parent] has no row and reads 1.0.
   cases-with-more-regions-than-the-budget-under-the-readings-are-refused:
-    spec: *up
+    spec: UP
     patch:
       {
         dimensions.kind.one_of: [l0, l1, l2, l3, l4, l5, l6],

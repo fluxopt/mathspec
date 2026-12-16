@@ -2,27 +2,6 @@
 #
 # SPDX-License-Identifier: MIT
 
-models:
-  edges: &edges
-    dimensions:
-      t: { dtype: int, ordered: true }
-      g: { dtype: str, ordered: true }
-    parameters:
-      cap: { dims: [g] }
-      lead: { dims: [g], dtype: int }
-    variables:
-      p: { dims: [t, g], bounds: { lower: 0, upper: 1 } }
-    constraints:
-      k: { dims: [t, g], expression: p <= 1 }
-  cased-base: &cased-base
-    dimensions:
-      snapshot: { dtype: int, ordered: true }
-      generator: {}
-    parameters:
-      p_max: { dims: [generator] }
-      load: { dims: [snapshot] }
-    variables:
-      p: { dims: [snapshot, generator] }
 contract:
   over-names-a-member:
     spec: MODEL
@@ -711,7 +690,7 @@ refusals:
       }
     says: "Dimension 'c2': alias: 'connection' is a dimension with members. Declare 'c2' with the same members instead: c2: {over: [port, unit]}."
   a-when-may-not-test-a-dim-outside-the-frame:
-    spec: *cased-base
+    spec: CASED_BASE
     patch: { expressions.headroom: { dims: [generator], cases: { opening: { when: position(snapshot) == 0, expression: p_max } }, otherwise: 0 } }
     says: where-dimension 'snapshot' reads dims ['snapshot'] outside the declared dims
     raises: DimensionError
@@ -830,49 +809,49 @@ edge:
   a-plain-sum-over-a-list: { spec: BASE, expression: "sum(p, over=[generator, snapshot])", dims: [] }
   a-shift-over-data-with-no-edge:
     why: "A file accepted by one door and refused by the next is the bug these close (#193)."
-    spec: *edges
+    spec: EDGES
     patch: { constraints.k.expression: "p <= shift(cap, along=g, offset=1)" }
     says: "leaves the vacated positions with no value"
     raises: SchemaError
   a-named-offset-with-no-edge:
     why: "A file accepted by one door and refused by the next is the bug these close (#193)."
-    spec: *edges
+    spec: EDGES
     patch: { constraints.k.expression: "p <= shift(p, along=t, offset=lead)" }
     says: "a named offset cannot leave its vacated positions absent yet"
     raises: SchemaError
   a-nonzero-edge-over-a-variable:
     why: "A file accepted by one door and refused by the next is the bug these close (#193)."
-    spec: *edges
+    spec: EDGES
     patch: { constraints.k.expression: "p <= shift(p, along=t, offset=1, edge=2)" }
     says: "over a variable only edge=0 is allowed"
     raises: SchemaError
   a-numeric-edge-on-a-window:
     why: "A file accepted by one door and refused by the next is the bug these close (#193)."
-    spec: *edges
+    spec: EDGES
     patch: { constraints.k.expression: "p <= sum_back(p, along=t, window=2, edge=0)" }
     says: "takes 'wrap' or nothing"
     raises: SchemaError
   a-fractional-amount:
     why: "A file accepted by one door and refused by the next is the bug these close (#193)."
-    spec: *edges
+    spec: EDGES
     patch: { constraints.k.expression: "p <= shift(p, along=t, offset=1.5, edge='wrap')" }
     says: "must be a whole number"
     raises: SchemaError
   a-zero-window:
     why: "A negative literal once slipped past the load-time test (#222)."
-    spec: *edges
+    spec: EDGES
     patch: { constraints.k.expression: "p <= sum_back(p, along=t, window=0)" }
     says: "at least 1"
     raises: SchemaError
   a-fractional-window:
     why: "A negative literal once slipped past the load-time test (#222)."
-    spec: *edges
+    spec: EDGES
     patch: { constraints.k.expression: "p <= sum_back(p, along=t, window=1.5)" }
     says: "at least 1"
     raises: SchemaError
   a-negative-window:
     why: "A negative literal once slipped past the load-time test (#222)."
-    spec: *edges
+    spec: EDGES
     patch: { constraints.k.expression: "p <= sum_back(p, along=t, window=-2)" }
     says: "at least 1"
     raises: SchemaError
@@ -953,7 +932,7 @@ edge:
     says: ["'west' is not a label of 'h', which allows only ['north', 'south']", add 'west' to the one_of of 'h']
   a-zero-step-vacates-nothing-and-needs-no-edge:
     why: "`shift(x, offset=0)` reaches every coordinate from itself."
-    spec: *edges
+    spec: EDGES
     patch: { constraints.k.expression: "p <= shift(cap, along=g, offset=0)" }
   a-label-in-one-of-is-admitted-a-dimension: { patch: { dimensions.h: { one_of: [north, south] }, variables.r.where: h == 'north' } }
   a-mapping-column: { patch: { dimensions.h: { one_of: [north, south] }, variables.p.where: "g[h] != south" } }

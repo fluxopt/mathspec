@@ -2,30 +2,6 @@
 #
 # SPDX-License-Identifier: MIT
 
-models:
-  cased-base: &cased-base
-    dimensions:
-      snapshot: { dtype: int, ordered: true }
-      generator: {}
-    parameters:
-      p_max: { dims: [generator] }
-      load: { dims: [snapshot] }
-    variables:
-      p: { dims: [snapshot, generator] }
-  up: &up
-    dimensions:
-      kind: { one_of: [x, y] }
-      tech: {}
-    mappings:
-      tech:
-        kind: { dim: kind }
-        parent: { dim: tech }
-    variables:
-      p: { dims: [tech] }
-    constraints:
-      c:
-        dims: [tech]
-        expression: p >= e
 contract:
   zero-without-a-mask: { patch: { variables.p.missing: 0 }, says: "missing: 0 needs a `where:`" }
   a-variable-missing-outside-what-the-variable-takes-is-refused-binary:
@@ -123,7 +99,7 @@ refusals:
     says: ["shift(<condition>, along=) is not a declared dimension", Name a declared dimension]
   where-a-variable-on-the-left: { patch: { variables.p.where: r > 0 }, says: [where references variable 'r', Test only parameters and dimension coordinates] }
   an-arm-the-data-cannot-decide-is-refused-admits-no-row:
-    spec: *cased-base
+    spec: CASED_BASE
     patch: { expressions.headroom: { dims: [snapshot, generator], cases: { opening: { when: "False", expression: p_max } }, otherwise: 0 } }
     says: this arm never applies
     raises: SchemaError
@@ -137,7 +113,7 @@ refusals:
     says: ["'y_bp' is refused where a row is missing, and it is a values parameter of", "Declare missing: absent, or a value of its dtype"]
   a-mask-over-a-dimension-the-parameter-lacks: { patch: { parameters.k.where: flag }, says: "Parameter 'k': where-parameter 'flag' reads dims ['g'] outside the declared dims []" }
   absent-and-a-value:
-    spec: *up
+    spec: UP
     patch:
       {
         parameters.cap: { dims: [tech], missing: { by: "tech[kind]", fill: { x: 0 }, otherwise: absent } },
@@ -150,7 +126,7 @@ refusals:
       }
     says: cases 'a' and 'b' both claim the value where cap has no row, cap through tech[parent] has no row and reads 0.0.
   refused-and-absent:
-    spec: *up
+    spec: UP
     patch:
       {
         parameters.cap: { dims: [tech], missing: { by: "tech[kind]", fill: { x: refused }, otherwise: absent } },

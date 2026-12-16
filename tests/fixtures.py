@@ -546,3 +546,35 @@ INJECTOR = {
     'objective': {'sense': 'minimize', 'expression': 'sum(gen_p)'},
 }
 """A component file that defines the injection."""
+
+
+KWARG = raw_of("""
+dimensions:
+  snapshot: { dtype: int, ordered: true }
+  bus: { dtype: str }
+  generator: { dtype: str }
+mappings:
+  generator:
+    bus: { dim: bus }
+parameters:
+  load: { dims: [snapshot] }
+variables:
+  p: { dims: [snapshot, generator] }
+constraints:
+  c: { dims: [snapshot], expression: p <= 1 }
+""")
+"""A model whose operators take a dimension by keyword, so a row can misspell one."""
+
+EDGES = raw_of("""
+dimensions:
+  t: { dtype: int, ordered: true }
+  g: { dtype: str, ordered: true }
+parameters:
+  cap: { dims: [g] }
+  lead: { dims: [g], dtype: int }
+variables:
+  p: { dims: [t, g], bounds: { lower: 0, upper: 1 } }
+constraints:
+  k: { dims: [t, g], expression: p <= 1 }
+""")
+"""A model whose `shift` and `sum_back` read an edge, an offset and a window along two ordered dimensions."""
