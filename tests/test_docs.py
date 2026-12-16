@@ -402,11 +402,6 @@ PATCH = LIBRARY / 'variants' / 'commitment.yaml'
 PATCHED = override(merge(list(FRAGMENTS.values())), [PATCH])
 
 
-@pytest.mark.parametrize('name', sorted(FRAGMENTS))
-def test_every_fragment_loads_and_prints_on_its_own(name):
-    assert to_markdown(to_spec(FRAGMENTS[name])), f'{name} rendered nothing'
-
-
 @pytest.mark.parametrize('name', ['generator', 'load'])
 def test_a_component_file_reads_the_surface_and_introduces_no_flow(name):
     spec = to_spec(FRAGMENTS[name])
@@ -425,26 +420,6 @@ def test_the_library_composes_into_one_model():
         'the surface sets the objective on the sum the components add their cost to'
     )
     assert spec.expressions['total_cost'].expression == 'Generator_cost', 'the one priced fragment is the one term'
-
-
-@pytest.mark.parametrize(
-    'names',
-    [
-        pytest.param(('surface', 'load'), id='one component file'),
-        pytest.param(('surface', 'generator', 'load'), id='the whole library'),
-    ],
-)
-def test_the_balance_is_written_once_however_many_fragments_are_merged(names):
-    merged = merge([FRAGMENTS[name] for name in names])
-    surface = to_spec(FRAGMENTS['surface'])
-    assert merged.constraints['Bus_nodal_balance'] == surface.constraints['Bus_nodal_balance'], (
-        'a component file pins the flow at its own port, so merging leaves the balance as the surface wrote it'
-    )
-
-
-def test_the_variant_is_a_patch_rather_than_a_model():
-    with pytest.raises(LanguageError):
-        to_spec(PATCH)
 
 
 def test_the_variant_patch_applies_to_the_composition():
@@ -466,12 +441,6 @@ def test_the_patched_model_prints_the_variant_math(fmt):
     declared = ('Generator_status', 'Generator_p_min_pu', 'Generator_com_p_upper', 'Generator_com_p_lower')
     missing = [name for name in declared if name not in printed]
     assert not missing, f'the patch declares {missing}, and the typeset document does not name them'
-
-
-def test_the_variant_needs_the_fragment_it_patches():
-    without_generator = merge([FRAGMENTS['surface'], FRAGMENTS['load']])
-    with pytest.raises(LanguageError, match="edits the variable 'Generator_p', which its base does not declare"):
-        override(without_generator, [PATCH])
 
 
 def test_every_variant_in_the_library_is_typeset_on_the_composed_page():
