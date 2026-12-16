@@ -13,8 +13,7 @@ import pytest
 from mathspec._typesetting import FORMATS, typeset
 from mathspec._validation import to_spec
 from mathspec.program import MissingBy
-from tests.fixtures import MASKED_PAIR, SMALL_MODEL, small_spec, varied
-from tests.test_named import _LABELS
+from tests.fixtures import H_LABELS, MASKED_PAIR, SMALL_MODEL, small_spec, varied
 
 if TYPE_CHECKING:
     from mathspec._typesetting import FormatName
@@ -60,7 +59,7 @@ class TestEdgeCases:
             ),
             pytest.param(
                 {
-                    **_LABELS,
+                    **H_LABELS,
                     'dimensions.h2': {'alias': 'h'},
                     'parameters.w': {'dims': ['h2'], 'missing': {'by': 'h2[h]', 'fill': {'north': 0}, 'otherwise': 1}},
                 },

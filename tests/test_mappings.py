@@ -34,7 +34,9 @@ from tests.fixtures import (
     DISPATCH_MODEL,
     EXAMPLES,
     FLAT,
+    H_LABELS,
     MASKED_PAIR,
+    MISSING_BY_H,
     MODEL,
     PAIRS,
     SHARED_MEMBER,
@@ -53,7 +55,6 @@ from tests.fixtures import (
     varied,
 )
 from tests.test_dimensions import _flat_probe
-from tests.test_named import _BY, _LABELS
 
 
 def _curve(x: str, x_dims: list[str], by: str | None = None) -> dict[str, Any]:
@@ -159,6 +160,24 @@ class TestRefusals:
         )
         message = refusal_of(spec)
         assert "because a missing row of 'cap' reads as one of several values" in message
+
+    @pytest.mark.parametrize(
+        'name',
+        [
+            pytest.param('', id='empty'),
+            pytest.param(' ', id='a-space'),
+            pytest.param('a b', id='two-words'),
+            pytest.param('1x', id='leading-digit'),
+            pytest.param('a-b', id='a-hyphen'),
+            pytest.param('a.b', id='a-dot'),
+            pytest.param(' x', id='a-leading-space'),
+            pytest.param('(x)', id='a-name-in-brackets'),
+        ],
+    )
+    @pytest.mark.parametrize('section', SECTIONS)
+    def test_a_name_no_expression_could_write_is_refused(self, section: str, name: str):
+        with pytest.raises(LanguageError, match='is not a name'):
+            to_spec(_named(section, name))
 
 
 class TestEdgeCases:
@@ -572,7 +591,7 @@ class TestEdgeCases:
     @pytest.mark.parametrize(
         ('written', 'read'),
         [
-            pytest.param(_BY, MissingBy('g', 'h', {'north': 0, 'south': -1}, 1), id='a-value-per-label'),
+            pytest.param(MISSING_BY_H, MissingBy('g', 'h', {'north': 0, 'south': -1}, 1), id='a-value-per-label'),
             pytest.param(
                 {'by': 'g[h]', 'fill': {'north': 'absent'}},
                 MissingBy('g', 'h', {'north': 'absent'}),
@@ -581,7 +600,7 @@ class TestEdgeCases:
         ],
     )
     def test_a_parameter_reads_a_missing_row_by_a_mapping(self, written, read):
-        spec = small_spec(**_LABELS, **{'parameters.c.missing': written})
+        spec = small_spec(**H_LABELS, **{'parameters.c.missing': written})
         assert spec.program.parameters['c'].missing == read
         assert to_spec(spec.to_yaml()) == spec, 'the mapping form writes back the file it read'
 
@@ -608,3 +627,10 @@ class TestEdgeCases:
         assert isinstance(upper, Join)
         assert upper.fill == 0
         assert program.footprint.fills == {'g'}, 'a bound counts in the footprint'
+
+    @pytest.mark.parametrize('name', ['android', 'not_before', 'x_or_y', 'true_flag', 'inflow', 'Inf', 'falsetto'])
+    def test_a_name_that_only_contains_a_word_loads(self, name: str):
+        assert name in to_spec(_named('parameters', name)).parameters
+
+    def test_an_ordinary_name_still_loads(self):
+        assert 'headroom_2' in small_spec(**{'parameters.headroom_2': {'dims': ['g']}}).parameters

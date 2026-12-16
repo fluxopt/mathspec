@@ -441,3 +441,10 @@ def small_expression(text: str):
 
 def probe_constraint(expression: str, dims: list[str]) -> dict[str, Any]:
     return {'constraints.probe': {'dims': dims, 'expression': expression}}
+
+
+H_LABELS = {'dimensions.h.one_of': ['north', 'south']}
+"""The labels of `h`, which a `fill:` is checked against."""
+
+MISSING_BY_H = {'by': 'g[h]', 'fill': {'north': 0, 'south': -1}, 'otherwise': 1}
+"""A `missing:` read by `g[h]`, with a value per label of `h`."""

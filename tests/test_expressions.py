@@ -52,6 +52,8 @@ from mathspec.program import And, DimensionPosition, Not, Or, ParameterDefined, 
 from mathspec.spec import is_name
 from tests.fixtures import (
     DISPATCH_MODEL,
+    H_LABELS,
+    MISSING_BY_H,
     SMALL_MODEL,
     cased,
     expression_of,
@@ -64,7 +66,6 @@ from tests.fixtures import (
 )
 from tests.grammar.generate import NAMES, NUMBERS, ODD, TOKEN, example_strings, nested_shapes, strings
 from tests.grammar.oracle import Grammar, Refused, oracle
-from tests.test_named import _BY, _LABELS
 
 
 def _loads_as_a_dimension(name: str) -> bool:
@@ -1161,7 +1162,7 @@ class TestEdgeCases:
     def test_the_legend_lists_the_reading_of_each_label(self, fmt: FormatName):
         row = next(
             line
-            for line in typeset(small_spec(**_LABELS, **{'parameters.c.missing': _BY}), fmt).splitlines()
+            for line in typeset(small_spec(**H_LABELS, **{'parameters.c.missing': MISSING_BY_H}), fmt).splitlines()
             if 'otherwise' in line
         )
         assert row.index('north') < row.index('south') < row.index('otherwise'), 'labels by name, otherwise last'

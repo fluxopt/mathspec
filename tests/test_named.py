@@ -41,6 +41,8 @@ from mathspec.program import (
     ParameterDefined,
     ParameterReference,
     Sum,
+    Translate,
+    VariableDefined,
     VariableReference,
 )
 from tests.fixtures import (
@@ -50,7 +52,9 @@ from tests.fixtures import (
     DEMAND,
     DISPATCH_MODEL,
     FLEET,
+    H_LABELS,
     INJECTION,
+    MISSING_BY_H,
     SMALL_MODEL,
     UP,
     cased,
@@ -59,6 +63,7 @@ from tests.fixtures import (
     raw_of,
     refusal_of,
     section,
+    sets_reversed,
     small_spec,
     spec_of,
     up_model,
@@ -471,19 +476,19 @@ def _chain(n: int, *, deepest_first: bool) -> dict[str, str]:
 
 
 #: `c` reads a missing row by the label the mapping `h` gives its `g`.
-_BY = {'by': 'g[h]', 'fill': {'north': 0, 'south': -1}, 'otherwise': 1}
-
-
-#: The labels of `h`, which a `fill:` is checked against.
-_LABELS = {'dimensions.h.one_of': ['north', 'south']}
-
-
 _NOT_ABOVE_NOR_BELOW = raw_of("""
 expressions.level:
   dims: [g]
   cases: { low: { when: NOT c > -1, expression: 1 }, high: { when: NOT c < 1, expression: 2 } }
   otherwise: 0
 """)
+
+
+@pytest.fixture(scope='module')
+def overlap(spec: Spec) -> str:
+    """The one refusal a bool against a label draws, read once for every fragment asserted on it."""
+    [refusal] = refusals(spec, {'cyclic': 'cyclic', 'battery': "kind == 'battery'"})
+    return refusal
 
 
 class TestContract:
@@ -1236,8 +1241,99 @@ class TestRefusals:
 
     def test_cases_that_an_absent_reading_lets_both_claim_are_refused(self):
         missing = {'by': 'g[h]', 'fill': {'north': 0, 'south': 'absent'}, 'otherwise': 1}
-        message = refusal_of(**_LABELS, **_NOT_ABOVE_NOR_BELOW, **{'parameters.c.missing': missing})
+        message = refusal_of(**H_LABELS, **_NOT_ABOVE_NOR_BELOW, **{'parameters.c.missing': missing})
         assert "cases 'high' and 'low' both claim the value where c has no row" in message
+
+    def test_a_magnitude_still_admits_one(self, spec: Spec):
+        """The mirror: `capacity` is a float, so 0.5 is a coordinate it can take."""
+        cases = {'small': 'capacity < 1', 'large': 'capacity > 0'}
+        assert refusals(spec, cases), 'a float between the two bands is claimed by both'
+
+    def test_a_pair_with_more_regions_than_the_budget(self):
+        """Cells multiply across subjects, and a pair wide enough to blow the budget is several expressions wearing one name."""
+        bands = ' or '.join(f'p{axis} == {value}' for axis in range(4) for value in range(8))
+        model = {
+            'dimensions': {'generator': {}},
+            'parameters': {f'p{axis}': {'dims': ['generator']} for axis in range(4)},
+            'variables': {'x': {'dims': ['generator']}},
+            'constraints': {'c': {'dims': ['generator'], 'expression': 'x >= 0'}},
+        }
+        [refusal] = refusals(to_spec(model), {'wide': bands, 'rest': 'not (' + bands + ')'})
+        assert f'exceeds the budget of {CELL_BUDGET}' in refusal
+
+    @pytest.mark.parametrize('reading', ['refused', 'absent'])
+    def test_under_a_reading_a_missing_row_compares_false(self, reading: str):
+        spec = to_spec(varied(STORAGE_CASES, **{'parameters.efficiency': {'dims': ['storage'], 'missing': reading}}))
+        assert refusals(spec, CASES) == [], 'a missing row with no value is in neither case'
+
+    @pytest.mark.parametrize(
+        'swapped',
+        [
+            pytest.param('line[bus1] != line[bus0]', id='the-columns-swapped'),
+            pytest.param('not line[bus1] == line[bus0]', id='the-columns-swapped-and-negated'),
+        ],
+    )
+    def test_one_pair_written_either_way_round_is_one_fact(self, swapped: str):
+        """`line[bus1] != line[bus0]` is the negation of `line[bus0] == line[bus1]`, so the two are apart."""
+        assert refusals(to_spec(THREE_ENDS), {'same': 'line[bus0] == line[bus1]', 'other': swapped}) == [], (
+            'a line has its two columns equal or different, not both'
+        )
+
+    @pytest.mark.parametrize(
+        'cases',
+        [
+            pytest.param(
+                {'a': "at(kind == 'a', by=unit[tech])", 'b': "at(kind == 'b', by=unit[tech])"},
+                id='two-labels-through-one-row',
+            ),
+            pytest.param(
+                {'a': "at(kind == 'a', by=unit[tech])", 'rest': "not at(kind == 'a', by=unit[tech])"},
+                id='a-read-and-its-negation',
+            ),
+            pytest.param(
+                {'a': "at(kind == 'a', by=unit[tech])", 'left_out': 'not unit[tech]'},
+                id='a-read-and-the-missing-label',
+            ),
+            pytest.param(
+                {'a': "at(kind == 'a', by=unit[tech]) and cap > 1", 'b': "at(kind == 'b', by=unit[tech])"},
+                id='a-read-beside-an-atom-of-the-unit',
+            ),
+            pytest.param(
+                {
+                    'a': "at(at(kind == 'a', by=tech[parent]), by=unit[tech])",
+                    'b': "at(at(kind == 'b', by=tech[parent]), by=unit[tech])",
+                },
+                id='one-read-inside-another-on-both-sides',
+            ),
+        ],
+    )
+    def test_reads_through_one_row_are_told_apart_by_what_they_read(self, cases: dict[str, str]):
+        """A unit's technology has one kind, so the two cases claim no unit together."""
+        assert refusals(to_spec(TECH_FLEET), cases) == [], 'one row of unit[tech] reaches one kind'
+
+    def test_an_unknown_operator_names_no_construct_the_language_lacks(self):
+        """The refusal told the author to "use a declared escape", and the schema has no `escape:` key."""
+        with pytest.raises(LanguageError) as exc:
+            dispatch_with(constraints={'c': {'dims': ['snapshot'], 'expression': 'my_python_helper(p) <= load'}})
+        assert 'escape' not in str(exc.value), 'the message points at a key the closed schema refuses'
+
+    def test_a_pair_that_cannot_be_decided_is_refused_as_an_overlap_is(self):
+        """`snapshot` declares no `values:`, so 0 and -1 are one row on a one-member axis."""
+        cases = {
+            'opening': {'when': 'position(snapshot) == 0', 'expression': 'p_max'},
+            'closing': {'when': 'position(snapshot) == -1', 'expression': 'p_max * 2'},
+        }
+        with pytest.raises(SchemaError, match='cannot be told apart before the data arrives'):
+            to_spec(cased(cases))
+
+    def test_an_unknown_name_in_a_case_is_a_load_error(self):
+        with pytest.raises(SchemaError, match="case 'opening'"):
+            to_spec(cased({'opening': {'when': 'position(snapshot) == 0', 'expression': 'nonexistent'}}))
+
+    def test_a_case_may_not_compare(self):
+        cases = {'opening': {'when': 'position(snapshot) == 0', 'expression': 'p_max >= 0'}}
+        with pytest.raises(SchemaError, match='the expression holds a comparison operator'):
+            to_spec(cased(cases))
 
 
 class TestEdgeCases:
@@ -1675,13 +1771,13 @@ class TestEdgeCases:
     @pytest.mark.parametrize(
         'missing',
         [
-            pytest.param(_BY, id='a-value-per-label'),
+            pytest.param(MISSING_BY_H, id='a-value-per-label'),
             pytest.param({'by': 'g[h]', 'fill': {'north': 2}, 'otherwise': 1}, id='a-value-at-a-label-and-otherwise'),
             pytest.param({'by': 'g[h]', 'fill': {'north': 2}}, id='refused-otherwise'),
         ],
     )
     def test_cases_apart_under_every_reading_of_a_missing_row_load(self, missing):
-        small_spec(**_LABELS, **_NOT_ABOVE_NOR_BELOW, **{'parameters.c.missing': missing})
+        small_spec(**H_LABELS, **_NOT_ABOVE_NOR_BELOW, **{'parameters.c.missing': missing})
 
     @pytest.mark.parametrize(
         ('a', 'b'),
@@ -1720,3 +1816,190 @@ class TestEdgeCases:
                 'expressions': {'e': {'dims': ['gen'], 'cases': cases, 'otherwise': 0}},
             }
         )
+
+    def test_a_named_condition_may_ask_whether_another_variable_exists(self):
+        spec = to_spec(varied(CORE, **{'conditions.dispatched': 'p', 'constraints.cap.where': 'dispatched'}))
+        where = spec.program.constraints['cap'].where
+        assert where is not None and VariableDefined('p', ('generator', 'period')) in where.atoms
+
+    @pytest.mark.parametrize(
+        'fragments',
+        [
+            pytest.param([CORE, RAMPING], id='the-definer-first'),
+            pytest.param([RAMPING, CORE], id='the-reader-first'),
+        ],
+    )
+    def test_merge_folds_the_reading_into_the_named_condition_another_fragment_defines(self, fragments):
+        program = merge(fragments).program
+        assert not program.given, 'the reading is spent once the definer is in the composition'
+        where = program.constraints['ramp_up'].where
+        assert where is not None and isinstance(where.conjuncts[0], ConditionReference), (
+            'the composed row reads the mask by name'
+        )
+
+    def test_a_patch_rewrites_a_named_condition_s_condition(self):
+        laid = override(CORE, [{'conditions': {'stands': {'condition': 'lifetime > 0'}}}])
+        assert laid.conditions['stands'].condition == 'lifetime > 0'
+        assert laid.conditions['stands'].description == 'the unit stands in this period', (
+            'a patch says only what it changes'
+        )
+
+    @pytest.mark.parametrize('fmt', sorted(FORMATS))
+    def test_a_named_condition_prints_its_symbol_where_it_is_read_and_its_condition_once(self, fmt):
+        printed = typeset(CORE, fmt)
+        defined = typeset_line(CORE, 'stands', fmt)
+        assert printed.count(FORMATS[fmt].operators['iff']) == 1, 'the condition prints once, as the definition'
+        assert defined.split()[0].replace('\\_', '_').count('stands') == 1, 'the definition opens with the symbol'
+        assert FORMATS[fmt].operators['iff'] in defined, 'a condition is defined with iff, not equated'
+        assert 'the unit stands in this period' in printed, 'the legend carries its words'
+
+    def test_a_named_condition_with_no_declared_frame_takes_the_dims_its_condition_reads(self):
+        spec = to_spec(varied(SMALL_MODEL, **{'conditions.a': 'c > 0 AND flag'}))
+        assert spec.program.conditions['a'].dims == ('g',)
+        assert spec.program.conditions['a'].condition == Mask(spec.program.conditions['a'].condition.root), (
+            'the condition is folded'
+        )
+
+    @pytest.mark.parametrize(
+        'fragment',
+        [
+            pytest.param("cases 'cyclic' and 'battery' both claim the value where", id='both-cases'),
+            pytest.param('cyclic is true', id='a-witness'),
+            pytest.param('Narrow one of the two `when:` strings by the negation of the other', id='the-rewrite'),
+        ],
+    )
+    def test_an_overlap_names_both_cases_a_witness_and_the_rewrite(self, overlap: str, fragment: str):
+        assert fragment in overlap
+
+    def test_a_call_binding_the_dimension_a_partition_steps_along_builds_it(self):
+        """The call site is where the formal gets its kind, so the partition is built there."""
+        template = 'shift(x, along=d, offset=1, within=g[h])'
+        ns = Namespace(spec_of(SMALL_MODEL, macros={'m': {'args': ['x', 'd'], 'template': template}}))
+        node = expression_of('m(p, g)', ns, 'expression')
+        assert isinstance(node, Translate) and node.along == 'g'
+        assert node.partition is not None and node.partition.name == 'g', (
+            'the dimension table is read once along= is bound'
+        )
+
+    def test_a_contributor_loads_alone_and_its_term_is_its_named_expression(self):
+        program = to_spec(DEMAND).program
+        assert program.expressions['demand_injection'].adds_to == 'injection'
+        assert program.given.expressions['injection'].dims == ('bus', 'snapshot'), 'the file reads what it adds to'
+
+    def test_a_term_is_read_by_the_math(self):
+        """A sum it lands in is read by a constraint somewhere, so it is held to what the math admits."""
+        assert to_spec(FLEET).program.expressions['generator_injection'].in_math
+
+    def test_a_contributor_reads_the_name_as_the_whole_sum(self):
+        """Alone and composed the file reads one thing, so nothing has to refuse a file that adds and reads."""
+        assert to_spec(CAPPED).program.constraints['capped'].dims == ('bus', 'snapshot'), 'the dims sorted by name'
+        composed = merge([BALANCE, CAPPED, DEMAND])
+        assert composed.constraints['capped'].expression == 'injection <= 10'
+        assert composed.program.expressions['injection'].in_math, 'composed, the cap reads the sum of every term'
+
+    def test_a_term_may_read_another_sum_its_file_adds_to(self):
+        """A read of another sum makes no loop until that sum's term reads back."""
+        spec = {
+            **DEMAND,
+            'given': {'expressions': {'injection': {'dims': BUS_FRAME}, 'withdrawal': {'dims': BUS_FRAME}}},
+            'expressions': {
+                'demand_injection': {'expression': 'withdrawal - load', 'adds_to': 'injection'},
+                'demand_withdrawal': {'expression': 'load', 'adds_to': 'withdrawal'},
+            },
+        }
+        assert to_spec(spec).program.expressions['demand_injection'].adds_to == 'injection'
+
+    def test_a_term_may_be_quadratic(self):
+        """A term is held to what an objective or a constraint admits, since one of them reads the sum."""
+        square = {
+            **FLEET,
+            'expressions': {
+                'generator_injection': {'expression': 'sum(gen_p * gen_p, over=generator)', 'adds_to': 'injection'}
+            },
+        }
+        assert to_spec(square).program.expressions['generator_injection'].adds_to == 'injection'
+
+    def test_the_order_the_fragments_are_given_in_reaches_no_canonical_text(self):
+        """The order sorts the terms of the sum, and the canonical form sorts them again."""
+        one = merge([FLEET, DEMAND, BALANCE])
+        other = merge([BALANCE, DEMAND, FLEET])
+        assert canonical_yaml(one) == canonical_yaml(other)
+
+    def test_the_definer_keeps_its_description(self):
+        assert (
+            merge([SLACKED, STORAGE]).expressions['injection'].description
+            == SLACKED['expressions']['injection']['description']
+        )
+
+    def test_the_sum_takes_the_readers_description(self):
+        composed = merge([FLEET, DEMAND, BALANCE])
+        assert composed.program.expressions['injection'].description == INJECTION
+
+    def test_two_readers_that_word_the_sum_apart_give_it_the_first_wording(self):
+        capped = {**CAPPED, 'given': {'expressions': {'injection': {'dims': BUS_FRAME, 'description': 'a cap'}}}}
+        assert merge([capped, BALANCE]).expressions['injection'].description == 'a cap'
+        assert merge([BALANCE, capped]).expressions['injection'].description == INJECTION
+
+    @pytest.mark.parametrize(
+        ('reader', 'contributor'),
+        [
+            pytest.param(BALANCE, FLEET, id='a-fragment-that-reads-and-adds-nothing'),
+            pytest.param(SLACK_TERM, DEMAND, id='a-contributor-whose-math-reads-it'),
+            pytest.param(CAPPED, DEMAND, id='a-contributor-whose-own-constraint-reads-it'),
+        ],
+    )
+    def test_a_fragment_that_reads_the_sum_for_more_than_adding_lets_the_terms_land(self, reader, contributor):
+        assert merge([reader, contributor]).program.expressions['injection'].in_math
+
+    def test_readers_that_list_the_frame_in_two_orders_compose_one_sum(self):
+        """Two readers of one sum that wrote its dims in two orders were refused, because the first reader's order reached the canonical text."""
+        assert canonical_yaml(merge([sets_reversed(BALANCE), FLEET])) == canonical_yaml(merge([BALANCE, FLEET])), (
+            'the order a reader lists the dims in reaches no canonical text'
+        )
+
+    def test_one_term_alone_is_its_name(self):
+        composed = merge([BALANCE, STORAGE])
+        assert composed.expressions['injection'].expression == 'store_injection'
+
+    def test_a_term_over_fewer_dimensions_merges_where_another_carries_the_rest(self):
+        flat = {**DEMAND, 'parameters': {'load': {'dims': ['bus']}}}
+        composed = merge([BALANCE, flat, FLEET])
+        assert composed.program.expressions['injection'].dims == ('bus', 'snapshot'), 'the dims sorted by name'
+
+    def test_a_one_line_patch_replaces_a_cased_body(self):
+        cased = _demand(
+            body={'dims': BUS_FRAME, 'cases': {'peak': {'when': 'load > 5', 'expression': '-load'}}, 'otherwise': '0'}
+        )
+        laid = override(cased, [{'expressions': {'demand_injection': '-load'}}])
+        assert laid.expressions['demand_injection'].cases == {}, 'the one-line body replaces the cases and the default'
+        assert laid.expressions['demand_injection'].otherwise is None
+        assert laid.expressions['demand_injection'].adds_to == 'injection'
+
+    def test_a_patch_drops_what_a_term_adds_to_with_null(self):
+        reader = override(DEMAND, [{'expressions': {'demand_injection': {'adds_to': None}}}])
+        assert reader.expressions['demand_injection'].adds_to is None, 'the entry is a plain named expression again'
+
+    def test_a_cased_expression_loads(self):
+        entry = to_spec(cased()).expressions['headroom']
+        assert list(entry.cases) == ['opening'], 'the one case, under the name the file gave it'
+        assert entry.otherwise == '0'
+
+    def test_the_fallback_is_written_as_the_bare_value(self):
+        """`otherwise:` carries nothing but its value, so a mapping around it would be ceremony."""
+        written = to_spec(cased()).to_dict()['expressions']['headroom']
+        assert written['cases'] == {'opening': {'when': 'position(snapshot) == 0', 'expression': 'p_max'}}, (
+            'a case goes back out as the mapping it came in as'
+        )
+        assert written['otherwise'] == '0'
+
+    def test_a_case_may_name_another_expression(self):
+        model = cased({'opening': {'when': 'position(snapshot) == 0', 'expression': 'spare'}})
+        model['expressions']['spare'] = 'p_max * 2'
+        model['constraints'] = {'cap': {'dims': ['snapshot', 'generator'], 'expression': 'p <= headroom'}}
+        to_spec(model)
+
+    def test_a_macro_may_name_one(self):
+        model = cased()
+        model['macros'] = {'twice': {'args': ['x'], 'template': 'x * 2'}}
+        model['constraints'] = {'cap': {'dims': ['snapshot', 'generator'], 'expression': 'p <= twice(headroom)'}}
+        to_spec(model)

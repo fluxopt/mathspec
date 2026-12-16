@@ -9,8 +9,7 @@ from __future__ import annotations
 import pytest
 
 from mathspec._validation import to_spec
-from tests.fixtures import DISPATCH_MODEL, MASKED_PAIR, SMALL_MODEL, small_spec, varied
-from tests.test_named import _LABELS
+from tests.fixtures import DISPATCH_MODEL, H_LABELS, MASKED_PAIR, SMALL_MODEL, small_spec, varied
 
 
 class TestEdgeCases:
@@ -53,7 +52,7 @@ class TestEdgeCases:
     )
     def test_a_bare_parameter_whose_answer_needs_the_data_loads(self, patch):
         """The declaring file owns a given parameter's `missing:`, so this file cannot decide its rows."""
-        spec = to_spec(varied(SMALL_MODEL, **patch, **_LABELS, **{'variables.p.where': 'n'}))
+        spec = to_spec(varied(SMALL_MODEL, **patch, **H_LABELS, **{'variables.p.where': 'n'}))
         assert spec.program.variables['p'].where is not None, 'the bare name stays a mask'
 
     def test_a_parameter_mask_is_part_of_the_program(self):
