@@ -774,6 +774,32 @@ refusals:
     says: ["The operand is over 'generator' and 'period', the members of 'placement'", "sum(p + (2 * p), over=[generator, period])"]
     unsaid: "..."
     rewrite: { expressions.e: "sum(p + (2 * p), over=[generator, period])" }
+  int-labels-on-an-int-dimension:
+    patch: { dimensions.h: { dtype: int, one_of: [2030, 2040] } }
+    message: "dimensions.h.one_of: is on a dimension of dtype int, and one_of takes only str labels. Write dtype: str, or leave one_of out."
+  a-dimension-with-one-of-keeps-every-str-rule-a-number: { patch: { dimensions.h: { one_of: [north, south] }, variables.r.where: h == 3 }, says: matches no label }
+  a-dimension-with-one-of-keeps-every-str-rule-an-inequality: { patch: { dimensions.h: { one_of: [north, south] }, variables.r.where: h > 'north' }, says: on which > is not defined }
+  dims-undeclared0: { patch: { variables.p.dims: [g, z] }, says: references undeclared dimension 'z' }
+  dims-undeclared1: { patch: { parameters.c.dims: [z] }, says: references undeclared dimension 'z' }
+  dims-two-dimensions-that-share-a-member-whatever-the-where:
+    patch:
+      {
+        dimensions.region: {},
+        dimensions.plant: {},
+        dimensions.site: {},
+        dimensions.supply: { over: [region, plant] },
+        dimensions.demand: { over: [region, site] },
+        dimensions.unit: {},
+        dimensions.port: {},
+        dimensions.connection: { over: [unit, port] },
+        variables.x: { dims: [supply, demand], where: "supply[region] == demand[region]" },
+      }
+    says: "Variable 'x' lists 'demand' and 'supply' in dims:, which share 'region'. A dimension with members is opaque, so the entry would pair every demand with every supply, whatever their region. Write the entry over the members, dims: [plant, region, site], with where: demand[region, site] AND supply[plant, region]. If every pair is meant, let supply list its own alias of the shared member: supply_region: {alias: region} and supply: {over: [plant, supply_region]}."
+  a-where-shift-along-a-dimension-its-condition-lacks-is-refused-for-that-first:
+    spec: UNORDERED
+    patch: { constraints.c: { dims: [t], where: "shift(on, along=bp, offset=1)", expression: x <= 0 } }
+    says: steps along a dimension the condition does not read
+    unsaid: not declared ordered
 edge:
   "7": { spec: BASE, expression: "7", dims: [] }
   "cost": { spec: BASE, expression: cost, dims: [generator] }
@@ -929,3 +955,6 @@ edge:
     why: "`shift(x, offset=0)` reaches every coordinate from itself."
     spec: *edges
     patch: { constraints.k.expression: "p <= shift(cap, along=g, offset=0)" }
+  a-label-in-one-of-is-admitted-a-dimension: { patch: { dimensions.h: { one_of: [north, south] }, variables.r.where: h == 'north' } }
+  a-mapping-column: { patch: { dimensions.h: { one_of: [north, south] }, variables.p.where: "g[h] != south" } }
+  a-type-1-set-reads-no-order: { spec: UNORDERED, patch: { sos.s: { variable: z, along: bp, type: 1 } } }
