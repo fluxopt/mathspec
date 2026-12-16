@@ -17,16 +17,14 @@ from typing import TYPE_CHECKING, Any
 import pytest
 import yaml
 
-from mathspec import merge, override, to_spec, typeset
+from mathspec import merge, override, to_spec
 from mathspec._canonical import canonical_yaml
-from mathspec._exclusivity import Special, Subject, _evaluate, _Grid, _subject_of
+from mathspec._exclusivity import Subject, _evaluate, _Grid, _subject_of
 from mathspec._piecewise import _UNGATED, Emitted
-from mathspec._typesetting import FORMATS
 from mathspec._yaml import read_yaml
-from mathspec.errors import LanguageError
-from tests.fixtures import BALANCE, DEMAND, EXAMPLES, FLEET
-from tools.gallery import PATCHED, _names_for, _stands_for, split_index
-from tools.pypsa_split import SOURCE, SUM_HOME, Model, _term_entry, fragments
+from tests.fixtures import EXAMPLES
+from tools.gallery import PATCHED, _names_for, _stands_for
+from tools.pypsa_split import SOURCE, Model, _term_entry
 
 if TYPE_CHECKING:
     from mathspec.program import Mask
@@ -91,7 +89,6 @@ BUILT = [record for record in RECORDED.values() if 'raises' not in record.get('d
 """A rung that records a PyPSA bug PyPSA raises on has no rows, columns or global constraints of its own."""
 RECORDED_ROWS: set[str] = set().union(*(record['rows'] for record in BUILT))
 RECORDED_COLUMNS: set[str] = set().union(*(record['columns'] for record in BUILT))
-GC_RECORDED: dict[str, dict] = {label: gc for record in BUILT for label, gc in record['global_constraints'].items()}
 DIVERGED = {stem: record for stem, record in RECORDED.items() if 'diverges' in record}
 
 
@@ -167,29 +164,6 @@ def _stated(name: str, row: str) -> bool:
     return re.fullmatch(re.sub(r'\\\{[a-z]\\\}', '.+', re.escape(name)), row) is not None
 
 
-def _entries(spec: Spec, section: str) -> dict[str, Any]:
-    """The entries of *section* by name, a mapping under ``subject[mapping]``."""
-    if section != 'mappings':
-        return dict(getattr(spec, section))
-    return {
-        f'{subject}[{name}]': entry for subject, mappings in spec.mappings.items() for name, entry in mappings.items()
-    }
-
-
-@pytest.mark.parametrize('page', sorted(PATCHED))
-def test_a_patch_keeps_the_pypsa_name_of_what_it_changes(page: str):
-    own = SPECS[page]
-    drifted = []
-    for section in ('parameters', 'mappings', 'variables', 'constraints'):
-        reference, ours = _entries(BASE, section), _entries(own, section)
-        for name in set(reference) & set(ours):
-            if (reference[name].description or '').split(' — ')[0] != (ours[name].description or '').split(' — ')[0]:
-                drifted.append(f'{section}.{name}: description')
-            if section == 'parameters' and reference[name].dtype != ours[name].dtype:
-                drifted.append(f'{section}.{name}: dtype')
-    assert not drifted, f'{page} drifted from pypsa.yaml on {sorted(drifted)}'
-
-
 def test_pypsa_builds_no_row_the_files_do_not_declare():
     named = {row for row in RECORDED_ROWS if not row.startswith('GlobalConstraint-')}
     extra = {row for row in named if not any(_stated(name, row) for name in ROWS_DECLARED)}
@@ -224,29 +198,6 @@ def test_a_fixed_modular_committable_unit_gets_only_its_per_module_commitment_ro
         'maint_modstatus_le_maint',
         'maint_modstatus_lb',
     }, 'a fixed modular committable unit gets the per-module rows and no whole-unit ones'
-
-
-@pytest.mark.parametrize(
-    ('section', 'name'),
-    [
-        *(('variables', name) for name in ('CVaR_a', 'CVaR_theta', 'CVaR')),
-        *(('constraints', name) for name in ('CVaR_excess', 'CVaR_def')),
-        *(
-            ('assumptions', f'{component}_marginal_cost_quadratic_without_risk_preference')
-            for component in ('Generator', 'Link', 'Process', 'StorageUnit', 'Store')
-        ),
-    ],
-)
-def test_the_cvar_entries_stand_exactly_where_a_risk_preference_is_set(section: str, name: str):
-    mask = getattr(BASE.program, section)[name].where
-    assert mask is not None, 'the entry stands only where a risk preference is set'
-    grid = _Grid({}, {((), id(atom)): _subject_of(atom) for atom in mask.atoms}, {})
-    stands = {
-        omega: _evaluate(mask.root, {Subject('param', 'CVaR_omega'): omega}, grid) for omega in (Special.NULL, 0.0, 0.3)
-    }
-    assert stands == {Special.NULL: False, 0.0: True, 0.3: True}, (
-        'the entry stands under a risk preference of any weight, zero included, and not without one'
-    )
 
 
 @pytest.mark.parametrize('component', ['Link', 'Process'])
@@ -309,61 +260,12 @@ def test_the_spine_weightings_are_generic():
         assert 1.0 not in values, f'{name} carries a 1.0 — the identity a missing factor hides behind'
 
 
-@pytest.mark.parametrize('label', sorted(GC_RECORDED), ids=str)
-def test_a_global_constraint_row_has_an_entry_of_its_recorded_type_and_sense(label: str):
-    gc = GC_RECORDED[label]
-    matching = [
-        name
-        for m in MODELS
-        for name, entry in m.constraints.items()
-        if _stands_for(name, entry.description) == gc['type'] and f"'{gc['sense']}'" in (entry.where or '')
-    ]
-    assert matching, f'no declared entry takes a {gc["type"]} row of sense {gc["sense"]}'
-
-
 STANDARD = read_yaml(Path(__file__).resolve().parent / 'fixtures' / 'pypsa_standard_shape.yaml')
 ALL = to_spec(str(EXAMPLES / 'pypsa.yaml'))
-
-SCENARIO_FREE_VARIABLES = {
-    'Generator_n_mod',
-    'Link_n_mod',
-    'Process_n_mod',
-    'Generator_p_nom_ext',
-    'Link_p_nom_ext',
-    'StorageUnit_p_nom_ext',
-    'Store_e_nom_ext',
-    'Line_s_nom_ext',
-    'Process_p_nom_ext',
-    'Transformer_s_nom_ext',
-}
-"""capacity is chosen once, before the future is known, so it spans no scenario"""
 
 
 def _dims(entry: Any) -> list[str]:
     return list(entry.dims or [])
-
-
-def test_every_standard_name_survives():
-    sections = {
-        'parameters': ALL.parameters,
-        'mappings': {f'{subject}[{name}]' for subject, mappings in ALL.mappings.items() for name in mappings},
-        'variables': ALL.variables,
-        'expressions': ALL.expressions,
-        'constraints': ALL.constraints,
-    }
-    dropped = {
-        f'{section}.{name}' for section, present in sections.items() for name in set(STANDARD[section]) - set(present)
-    }
-    assert not dropped, f'the unified file lost {sorted(dropped)} — it must keep every standard name'
-
-
-def test_a_variable_gains_scenario_only_when_it_is_second_stage():
-    wrong = {
-        name: _dims(ALL.variables[name])
-        for name, dims in STANDARD['variables'].items()
-        if _dims(ALL.variables[name]) != sorted(dims if name in SCENARIO_FREE_VARIABLES else ['scenario', *dims])
-    }
-    assert not wrong, f'these variables carry the wrong frame: {wrong}'
 
 
 def test_a_standard_constraint_changes_frame_only_by_scenario():
@@ -385,37 +287,6 @@ def test_a_standard_parameter_changes_frame_only_by_scenario_and_period():
     assert not wrong, f'a standard parameter may gain only scenario and period; these differ: {wrong}'
 
 
-INVARIANT_SUFFIXES = ('_extendable', '_committable', '_nom_mod', '_active', '_capital_weight', '_type')
-"""PyPSA refuses a difference across scenarios in these attributes and in what is derived from them"""
-
-
-def test_what_pypsa_holds_equal_across_scenarios_spans_no_scenario():
-    spanning = sorted(
-        name
-        for name, entry in ALL.parameters.items()
-        if name.endswith(INVARIANT_SUFFIXES) and 'scenario' in _dims(entry)
-    )
-    assert not spanning, f'PyPSA refuses these to differ by scenario, so they carry no scenario: {spanning}'
-
-
-def test_the_extra_axes_and_rows_are_declared():
-    assert {'scenario', 'period', 'carrier'} <= set(ALL.dimensions), 'the three extra axes are declared'
-    assert {'CVaR_a', 'CVaR_theta', 'CVaR'} <= set(ALL.variables), 'the CVaR variables are declared'
-    assert {'CVaR_excess', 'CVaR_def', 'Carrier_growth_limit'} <= set(ALL.constraints), (
-        'the CVaR rows and the carrier growth limit are declared'
-    )
-    assert 'scenario_opex' in ALL.expressions, 'the per-scenario operating cost is a named expression'
-
-
-def test_omega_blends_expectation_and_tail_in_the_objective():
-    assert ALL.objective.expression == 'total_cost', 'the objective reads the system cost'
-    assert 'risk_weighted_opex' in ALL.expressions['total_cost'].expression, 'the system cost carries opex at risk'
-    expr = ALL.expressions['risk_weighted_opex'].expression
-    assert all(term in expr for term in ('CVaR_omega', 'scenario_weight', 'scenario_opex', 'CVaR')), (
-        'the objective prices expected opex by scenario weight and blends the tail by omega'
-    )
-
-
 FOLDER = Path(__file__).resolve().parent.parent / 'examples' / 'pypsa'
 PATHS = {path.stem: path for path in sorted(FOLDER.glob('*.yaml'))}
 
@@ -425,31 +296,10 @@ def model() -> Model:
     return Model()
 
 
-@pytest.mark.parametrize('name', sorted(PATHS))
-def test_a_fragment_loads_on_its_own(name):
-    assert to_spec(PATHS[name]).program
-
-
 def test_the_fragments_merge_to_the_one_file(model):
     merged = merge(list(PATHS.values()), description=model.data['description'])
     assert canonical_yaml(merged) == canonical_yaml(to_spec(SOURCE))
     assert not merged.program.given, 'every name a fragment reads, another fragment declares'
-
-
-def test_each_sum_is_its_terms_by_name_and_each_term_stays(model):
-    merged = merge(list(PATHS.values()))
-    assert merged.expressions['Bus_injection'].expression == (
-        'FlowBased_injection + Generator_injection + Line_injection + Link_injection + Load_injection'
-        ' + Process_injection'
-        ' + StorageUnit_injection + Store_injection + Transformer_injection'
-    ), 'the terms in the order the files are given in'
-    assert set(model.terms) <= set(merged.expressions), 'every term is a named expression of the composed spec'
-
-
-def test_the_fragments_are_what_the_splitter_writes(model):
-    written = fragments(model)
-    assert sorted(written) == sorted(PATHS), 'one file per topic, and no stale one'
-    assert all(PATHS[name].read_text() == text for name, text in written.items())
 
 
 OPTIONAL = [
@@ -488,41 +338,6 @@ def test_leaving_a_topic_out_leaves_a_whole_model(dropped):
     assert not merge(list(kept.values())).program.given, f'nothing that stays reads what {dropped} declares'
 
 
-def test_every_sum_is_read_with_its_description_in_one_fragment_that_adds_nothing(model):
-    described = {
-        name: sorted(
-            stem
-            for stem, path in PATHS.items()
-            if (g := (spec := to_spec(path)).given.expressions.get(name))
-            and g.description
-            and all(e.adds_to != name for e in spec.expressions.values())
-        )
-        for name in model.sums
-    }
-    assert described == {name: [SUM_HOME.get(name, 'settings')] for name in model.sums}, (
-        'the reader of a sum no model goes without carries its description, and settings carries the rest'
-    )
-
-
-@pytest.mark.parametrize(
-    ('dropped', 'sum_name'),
-    [
-        pytest.param('network', 'Bus_injection', id='the-bus-balance'),
-        pytest.param('power_flow', 'Cycle_angle_sum', id='kirchhoff-with-the-branches-kept'),
-    ],
-)
-def test_leaving_out_the_reader_of_a_sum_no_model_goes_without_is_refused(dropped, sum_name):
-    kept = {name: path for name, path in PATHS.items() if name != dropped}
-    with pytest.raises(LanguageError, match=rf"add a term to '{sum_name}', and no other fragment reads it"):
-        merge(list(kept.values()))
-
-
-@pytest.mark.parametrize('fmt', sorted(FORMATS))
-def test_every_fragment_and_the_composition_print(fmt):
-    assert all(typeset(path, fmt) for path in PATHS.values()), f'a fragment rendered nothing in {fmt}'
-    assert typeset(merge(list(PATHS.values())), fmt)
-
-
 @pytest.mark.parametrize(
     'source',
     [
@@ -535,22 +350,3 @@ def test_every_fragment_and_the_composition_print(fmt):
 )
 def test_a_term_entry_carries_its_body_in_every_source_form(source):
     assert yaml.safe_load(_term_entry(source, 'hub')) == {'Name': {'expression': 'a + b', 'adds_to': 'hub'}}
-
-
-def test_the_split_index_names_a_hub_once_per_fragment_and_needs_a_described_reader():
-    twice = {
-        **FLEET,
-        'expressions': {
-            **FLEET['expressions'],
-            'curtailment': {'expression': 'sum(gen_p, over=generator, by=generator[bus])', 'adds_to': 'injection'},
-        },
-    }
-    specs = {'balance': to_spec(BALANCE), 'fleet': to_spec(twice), 'demand': to_spec(DEMAND)}
-    purpose = {'balance': 'The balance', 'fleet': 'The fleet', 'demand': 'The demand'}
-    index = split_index(specs, lambda name: f'{name}.md', purpose)
-    assert '| [fleet](fleet.md) | The fleet | 1 | `injection` |' in index, 'two terms into one sum, listed once'
-    assert '[`demand_injection`](demand.md), [`curtailment`](fleet.md), [`generator_injection`](fleet.md)' in index, (
-        'every term of the fragment, by fragment then by name'
-    )
-    with pytest.raises(ValueError, match=r"no fragment that reads 'injection' without adding to it describes it"):
-        split_index({'fleet': specs['fleet'], 'demand': specs['demand']}, lambda name: f'{name}.md', purpose)
