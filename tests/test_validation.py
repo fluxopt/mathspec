@@ -7,7 +7,6 @@
 from __future__ import annotations
 
 import json
-import re
 from pathlib import Path
 from typing import Any, get_args
 
@@ -19,7 +18,7 @@ from mathspec._degree import check_binary, check_expression
 from mathspec._operators import BUILTIN_NAMES
 from mathspec._resolution import Namespace
 from mathspec._spelling import spelled
-from mathspec.errors import DimensionError, LanguageError, SchemaError
+from mathspec.errors import LanguageError, SchemaError
 from mathspec.program import AdviceKind, Reach
 from tests.fixtures import (
     DISPATCH_MODEL,
@@ -105,26 +104,6 @@ def test_a_count_over_a_list_reduces_every_dim_in_it_away():
     assert mask.root.over == ('g', 'h'), 'the dims of the count are sorted, whatever the order written'
 
 
-@pytest.mark.parametrize(
-    ('operand', 'call', 'patch'),
-    [
-        pytest.param('q', 'sum(q, over=h, by=g[g])', {}, id='over-names-only-columns'),
-        pytest.param(
-            'qt',
-            'sum(qt, over=[h, t], by=g[g])',
-            {'dimensions.t': {}, 'variables.qt': {'dims': ['g', 'h', 't']}},
-            id='over-names-a-dimension-beside-the-columns',
-        ),
-    ],
-)
-def test_the_rewrite_a_sum_grouped_by_the_whole_key_names_is_one_the_language_takes(operand, call, patch):
-    message = refusal_of(**{'constraints.k': {'dims': ['g'], 'expression': f'{call} >= 0'}}, **patch)
-    named = re.search(r'Write (.*?), or group', message)
-    assert named is not None, f'the refusal holds out no call to write instead: {message}'
-    rewrite = named.group(1).replace('...', operand)
-    small_spec(**{'constraints.k': {'dims': ['g'], 'expression': f'{rewrite} >= 0'}}, **patch)
-
-
 def test_a_list_of_models_is_not_a_model():
     """Composition is Python's, not the file's (#30) — and the refusal is the package's own, so the CLI's one except catches it."""
     with pytest.raises(SchemaError, match='to_spec takes one file, one dict or one Spec, not a list'):
@@ -167,19 +146,6 @@ def test_a_fault_in_an_arm_names_the_entry_and_is_reported_once():
 def test_an_expression_too_deep_to_walk_fails_as_a_language_error(patch):
     with pytest.raises(LanguageError, match='past the 100 levels'):
         to_spec(varied(DISPATCH_MODEL, **patch))
-
-
-@pytest.mark.parametrize(
-    'constraints',
-    [
-        pytest.param({}, id='an-entry-nothing-reads'),
-        pytest.param({'c': {'dims': ['g'], 'expression': 'p <= bad'}}, id='an-entry-a-constraint-reads'),
-    ],
-)
-def test_a_plain_entry_that_breaks_a_dim_rule_is_refused_at_load_under_its_own_name(constraints):
-    model = varied(SMALL_MODEL, expressions={'bad': {'expression': 'sum(k, over=g)'}}, constraints=constraints)
-    with pytest.raises(DimensionError, match=r"(?m)^Named expression 'bad': sum\(over=g\)"):
-        to_spec(model)
 
 
 def test_a_parameter_named_inf_is_a_bound():

@@ -12,20 +12,6 @@ models:
       load: { dims: [snapshot] }
     variables:
       p: { dims: [snapshot, generator] }
-  kwarg: &kwarg
-    dimensions:
-      snapshot: { dtype: int, ordered: true }
-      bus: { dtype: str }
-      generator: { dtype: str }
-    mappings:
-      generator:
-        bus: { dim: bus }
-    parameters:
-      load: { dims: [snapshot] }
-    variables:
-      p: { dims: [snapshot, generator] }
-    constraints:
-      c: { dims: [snapshot], expression: p <= 1 }
 verdicts:
   a-constraint-without-a-comparison: { patch: { constraints.cap: { dims: [g], expression: p + c } }, says: the constraint has no comparison operator }
   an-objective-with-a-comparison: { patch: { objective: { expression: "sum(p, over=g) <= 5" } }, says: [the expression holds a comparison operator, Remove the comparison.] }
@@ -81,9 +67,6 @@ verdicts:
   a-parameter-name:
     patch: { objective: { expression: "sum(shift(p, along=g, offset=1, foo=k))" } }
     message: "The objective: shift() expects shift(<expr>, along=<dim>, offset=<n>[, edge='wrap'|<number>][, within=<dimension>[<column>]])"
-  a-typo-of-a-real-keyword-is-the-signature-not-advice-about-its-value:
-    patch: { objective: { expression: "sum(shift(p, along=g, offset=1, egde='wrap'))" } }
-    message: "The objective: shift() expects shift(<expr>, along=<dim>, offset=<n>[, edge='wrap'|<number>][, within=<dimension>[<column>]])"
   a-negated-factor-bool: { patch: { parameters.a: { dims: [g], dtype: bool }, constraints.cap: { dims: [g], expression: -a * p <= c } }, says: "declared dtype: bool" }
   a-named-amount-keeps-its-own-sentence:
     patch: { parameters.lag: { dims: [], dtype: str }, objective: { expression: "sum(shift(p, along=g, offset=lag, edge='wrap'))" } }
@@ -100,7 +83,6 @@ verdicts:
     says: [one side reads a dual, Test only parameters and dimension coordinates]
   a-label-inside-arithmetic: { patch: { variables.p.where: tag * 2 > 0 }, says: "'tag' is declared dtype: str, and an expression reads only float and int" }
   a-flag-against-a-parameter: { patch: { variables.p.where: c > flag }, says: "'flag' is declared dtype: bool, and an expression reads only float and int" }
-  a-translation-with-no-edge: { patch: { variables.p.where: "shift(c, along=g, offset=1) <= k" }, says: shift() over an expression with no variable leaves the vacated positions with no value }
   a-side-outside-the-frame: { patch: { parameters.d: { dims: [h] }, variables.p.where: c > d * 2 }, says: "a comparison of expressions reads dims ['h'] outside the declared dims ['g']" }
   a-label-against-arithmetic: { patch: { variables.p.where: 2 * k == 'x' }, says: "'x' is a quoted label, which is compared against one name" }
   a-position-inside-arithmetic: { patch: { variables.p.where: position(g) + 1 == 0 }, says: Unknown operator 'position' }
@@ -121,29 +103,8 @@ verdicts:
   a-literal-compared: { where: (True) > 0, says: ["'True' is one of AND, OR, NOT, True and False", and not a number, Write a number or a parameter] }
   a-condition-compared: { where: (flag AND flag) > 0, says: "'flag AND flag' is a condition, which is true or false, and not a number" }
   a-translation-of-none: { where: "shift(along=g, offset=1)", says: ["reads one condition, and this call passes 0", "shift(<condition>, along=<dimension>, offset=<integer>)"] }
-  a-count-of-two-conditions: { where: "count(flag, flag, over=g) > 1", says: "count() over a condition reads one condition, and this call passes 2" }
-  a-count-with-no-over: { where: "count(flag, by=g[h]) >= 2", says: count(<condition>) needs 'over=' }
-  a-count-with-a-keyword-it-lacks: { where: "count(flag, over=g, by=g[h]) >= 2", says: [does not take 'by=', It takes only 'over='.] }
-  a-count-with-a-keyword-given-twice: { where: "count(flag, over=g, over=h) >= 2", says: count(over=) is given twice }
-  a-count-standing-as-a-condition: { where: "count(flag, over=g)", says: [count() answers a number, "count(<condition>, over=<dimension>) <op> <integer>"] }
-  a-count-inside-arithmetic: { where: "count(flag, over=g) + 1 >= 2", says: count() is not alone on the left of its comparison }
   a-count-against-a-column: { where: "count(flag, over=g) >= g[h]", says: a count is compared against a value that is not a literal whole number }
-  a-count-over-a-parameter: { where: "count(flag, over=c) >= 2", says: "count(<condition>, over=) is not a declared dimension" }
-  a-count-over-a-dim-the-condition-lacks: { where: "count(flag, over=h) >= 2", says: ["count(<condition>, over=h) counts along 'h', which the condition does not read", Count along one of 'g'] }
-  a-count-over-a-dimension-twice: { where: "count(q, over=[g, g]) >= 1", says: ["count(…, over=[g, g]) names a dimension twice", "Name each once: over=g"] }
-  a-count-over-a-list-with-a-dim-the-condition-lacks:
-    where: count(flag, over=[g, h]) >= 1
-    says: ["count(<condition>, over=[g, h]) counts along 'h', which the condition does not read", Write over=g.]
-  a-count-against-a-negative-number: { where: "count(flag, over=g) >= -1", says: a count is never negative }
   a-count-at-least-zero: { where: "count(flag, over=g) >= 0", says: [holds at every coordinate, a count is never negative] }
-  a-count-below-zero: { where: "count(flag, over=g) < 0", says: [holds at no coordinate, a count is never negative] }
-  count-in-capitals: { why: "`COUNT(flag, over=g) >= 2` is refused as `SUM(...)` and `POSITION(...)` are (#1055).", where: "COUNT(flag, over=g) >= 2", says: Unknown operator 'COUNT' }
-  count-capitalised: { why: "`COUNT(flag, over=g) >= 2` is refused as `SUM(...)` and `POSITION(...)` are (#1055).", where: "Count(flag, over=g) >= 2", says: Unknown operator 'Count' }
-  an-operator-is-spelled-in-lower-case-sum-in-capitals:
-    why: "`COUNT(flag, over=g) >= 2` is refused as `SUM(...)` and `POSITION(...)` are (#1055)."
-    where: SUM(c, over=g) >= 2
-    says: Unknown operator 'SUM'
-  position-in-capitals: { why: "`COUNT(flag, over=g) >= 2` is refused as `SUM(...)` and `POSITION(...)` are (#1055).", where: POSITION(g) == 0, says: Unknown operator 'POSITION' }
   a-name-the-operand-does-not-declare-is-reported-rather-than-walked-under-a-count:
     why: The operand is asked for its dims, and a walk over an unresolved node asserts rather than refusing (#590).
     where: count(nope, over=g) >= 2
@@ -169,9 +130,6 @@ verdicts:
   sos-whose-expansion-collides-with-an-entry:
     patch: { variables.p.bounds: { lower: 0, upper: 10 }, variables.s_seg: { dims: [g], domain: binary }, sos.s: { variable: p, along: g, type: 1 } }
     says: its expansion writes variable 's_seg'
-  grouping-by-a-dim-the-operand-carries:
-    patch: { dimensions.z: {}, dimensions.lk: { over: [g, z], missing: refused }, mappings.lk.h: { dim: h }, variables.q.dims: [g, h, z], objective: { expression: "sum(sum(q, over=g, by=g[h]))" } }
-    says: sum(by=g[h]) groups by ['h'], which the expression already carries
   a-partition-through-a-dimension-with-no-mapping:
     patch: { dimensions.rel: { over: [g, h], missing: refused }, objective: { expression: "sum(shift(p, along=g, offset=1, edge=0, within=rel[h]))" } }
     says: ["'rel' has no mapping, so it makes no groups", "Declare the mapping to group by under mappings: rel:."]
@@ -184,9 +142,6 @@ verdicts:
     says: ["at(parameter, by=dimension[column])", "got 'at(2 * ch, by=g[h])'", Precompute it as a parameter]
   a-bound-that-looks-up-a-variable: { patch: { variables.p.bounds: { upper: "at(r, by=g[h])" } }, says: "bounds.upper: 'r' is not a declared parameter" }
   a-bound-that-does-not-parse: { patch: { parameters.ch: { dims: [h] }, variables.p.bounds: { upper: "at(ch, by=g[h]" } }, says: "Variable 'p' bounds.upper: Cannot parse 'at(ch, by=g[h]'" }
-  a-looked-up-bound-over-a-parameter-dim-the-variable-lacks:
-    patch: { dimensions.t: {}, parameters.cht: { dims: [h, t] }, variables.p.bounds: { upper: "at(cht, by=g[h])" } }
-    says: ["Variable 'p': bounds.upper 'at(cht, by=g[h])' has dims ['t'] outside the variable's dims ['g']", "Declare 'cht' without ['t']"]
   a-bound-naming-nothing: { patch: { variables.p.bounds: { upper: nope } }, says: "'nope' is not a declared parameter" }
   a-bound-naming-a-flag: { patch: { variables.p.bounds: { upper: flag } }, says: "bounds.upper: 'flag' is a bool parameter. Declare it dtype: float or int" }
   a-rule-decided-without-data-a-nan-bound: { patch: { variables.p.bounds: { lower: .nan } }, says: bounds.lower is nan }
@@ -201,20 +156,11 @@ verdicts:
   a-misspelt-key-names-the-near-miss: { patch: { variables.p.boundz: { lower: 0 } }, says: [unknown key 'boundz', bounds] }
   one-name-two-kinds: { patch: { parameters.p: { dims: [g] } }, says: Variable 'p' collides with the parameter }
   a-dimension-as-a-value: { patch: { objective: { expression: "sum(g + p, over=g)" } }, says: "'g' is a dimension, and a dimension is not a value" }
-  a-bare-edge-keyword: { patch: { objective: { expression: "sum(shift(p, along=g, offset=1, edge=wrap), over=g)" } }, says: shift(edge=wrap) has no quotes. Write edge='wrap' }
-  an-edge-policy-that-is-not-one: { patch: { objective: { expression: "sum(shift(p, along=g, offset=1, edge='foo'), over=g)" } }, says: edge='foo') is not an edge value }
   an-amount-that-is-an-expression:
     patch: { parameters.off: { dims: [], dtype: int }, objective: { expression: "sum(shift(p, along=g, offset=off + 0), over=g)" } }
     says: [shift(offset=) takes a number or the name of an integer parameter, Precompute it as a parameter]
   a-width-that-is-an-expression: { patch: { objective: { expression: "sum(sum_back(p, along=g, window=2 * 1), over=g)" } }, says: sum_back(window=) takes a number or the name of an integer parameter }
-  an-edge-that-is-an-expression: { patch: { objective: { expression: "sum(shift(p, along=g, offset=1, edge=1 + 1), over=g)" } }, says: "shift(edge=) holds an expression, and edge= takes the keyword" }
   where-against-a-dimension: { patch: { variables.p.where: c > h }, says: [compares against dimension 'h', two dimensions cannot be compared] }
-  a-shift-offset-naming-a-variable:
-    patch: { constraints.cap: { dims: [g], expression: "shift(p, along=g, offset=p) <= c" } }
-    says: shift(offset=...) must be a whole number, or the name of an integer parameter
-  an-edge-that-is-a-bare-name-other-than-wrap:
-    patch: { constraints.cap: { dims: [g], expression: "shift(p, along=g, offset=1, edge=clip) <= c" } }
-    says: [shift(edge=clip) is not an edge value, Write edge='wrap']
   dims-two-dimensions-that-share-a-member:
     patch:
       {
@@ -359,9 +305,6 @@ verdicts:
   a-fraction-on-an-int: { patch: { parameters.c.dtype: int, parameters.c.missing: 1.5 }, says: "missing: 1.5 on an int parameter, which takes an integer" }
   a-number-on-a-flag: { patch: { parameters.c.dtype: bool, parameters.c.missing: 1 }, says: "missing: 1 on a bool parameter, which takes true or false" }
   a-number-on-a-label: { patch: { parameters.c.dtype: str, parameters.c.missing: 1 }, says: A label has no value to fill }
-  a-bare-parameter-refused-at-every-label-is-refused-str:
-    patch: { dimensions.h.one_of: [north, south], parameters.n: { dims: [g], dtype: str, missing: { by: "g[h]", fill: { north: refused } } }, variables.p.where: n }
-    says: "'n' is declared dtype: str, and missing: refuses every missing row"
   a-fill-label-is-checked-against-the-labels-an-alias-reads:
     patch: { dimensions.h.one_of: [north, south], dimensions.zone: { alias: h }, mappings.g.zone: { dim: zone }, parameters.c.missing: { by: "g[zone]", fill: { nort: 0 } } }
     says: "fill: names 'nort', which is not a label of g[zone]. Did you mean 'north'?"
@@ -402,17 +345,8 @@ verdicts:
   a-flag-on-a-number-2:
     patch: { dimensions.h.one_of: [north, south], parameters.c.missing: { by: "g[h]", fill: { north: true, south: -1 }, otherwise: 1 } }
     says: "parameters.c: missing: true under fill: north on a float parameter, which takes a number. Write 1 or 0."
-  a-value-at-a-label-on-a-label:
-    patch: { dimensions.h.one_of: [north, south], parameters.c.missing: { by: "g[h]", fill: { north: 0, south: -1 }, otherwise: 1 }, parameters.c.dtype: str }
-    says: "parameters.c: missing: 0 under fill: north on a str parameter, which takes refused or absent. A label has no value to fill."
   a-label-as-a-value: { patch: { mappings.g.second: { dim: h, missing: h1 } }, says: "missing: h1 on a mapping" }
   a-flag-as-a-value: { patch: { mappings.g.second: { dim: h, missing: true } }, says: "missing: true on a mapping" }
-  a-number-other-than-zero-over-a-variable:
-    patch: { parameters.d: { dims: [h] }, constraints.cap: { dims: [g], expression: "p + at(r, by=g[h], missing=2) <= 1" } }
-    says: at(missing=2) reads a variable, and over a variable only missing=0 is allowed. Write missing=0, and add the constant to the expression.
-  an-operator-other-than-at:
-    patch: { parameters.d: { dims: [h] }, constraints.cap: { dims: [g], expression: "p <= sum(d, missing=0, over=h)" } }
-    says: sum() expects sum(<expr>), sum(<expr>, over=<dim>)
   an-or-whose-branches-each-test-the-set-the-other-spread-needs-is-refused:
     why: "where: A OR B with an at spread onto each set kept only the rows of A AND B, and nothing said so (#1092)."
     spec: TWO_SETS
@@ -497,8 +431,6 @@ verdicts:
     patch: { constraints.exclusive: { dims: [unit, port, period], where: "connection[port, unit] OR assignment[period, unit]", expression: "z + at(price, by=unit[region]) <= 1" } }
   a-comparison: { where: "count(c > 0, over=g) == 0" }
   a-run-start: { where: "count(flag AND NOT shift(flag, along=g, offset=1), over=g) == 1" }
-  two-counts-under-or: { where: "count(c > 0, over=g) == 0 OR count(c < 0, over=g) == 0" }
-  a-count-over-a-list: { where: "count(q, over=[g, h]) >= 1" }
   a-divisor-tested-above-zero-loads: { patch: { parameters.c.missing: 0, constraints.cap: { dims: [g], where: c > 0, expression: p / c <= 1 } } }
   a-divisor-tested-for-a-row-loads: { patch: { parameters.c.missing: 0, constraints.cap: { dims: [g], where: c, expression: p / c <= 1 } } }
   a-divisor-tested-not-zero-loads: { patch: { parameters.c.missing: 0, constraints.cap: { dims: [g], where: c != 0, expression: p / c <= 1 } } }
@@ -548,13 +480,3 @@ verdicts:
     why: A dimension that lists its labels under one_of refuses a condition naming another (#519).
     patch: { dimensions.h: { one_of: [north, south] }, variables.p.where: "g[h] != 'west'" }
     says: ["'west' is not a label of 'h', which allows only ['north', 'south']", add 'west' to the one_of of 'h']
-  a-sum-over-a-misspelled-dimension-is-refused:
-    why: "A dim kwarg that names nothing was a silent no-op: sum(p, over=snapshto) used to load."
-    spec: *kwarg
-    patch: { constraints.c.expression: "sum(p, over=snapshto) == load" }
-    says: ["correct the spelling", "sum(over=snapshto)"]
-  a-sum-over-a-list-with-a-misspelled-dimension-is-refused:
-    why: "A dim kwarg that names nothing was a silent no-op: sum(p, over=snapshto) used to load."
-    spec: *kwarg
-    patch: { constraints.c.expression: "sum(p, over=[generator, snapshto]) == 1" }
-    says: ["correct the spelling", "sum(over=snapshto)"]

@@ -342,7 +342,6 @@ verdicts:
   a-plain-sum-over-a-list: { spec: BASE, expression: "sum(p, over=[generator, snapshot])", dims: [] }
   sum-over-an-absent-dim-is-an-error-not-a-noop: { spec: BASE, expression: "sum(p, over=bus)", raises: DimensionError, says: sum(over=bus) but the expression has only the dims }
   and-so-is-one-absent-dim-in-a-list: { spec: BASE, expression: "sum(p, over=[generator, bus])", raises: DimensionError, says: sum(over=bus) but the expression has only the dims }
-  a-bare-sum-of-a-scalar-is-an-error-not-a-noop: { spec: BASE, expression: sum(sum(p)), raises: SchemaError, says: its operand has no dimensions to sum over }
   a-dim-fault-under-a-bare-sum: { spec: BASE, expression: "sum(sum(p, over=bus))", raises: DimensionError, says: sum(over=bus) but the expression has only the dims }
   and-the-same-fault-under-a-sum-over-a-named-dim: { spec: BASE, expression: "sum(sum(p, over=bus), over=generator)", raises: DimensionError, says: sum(over=bus) but the expression has only the dims }
   sum-requires-the-grouped-dim:
@@ -405,11 +404,6 @@ verdicts:
     spec: BASE
     patch: { constraints.read: { dims: [generator], where: "at(cost > 0, by=generator[bus])", expression: "sum(p, over=snapshot) <= 1" } }
     says: ["joins on ['bus'], which the condition does not carry"]
-    raises: DimensionError
-  a-partial-list:
-    spec: SPREAD
-    patch: { constraints.probe: { dims: [unit, snapshot], expression: "at(flow, by=connection[unit]) >= 0" } }
-    says: ["at(by=connection[unit]) lists ['unit'] of the members ['port', 'unit'] of 'connection'", "at(flow, by=connection[port, unit])", "sum(flow, over=connection, by=connection[unit])"]
     raises: DimensionError
   a-partial-list-in-a-condition:
     spec: SPREAD
@@ -644,13 +638,3 @@ verdicts:
     patch: { parameters.open: { dims: [connection], dtype: bool }, variables.w: { dims: [unit, port], where: open } }
     says: "Spread the operand onto its members: at(open, by=connection[port, unit])."
     rewrite: { parameters.open: { dims: [connection], dtype: bool }, variables.w: { dims: [unit, port], where: "at(open, by=connection[port, unit])" } }
-  a-spread-that-leaves-a-member-out:
-    spec: PAIRED
-    patch: { constraints.probe: { dims: [unit, port], expression: "at(flow, by=connection[unit]) >= 0" } }
-    says: "List every member to spread the operand onto them: at(flow, by=connection[port, unit])."
-    rewrite: { constraints.probe: { dims: [unit, port], expression: "at(flow, by=connection[port, unit]) >= 0" } }
-  a-spread-that-leaves-a-member-out-summed:
-    spec: PAIRED
-    patch: { constraints.probe: { dims: [unit], expression: "at(flow, by=connection[unit]) >= 0" } }
-    says: To add up over ['port'], write sum(flow, over=connection, by=connection[unit]).
-    rewrite: { constraints.probe: { dims: [unit], expression: "sum(flow, over=connection, by=connection[unit]) >= 0" } }

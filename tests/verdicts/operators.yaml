@@ -1,0 +1,102 @@
+# SPDX-FileCopyrightText: mathspec Contributors
+#
+# SPDX-License-Identifier: MIT
+
+models:
+  kwarg: &kwarg
+    dimensions:
+      snapshot: { dtype: int, ordered: true }
+      bus: { dtype: str }
+      generator: { dtype: str }
+    mappings:
+      generator:
+        bus: { dim: bus }
+    parameters:
+      load: { dims: [snapshot] }
+    variables:
+      p: { dims: [snapshot, generator] }
+    constraints:
+      c: { dims: [snapshot], expression: p <= 1 }
+contract:
+  a-bare-sum-of-a-scalar-is-an-error-not-a-noop: { spec: BASE, expression: sum(sum(p)), raises: SchemaError, says: its operand has no dimensions to sum over }
+  a-partial-list:
+    spec: SPREAD
+    patch: { constraints.probe: { dims: [unit, snapshot], expression: "at(flow, by=connection[unit]) >= 0" } }
+    says: ["at(by=connection[unit]) lists ['unit'] of the members ['port', 'unit'] of 'connection'", "at(flow, by=connection[port, unit])", "sum(flow, over=connection, by=connection[unit])"]
+    raises: DimensionError
+  a-spread-that-leaves-a-member-out:
+    spec: PAIRED
+    patch: { constraints.probe: { dims: [unit, port], expression: "at(flow, by=connection[unit]) >= 0" } }
+    says: "List every member to spread the operand onto them: at(flow, by=connection[port, unit])."
+    rewrite: { constraints.probe: { dims: [unit, port], expression: "at(flow, by=connection[port, unit]) >= 0" } }
+  a-spread-that-leaves-a-member-out-summed:
+    spec: PAIRED
+    patch: { constraints.probe: { dims: [unit], expression: "at(flow, by=connection[unit]) >= 0" } }
+    says: To add up over ['port'], write sum(flow, over=connection, by=connection[unit]).
+    rewrite: { constraints.probe: { dims: [unit], expression: "sum(flow, over=connection, by=connection[unit]) >= 0" } }
+  a-translation-with-no-edge: { patch: { variables.p.where: "shift(c, along=g, offset=1) <= k" }, says: shift() over an expression with no variable leaves the vacated positions with no value }
+refusals:
+  a-typo-of-a-real-keyword-is-the-signature-not-advice-about-its-value:
+    patch: { objective: { expression: "sum(shift(p, along=g, offset=1, egde='wrap'))" } }
+    message: "The objective: shift() expects shift(<expr>, along=<dim>, offset=<n>[, edge='wrap'|<number>][, within=<dimension>[<column>]])"
+  a-count-of-two-conditions: { where: "count(flag, flag, over=g) > 1", says: "count() over a condition reads one condition, and this call passes 2" }
+  a-count-with-no-over: { where: "count(flag, by=g[h]) >= 2", says: count(<condition>) needs 'over=' }
+  a-count-with-a-keyword-it-lacks: { where: "count(flag, over=g, by=g[h]) >= 2", says: [does not take 'by=', It takes only 'over='.] }
+  a-count-with-a-keyword-given-twice: { where: "count(flag, over=g, over=h) >= 2", says: count(over=) is given twice }
+  a-count-standing-as-a-condition: { where: "count(flag, over=g)", says: [count() answers a number, "count(<condition>, over=<dimension>) <op> <integer>"] }
+  a-count-inside-arithmetic: { where: "count(flag, over=g) + 1 >= 2", says: count() is not alone on the left of its comparison }
+  a-count-over-a-parameter: { where: "count(flag, over=c) >= 2", says: "count(<condition>, over=) is not a declared dimension" }
+  a-count-over-a-dim-the-condition-lacks: { where: "count(flag, over=h) >= 2", says: ["count(<condition>, over=h) counts along 'h', which the condition does not read", Count along one of 'g'] }
+  a-count-over-a-dimension-twice: { where: "count(q, over=[g, g]) >= 1", says: ["count(…, over=[g, g]) names a dimension twice", "Name each once: over=g"] }
+  a-count-over-a-list-with-a-dim-the-condition-lacks:
+    where: count(flag, over=[g, h]) >= 1
+    says: ["count(<condition>, over=[g, h]) counts along 'h', which the condition does not read", Write over=g.]
+  a-count-against-a-negative-number: { where: "count(flag, over=g) >= -1", says: a count is never negative }
+  a-count-below-zero: { where: "count(flag, over=g) < 0", says: [holds at no coordinate, a count is never negative] }
+  grouping-by-a-dim-the-operand-carries:
+    patch: { dimensions.z: {}, dimensions.lk: { over: [g, z], missing: refused }, mappings.lk.h: { dim: h }, variables.q.dims: [g, h, z], objective: { expression: "sum(sum(q, over=g, by=g[h]))" } }
+    says: sum(by=g[h]) groups by ['h'], which the expression already carries
+  a-looked-up-bound-over-a-parameter-dim-the-variable-lacks:
+    patch: { dimensions.t: {}, parameters.cht: { dims: [h, t] }, variables.p.bounds: { upper: "at(cht, by=g[h])" } }
+    says: ["Variable 'p': bounds.upper 'at(cht, by=g[h])' has dims ['t'] outside the variable's dims ['g']", "Declare 'cht' without ['t']"]
+  a-bare-edge-keyword: { patch: { objective: { expression: "sum(shift(p, along=g, offset=1, edge=wrap), over=g)" } }, says: shift(edge=wrap) has no quotes. Write edge='wrap' }
+  an-edge-policy-that-is-not-one: { patch: { objective: { expression: "sum(shift(p, along=g, offset=1, edge='foo'), over=g)" } }, says: edge='foo') is not an edge value }
+  an-edge-that-is-an-expression: { patch: { objective: { expression: "sum(shift(p, along=g, offset=1, edge=1 + 1), over=g)" } }, says: "shift(edge=) holds an expression, and edge= takes the keyword" }
+  a-shift-offset-naming-a-variable:
+    patch: { constraints.cap: { dims: [g], expression: "shift(p, along=g, offset=p) <= c" } }
+    says: shift(offset=...) must be a whole number, or the name of an integer parameter
+  an-edge-that-is-a-bare-name-other-than-wrap:
+    patch: { constraints.cap: { dims: [g], expression: "shift(p, along=g, offset=1, edge=clip) <= c" } }
+    says: [shift(edge=clip) is not an edge value, Write edge='wrap']
+  a-bare-parameter-refused-at-every-label-is-refused-str:
+    patch: { dimensions.h.one_of: [north, south], parameters.n: { dims: [g], dtype: str, missing: { by: "g[h]", fill: { north: refused } } }, variables.p.where: n }
+    says: "'n' is declared dtype: str, and missing: refuses every missing row"
+  a-value-at-a-label-on-a-label:
+    patch: { dimensions.h.one_of: [north, south], parameters.c.missing: { by: "g[h]", fill: { north: 0, south: -1 }, otherwise: 1 }, parameters.c.dtype: str }
+    says: "parameters.c: missing: 0 under fill: north on a str parameter, which takes refused or absent. A label has no value to fill."
+  a-number-other-than-zero-over-a-variable:
+    patch: { parameters.d: { dims: [h] }, constraints.cap: { dims: [g], expression: "p + at(r, by=g[h], missing=2) <= 1" } }
+    says: at(missing=2) reads a variable, and over a variable only missing=0 is allowed. Write missing=0, and add the constant to the expression.
+  an-operator-other-than-at:
+    patch: { parameters.d: { dims: [h] }, constraints.cap: { dims: [g], expression: "p <= sum(d, missing=0, over=h)" } }
+    says: sum() expects sum(<expr>), sum(<expr>, over=<dim>)
+  a-sum-over-a-misspelled-dimension-is-refused:
+    why: "A dim kwarg that names nothing was a silent no-op: sum(p, over=snapshto) used to load."
+    spec: *kwarg
+    patch: { constraints.c.expression: "sum(p, over=snapshto) == load" }
+    says: ["correct the spelling", "sum(over=snapshto)"]
+  a-sum-over-a-list-with-a-misspelled-dimension-is-refused:
+    why: "A dim kwarg that names nothing was a silent no-op: sum(p, over=snapshto) used to load."
+    spec: *kwarg
+    patch: { constraints.c.expression: "sum(p, over=[generator, snapshto]) == 1" }
+    says: ["correct the spelling", "sum(over=snapshto)"]
+edge:
+  count-in-capitals: { why: "`COUNT(flag, over=g) >= 2` is refused as `SUM(...)` and `POSITION(...)` are (#1055).", where: "COUNT(flag, over=g) >= 2", says: Unknown operator 'COUNT' }
+  count-capitalised: { why: "`COUNT(flag, over=g) >= 2` is refused as `SUM(...)` and `POSITION(...)` are (#1055).", where: "Count(flag, over=g) >= 2", says: Unknown operator 'Count' }
+  an-operator-is-spelled-in-lower-case-sum-in-capitals:
+    why: "`COUNT(flag, over=g) >= 2` is refused as `SUM(...)` and `POSITION(...)` are (#1055)."
+    where: SUM(c, over=g) >= 2
+    says: Unknown operator 'SUM'
+  position-in-capitals: { why: "`COUNT(flag, over=g) >= 2` is refused as `SUM(...)` and `POSITION(...)` are (#1055).", where: POSITION(g) == 0, says: Unknown operator 'POSITION' }
+  two-counts-under-or: { where: "count(c > 0, over=g) == 0 OR count(c < 0, over=g) == 0" }
+  a-count-over-a-list: { where: "count(q, over=[g, h]) >= 1" }
