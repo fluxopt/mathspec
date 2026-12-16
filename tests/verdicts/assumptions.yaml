@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: mathspec Contributors
+#
+# SPDX-License-Identifier: MIT
+
+contract:
+  a-condition-that-is-always-true: { patch: { assumptions: { sound: c > 0 OR true } }, says: [Assumption 'sound', folds to true, assumes nothing of the data] }
+  a-variable-in-the-condition: { patch: { assumptions: { sound: p } }, says: [Assumption 'sound', "variable 'p' appears in 'holds:'"] }
+refusals:
+  a-condition-that-is-always-false: { patch: { assumptions: { sound: false AND c > 0 } }, says: [Assumption 'sound', folds to false, holds on no data at all] }
+  a-variable-in-the-where: { patch: { assumptions.sound: { holds: c > 0, where: p } }, says: [Assumption 'sound', "variable 'p' appears in 'where:'"] }
+  a-where-that-is-always-false: { patch: { assumptions.sound: { holds: c > 0, where: "false" } }, says: [Assumption 'sound', folds to false, checked on no row] }
+  a-where-that-is-always-true: { patch: { assumptions.sound: { holds: c > 0, where: flag OR true } }, says: [Assumption 'sound', folds to true, narrows nothing] }
+  a-label-parameter-on-a-side: { patch: { assumptions: { sound: c > tag } }, says: [Assumption 'sound', "'tag' is declared dtype: str, and an expression reads only float and int"] }
+edge:
+  an-assumption-naming-a-label-not-in-one-of-is-refused:
+    why: A dimension that lists its labels under one_of refuses a condition naming another (#519).
+    patch: { dimensions.h: { one_of: [north, south] }, assumptions.west: { holds: "g[h] != 'west'" } }
+    says: ["'west' is not a label of 'h', which allows only ['north', 'south']", add 'west' to the one_of of 'h']

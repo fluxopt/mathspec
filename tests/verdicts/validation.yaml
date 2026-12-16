@@ -482,13 +482,6 @@ verdicts:
         dimensions.pair.over: { unit: unit, port: port },
       }
     says: "dimensions.pair.over: takes a list of dimensions, not a mapping. List the dimensions: over: [unit, port]."
-  a-condition-that-is-always-true: { patch: { assumptions: { sound: c > 0 OR true } }, says: [Assumption 'sound', folds to true, assumes nothing of the data] }
-  a-condition-that-is-always-false: { patch: { assumptions: { sound: false AND c > 0 } }, says: [Assumption 'sound', folds to false, holds on no data at all] }
-  a-variable-in-the-condition: { patch: { assumptions: { sound: p } }, says: [Assumption 'sound', "variable 'p' appears in 'holds:'"] }
-  a-variable-in-the-where: { patch: { assumptions.sound: { holds: c > 0, where: p } }, says: [Assumption 'sound', "variable 'p' appears in 'where:'"] }
-  a-where-that-is-always-false: { patch: { assumptions.sound: { holds: c > 0, where: "false" } }, says: [Assumption 'sound', folds to false, checked on no row] }
-  a-where-that-is-always-true: { patch: { assumptions.sound: { holds: c > 0, where: flag OR true } }, says: [Assumption 'sound', folds to true, narrows nothing] }
-  a-label-parameter-on-a-side: { patch: { assumptions: { sound: c > tag } }, says: [Assumption 'sound', "'tag' is declared dtype: str, and an expression reads only float and int"] }
   a-when-may-not-test-a-dim-outside-the-frame:
     spec: *cased-base
     patch: { expressions.headroom: { dims: [generator], cases: { opening: { when: position(snapshot) == 0, expression: p_max } }, otherwise: 0 } }
@@ -810,10 +803,6 @@ verdicts:
   a-label-not-in-one-of-unequal-to-a-mapping-column-is-refused:
     why: A dimension that lists its labels under one_of refuses a condition naming another (#519).
     patch: { dimensions.h: { one_of: [north, south] }, variables.p.where: "g[h] != 'west'" }
-    says: ["'west' is not a label of 'h', which allows only ['north', 'south']", add 'west' to the one_of of 'h']
-  an-assumption-naming-a-label-not-in-one-of-is-refused:
-    why: A dimension that lists its labels under one_of refuses a condition naming another (#519).
-    patch: { dimensions.h: { one_of: [north, south] }, assumptions.west: { holds: "g[h] != 'west'" } }
     says: ["'west' is not a label of 'h', which allows only ['north', 'south']", add 'west' to the one_of of 'h']
   a-datetime-compared-with-a-number-is-refused:
     why: polars reads snapshot > 0 on a datetime as after the epoch and silently drops every earlier coordinate (#460).
