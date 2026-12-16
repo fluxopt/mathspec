@@ -7,10 +7,8 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator, Mapping
-from dataclasses import fields, is_dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast, get_args
+from typing import Any, cast
 
 import pytest
 import yaml
@@ -23,26 +21,17 @@ from mathspec._resolution import Namespace
 from mathspec._typesetting import FORMATS
 from mathspec.errors import LanguageError, SchemaError
 from mathspec.program import (
-    Cases,
-    Constant,
     DimensionTable,
     DimensionTableComparison,
     DimensionTableDefined,
     DimensionTablePairComparison,
-    Dual,
-    Expression,
-    ExpressionReference,
     Join,
     JoinedCondition,
     Mask,
-    ParameterReference,
     Sum,
-    Translate,
-    VariableReference,
-    WindowSum,
-    children,
 )
 from mathspec.spec import DimensionSpec
+from tests.derived_dims import dims_by_the_rules, dims_tuples, expressions_in
 from tests.fixtures import (
     DISPATCH_MODEL,
     EXAMPLES,
@@ -73,13 +62,6 @@ from tests.fixtures import (
     where_of,
 )
 
-if TYPE_CHECKING:
-    from mathspec.spec import Spec
-
-
-EXPRESSION_NODES = get_args(Expression)
-"""Every class an expression node is an instance of."""
-
 
 @pytest.fixture
 def namespace() -> Namespace:
@@ -92,73 +74,6 @@ EVERY_SPEC = [
     Path(__file__).parent / 'typesetting' / 'golden' / 'model.yaml',
 ]
 """Every spec in the repository, before and after each expansion pair."""
-
-
-def _derived(node: Expression, spec: Spec) -> frozenset[str]:
-    """The dims of *node* by the rules of the language reference, derived from the spec without reading ``dims``."""
-    if isinstance(node, Constant):
-        return frozenset()
-    if isinstance(node, ParameterReference):
-        return frozenset({**spec.parameters, **spec.given.parameters}[node.name].dims)
-    if isinstance(node, VariableReference):
-        return frozenset({**spec.variables, **spec.given.variables, **spec.given.expressions}[node.name].dims or ())
-    if isinstance(node, Dual):
-        return frozenset({**spec.constraints, **spec.given.constraints}[node.constraint].dims)
-    if isinstance(node, ExpressionReference):
-        return _derived(node.body, spec)
-    if isinstance(node, Cases):
-        return frozenset().union(*(_derived(r.value, spec) | frozenset(r.when.dims) for r in node.regions))
-    if isinstance(node, Join):
-        joined = _derived(node.operand, spec) - set(node.columns.joined_dims)
-        return joined | set(node.columns.grouped_dims)
-    if isinstance(node, Sum):
-        return _derived(node.operand, spec) - {axis.dimension for axis in node.over if axis.column is None}
-    if isinstance(node, Translate | WindowSum):
-        return _derived(node.operand, spec)
-    return frozenset().union(*(_derived(child, spec) for child in children(node)))
-
-
-def _expressions(root: object) -> Iterator[Expression]:
-    """Every expression node reachable from *root*, a program or any part of one, each once."""
-    seen: set[int] = set()
-    stack = [root]
-    while stack:
-        item = stack.pop()
-        if id(item) in seen or isinstance(item, str | int | float | bool | None):
-            continue
-        seen.add(id(item))
-        if isinstance(item, EXPRESSION_NODES):
-            yield cast('Expression', item)
-        if isinstance(item, Mapping):
-            stack.extend(item.values())
-        elif isinstance(item, tuple | list | frozenset):
-            stack.extend(item)
-        elif is_dataclass(item):
-            stack.extend(getattr(item, f.name) for f in fields(item))
-
-
-def _dims_tuples(root: object) -> Iterator[tuple[str, tuple[str, ...]]]:
-    """Every ``dims`` and ``frame`` a program holds, at any depth, under the name of the class that holds it."""
-    seen: set[int] = set()
-    stack = [root]
-    while stack:
-        item = stack.pop()
-        if id(item) in seen or isinstance(item, str | int | float | bool | None):
-            continue
-        seen.add(id(item))
-        if isinstance(item, Mask | DimensionTable):
-            yield type(item).__name__, item.dims
-        if isinstance(item, Mapping):
-            stack.extend(item.values())
-        elif isinstance(item, tuple | list | frozenset):
-            stack.extend(item)
-        elif is_dataclass(item) and not isinstance(item, type):
-            for f in fields(item):
-                value = getattr(item, f.name)
-                if f.name in ('dims', 'frame') and isinstance(value, tuple):
-                    yield type(item).__name__, value
-                else:
-                    stack.append(value)
 
 
 TWICE: dict[str, Any] = varied(
@@ -824,10 +739,10 @@ class TestEdgeCases:
     def test_every_expression_node_states_its_dims_sorted_by_name(self, path):
         spec = spec_of(path)
         for loaded in (spec, spec.expand()):
-            nodes = list(_expressions(loaded.program))
+            nodes = list(expressions_in(loaded.program))
             assert nodes, f'{path.name} lowers to no expression node'
             for node in nodes:
-                derived = _derived(node, loaded)
+                derived = dims_by_the_rules(node, loaded)
                 assert node.dims == tuple(sorted(derived)), (
                     f'{type(node).__name__} in {path.name} states {node.dims}, and the rules give {sorted(derived)}, '
                     f'sorted by name'
@@ -837,7 +752,7 @@ class TestEdgeCases:
     def test_every_dims_of_the_program_is_sorted_by_name(self, path):
         spec = to_spec(path)
         for loaded in (spec, spec.expand()):
-            found = list(_dims_tuples(loaded.program))
+            found = list(dims_tuples(loaded.program))
             assert found, f'{path.name} holds no dims'
             wrong = [(entry, dims) for entry, dims in found if list(dims) != sorted(dims)]
             assert not wrong, f'{path.name}: these dims are not sorted by name: {wrong[:3]}'
@@ -1063,7 +978,7 @@ class TestEdgeCases:
         }
         where = base_spec(**patch).program.variables['p'].where
         assert where is not None
-        assert [dims for _, dims in _dims_tuples(where.root)] == [('generator', 'snapshot')], (
+        assert [dims for _, dims in dims_tuples(where.root)] == [('generator', 'snapshot')], (
             'the condition states the key dims of the flat view, sorted by name'
         )
 

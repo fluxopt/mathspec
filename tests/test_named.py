@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import copy
 import itertools
-import operator
 import random
 from dataclasses import fields, is_dataclass, replace
 from typing import TYPE_CHECKING, Any
@@ -17,7 +16,7 @@ import pytest
 
 from mathspec import advice, merge, override, to_markdown, to_spec, typeset, typeset_line
 from mathspec._canonical import canonical_yaml
-from mathspec._exclusivity import CELL_BUDGET, NoRow, Special, Subject, _evaluate, _Grid, overlapping
+from mathspec._exclusivity import CELL_BUDGET, Special, Subject, _evaluate, _Grid, overlapping
 from mathspec._grammar import parse
 from mathspec._operators import BUILTIN_NAMES, OPERATOR_NAMES
 from mathspec._resolution import Namespace, resolve_condition
@@ -27,16 +26,11 @@ from mathspec.program import (
     And,
     Axis,
     ConditionReference,
-    DimensionComparison,
-    DimensionTableComparison,
-    DimensionTableDefined,
     ExpressionReference,
-    JoinedCondition,
     Mask,
     Multiply,
     Not,
     Or,
-    ParameterComparison,
     ParameterDefined,
     ParameterReference,
     Sum,
@@ -44,6 +38,7 @@ from mathspec.program import (
     VariableDefined,
     VariableReference,
 )
+from tests.exclusivity import GRID, READINGS, draw_reading, every_fleet, holds, no_row, random_mask
 from tests.fixtures import (
     BALANCE,
     BUS_DIMS,
@@ -71,8 +66,6 @@ from tests.fixtures import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
-
     from mathspec._typesetting import FormatName
     from mathspec.program import Condition
     from mathspec.spec import Spec
@@ -191,68 +184,6 @@ def _mask(text: str, namespace: Namespace, name: str) -> Condition:
     return mask
 
 
-_Table = dict[tuple[str, ...], Any]
-
-
-_OPERATORS = {'==': operator.eq, '!=': operator.ne}
-
-
-def _fleets() -> Iterator[tuple[dict[str, str], dict[str, _Table]]]:
-    """Every coordinate of one unit in every fleet over t1 and t2: each label there or not, each kind a, b, c or absent."""
-    techs = ('t1', 't2')
-    targets = [*techs, None]
-    for own, mine, backup, parents, kinds in itertools.product(
-        techs,
-        targets,
-        targets,
-        itertools.product(targets, repeat=2),
-        itertools.product(['a', 'b', 'c', None], repeat=2),
-    ):
-        data = {
-            'unit': {('u',): {'tech': mine, 'backup': backup}},
-            'tech': {(tech,): {'parent': parent} for tech, parent in zip(techs, parents, strict=True)},
-            'kind': {(tech,): kind for tech, kind in zip(techs, kinds, strict=True) if kind},
-        }
-        yield {'unit': 'u', 'tech': own}, data
-
-
-def _holds(node: Condition, at: dict[str, str], data: dict[str, _Table]) -> bool:
-    """Whether *node* holds at the coordinate *at*, read off *data* without the prover."""
-    match node:
-        case Not(operand=operand):
-            return not _holds(operand, at, data)
-        case And(left=left, right=right):
-            return _holds(left, at, data) and _holds(right, at, data)
-        case Or(left=left, right=right):
-            return _holds(left, at, data) or _holds(right, at, data)
-        case ConditionReference(body=body):
-            return _holds(body, at, data)
-        case ParameterDefined(name=name, dims=dims):
-            return _key(at, dims) in data[name]
-        case DimensionTableDefined(name=name, column=column, dims=dims):
-            return data[name][_key(at, dims)][column] is not None
-        case ParameterComparison(name=name, op=op, value=value, dims=dims):
-            read = data[name].get(_key(at, dims))
-            return read is not None and _OPERATORS[op](read, value)
-        case DimensionTableComparison(name=name, column=column, op=op, value=value, dims=dims):
-            label = data[name][_key(at, dims)][column]
-            return label is not None and _OPERATORS[op](label, value)
-        case DimensionComparison(name=name, op=op, value=value):
-            return _OPERATORS[op](at[name], value)
-        case JoinedCondition(operand=operand, columns=columns):
-            row = data[columns.name][_key(at, tuple(columns.dim(role) for role in columns.table.key))]
-            if None in (row[role] for role in columns.dropped):
-                return False
-            return _holds(operand.root, at | {columns.dim(role): row[role] for role in columns.dropped}, data)
-        case _:
-            msg = f'{node} is not read off a fleet'
-            raise TypeError(msg)
-
-
-def _key(at: dict[str, str], dims: tuple[str, ...]) -> tuple[str, ...]:
-    return tuple(at[dim] for dim in dims)
-
-
 ATOMS: tuple[str, ...] = (
     'capacity',
     'capacity > 0',
@@ -267,52 +198,6 @@ ATOMS: tuple[str, ...] = (
     'position(storage) == -1',
     'position(storage) > 0',
 )
-
-
-GRID: dict[str, list[Any]] = {
-    'capacity': [Special.NULL, -1e9, -5.0, -0.5, 0.0, 0.5, 9.5, 10.0, 10.5, 1e9],
-    'cyclic': [Special.NULL, True, False],
-    'kind': [Special.NULL, 'battery', 'h2', 'coal', 'nuclear'],
-    'storage': [0, 1, 2],
-}
-"""Finer than the cells: two points inside bands the masks cannot tell
-apart, absence, and labels no mask names."""
-
-
-READINGS: dict[str, list[Any]] = {
-    'capacity': [0.0, 7.0, 10.0, 1e9, 'absent', 'refused'],
-    'cyclic': [True, False, 'absent', 'refused'],
-}
-"""What a missing row reads as, drawn per pair: one of these as a plain
-`missing:`, up to two as a reading per label, or none, which has no
-value. A value sits on a literal, between two, or past them. `absent`
-has no value, and under `refused` the data has the row."""
-
-
-def _drawn(rng: random.Random, values: list[Any]) -> Any:
-    """A plain value, a reading per label, or `None` for no value."""
-    form = rng.choice(['none', 'plain', 'by'])
-    if form == 'plain':
-        return rng.choice([v for v in values if not isinstance(v, str)])
-    return tuple(rng.sample(values, rng.randint(1, 2))) if form == 'by' else None
-
-
-def _no_row(default: Any) -> list[Any]:
-    """The points where the parameter has no row: one per reading of a reading per label."""
-    if not isinstance(default, tuple):
-        return [Special.NULL]
-    values = [r if isinstance(r, bool) else NoRow(r) for r in default if not isinstance(r, str)]
-    return [Special.NULL] * ('absent' in default) + values
-
-
-def _random_mask(rng: random.Random, atoms: list[Any], depth: int = 0) -> Any:
-    if depth >= 2 or rng.random() < 0.45:
-        atom = rng.choice(atoms)
-        return Not(atom) if rng.random() < 0.25 else atom
-    left = _random_mask(rng, atoms, depth + 1)
-    right = _random_mask(rng, atoms, depth + 1)
-    node = And(left, right) if rng.random() < 0.5 else Or(left, right)
-    return Not(node) if rng.random() < 0.15 else node
 
 
 MAPPING_ATOMS: tuple[str, ...] = (
@@ -1426,15 +1311,15 @@ class TestEdgeCases:
         dtypes = namespace.dtypes
         proved = 0
         for _ in range(2000):
-            first, second = _random_mask(rng, atoms), _random_mask(rng, atoms)
-            drawn = {name: _drawn(rng, values) for name, values in READINGS.items()}
+            first, second = random_mask(rng, atoms), random_mask(rng, atoms)
+            drawn = {name: draw_reading(rng, values) for name, values in READINGS.items()}
             defaults = {name: value for name, value in drawn.items() if value is not None}
             if list(overlapping({'a': first, 'b': second}, dtypes, defaults)):
                 continue
             proved += 1
             cells = _Grid.of([Mask(first), Mask(second)], dtypes, defaults)
             points = {
-                name: [v for v in values if v is not Special.NULL] + _no_row(defaults.get(name))
+                name: [v for v in values if v is not Special.NULL] + no_row(defaults.get(name))
                 if name in READINGS
                 else values
                 for name, values in GRID.items()
@@ -1466,7 +1351,7 @@ class TestEdgeCases:
         rng = random.Random(seed)
         proved = 0
         for _ in range(2000):
-            first, second = _random_mask(rng, atoms), _random_mask(rng, atoms)
+            first, second = random_mask(rng, atoms), random_mask(rng, atoms)
             if list(overlapping({'a': first, 'b': second}, namespace.dtypes, namespace.defaults)):
                 continue
             proved += 1
@@ -1480,11 +1365,9 @@ class TestEdgeCases:
     def test_a_read_through_a_mapping_proved_apart_stays_apart_in_every_fleet(self, seed: int):
         namespace = Namespace(to_spec(TECHNOLOGIES))
         atoms = [_mask(text, namespace, 'a probe') for text in JOINED_ATOMS]
-        fleets = list(_fleets())
+        fleets = list(every_fleet())
         everywhere = (1 << len(fleets)) - 1
-        held = {
-            id(atom): sum(1 << i for i, (at, data) in enumerate(fleets) if _holds(atom, at, data)) for atom in atoms
-        }
+        held = {id(atom): sum(1 << i for i, (at, data) in enumerate(fleets) if holds(atom, at, data)) for atom in atoms}
 
         def claimed(node: Condition) -> int:
             match node:
@@ -1500,7 +1383,7 @@ class TestEdgeCases:
         rng = random.Random(seed)
         proved = 0
         for _ in range(2000):
-            first, second = _random_mask(rng, atoms), _random_mask(rng, atoms)
+            first, second = random_mask(rng, atoms), random_mask(rng, atoms)
             if list(overlapping({'a': first, 'b': second}, namespace.dtypes, namespace.defaults)):
                 continue
             proved += 1
