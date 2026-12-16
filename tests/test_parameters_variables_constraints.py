@@ -82,6 +82,49 @@ class TestRefusals:
         ):
             merge([narrow, INJECTOR])
 
+    @pytest.mark.parametrize(
+        ('entry', 'says'),
+        [
+            pytest.param({'dims': ['snapshot', 'nowhere']}, 'nowhere', id='a-frame-over-an-undeclared-dimension'),
+            pytest.param({'dims': ['snapshot', 'snapshot']}, 'twice', id='a-frame-naming-one-dimension-twice'),
+            pytest.param({'dims': ['snapshot'], 'bounds': {'lower': 0}}, 'bounds', id='bounds-the-owner-holds'),
+            pytest.param({'dims': ['snapshot'], 'where': 'gen_cost > 0'}, 'where', id='a-mask-the-owner-holds'),
+        ],
+    )
+    def test_a_given_entry_is_refused_where_it_oversteps(self, entry, says):
+        with pytest.raises(LanguageError) as raised:
+            to_spec({**SUPPLY, 'given': {'variables': {'flow': entry}}})
+        assert says in str(raised.value)
+
+    @pytest.mark.parametrize(
+        ('entry', 'says'),
+        [
+            pytest.param({'dims': [], 'expression': 'sum(p) >= 0'}, 'expression', id='a-body-the-owner-holds'),
+            pytest.param({'dims': [], 'sense': '<='}, 'sense', id='a-sense-nothing-here-could-check'),
+        ],
+    )
+    def test_a_given_row_family_is_refused_where_it_oversteps(self, entry, says):
+        with pytest.raises(LanguageError) as raised:
+            to_spec({**LAYER, 'given': {**LAYER['given'], 'constraints': {'balance': entry}}})
+        assert says in str(raised.value)
+
+    @pytest.mark.parametrize(
+        ('entry', 'says'),
+        [
+            pytest.param({'dims': ['nowhere']}, 'nowhere', id='a-frame-over-an-undeclared-dimension'),
+            pytest.param({'dims': ['generator'], 'default': 0}, 'default', id='a-field-a-parameter-does-not-have'),
+        ],
+    )
+    def test_a_given_parameter_is_refused_where_it_oversteps(self, entry, says):
+        with pytest.raises(LanguageError) as raised:
+            to_spec({**PRICED, 'given': {**PRICED['given'], 'parameters': {'gen_cost': entry}}})
+        assert says in str(raised.value)
+
+    def test_an_expression_both_defined_and_given_in_one_file_is_refused(self):
+        both = {**BALANCE, 'expressions': {'injection': {'expression': '0'}}}
+        with pytest.raises(LanguageError, match=r"Given expression 'injection' collides with the named expression"):
+            to_spec(both)
+
 
 class TestEdgeCases:
     def test_the_program_carries_one_of_sorted_and_the_dtype_str(self):
@@ -196,3 +239,81 @@ class TestEdgeCases:
     @pytest.mark.parametrize('fmt', sorted(FORMATS))
     def test_a_fragment_reading_an_expression_prints_in_every_format(self, fmt):
         assert typeset(BALANCE, fmt), f'{fmt} rendered nothing'
+
+    def test_a_fragment_that_says_what_it_reads_loads_on_its_own(self):
+        spec = to_spec(SUPPLY)
+        assert sorted(spec.given.variables) == ['flow'], 'the column it reads is an entry like any other'
+        assert sorted(spec.variables) == ['gen_p'], 'and it is not one of the columns this file introduces'
+
+    def test_a_whole_model_writes_no_given_section(self):
+        whole = to_spec({**SUPPLY, 'given': {}, 'constraints': {}})
+        assert 'given' not in whole.to_dict(), 'an empty section is an absence, and is left out'
+
+    def test_a_program_carries_the_column_it_reads_apart_from_the_ones_it_builds(self):
+        """The distinction a builder needs: create this column, or use the one the host model provides."""
+        program = to_spec(SUPPLY).program
+        assert sorted(program.variables) == ['gen_p'], 'a build reads this group and creates a column for each'
+        assert sorted(program.given.variables) == ['flow'], (
+            'and uses, for each of these, the column the host model provides'
+        )
+        assert program.given.variables['flow'].dims == ('port', 'snapshot'), (
+            'the frame is what a consumer checks against the host'
+        )
+
+    def test_the_advice_says_which_columns_a_consumer_has_to_bind(self):
+        (note,) = [note for note in advice(SUPPLY) if note.kind == 'given']
+        assert note.subject == 'flow'
+
+    def test_a_given_column_in_the_objective_is_not_advised_unbounded(self):
+        """The unboundedness pass reads a variable's bounds, and a given column's bounds are the owner's."""
+        priced = {**SUPPLY, 'constraints': {}, 'objective': {'sense': 'minimize', 'expression': 'sum(flow)'}}
+        assert not [note for note in advice(priced) if note.kind == 'unbounded']
+
+    def test_an_expression_reads_a_given_column_as_it_reads_any_other(self):
+        """Resolution and the dim algebra see one namespace, so the walk lands on the generator frame."""
+        spec = to_spec(SUPPLY)
+        assert spec.constraints['gen_injects'].dims == ('generator', 'snapshot')
+
+    def test_a_dual_may_name_a_row_family_this_file_does_not_build(self):
+        spec = to_spec(LAYER)
+        assert sorted(spec.given.constraints) == ['balance']
+        assert sorted(spec.constraints) == ['cap'], 'the row families it builds are its own, and that is not one'
+
+    def test_the_program_carries_the_row_family_a_consumer_binds(self):
+        program = to_spec(LAYER).program
+        assert sorted(program.given.constraints) == ['balance']
+        assert program.given.constraints['balance'].dims == ('bus', 'snapshot'), (
+            'the frame is what a consumer checks against the host'
+        )
+
+    def test_a_program_carries_the_parameter_it_reads_apart_from_the_ones_it_declares(self):
+        program = to_spec(PRICED).program
+        assert sorted(program.parameters) == ['weight']
+        assert program.given.parameters['gen_on'].dims == ('generator',)
+        assert program.given.parameters['gen_on'].dtype == 'bool', (
+            'a where compares against the dtype the reader states'
+        )
+
+    def test_a_given_parameter_is_read_in_a_bound_as_any_parameter_is(self):
+        bounded = {
+            **PRICED,
+            'given': {**PRICED['given'], 'parameters': {'gen_p_max': {'dims': ['generator']}}},
+            'variables': {'spill': {'dims': ['snapshot', 'generator'], 'bounds': {'lower': 0, 'upper': 'gen_p_max'}}},
+            'constraints': {},
+            'objective': {'sense': 'minimize', 'expression': 'sum(spill + gen_p)'},
+        }
+        assert to_spec(bounded).variables['spill'].bounds.upper == 'gen_p_max'
+
+    def test_a_fragment_reads_an_expression_it_does_not_define(self):
+        spec = to_spec(BALANCE)
+        assert sorted(spec.given.expressions) == ['injection']
+        assert spec.constraints['balance'].dims == ('bus', 'snapshot'), 'the frame the reader states is the one read'
+
+    def test_a_program_carries_the_expression_it_reads_apart_from_the_ones_it_defines(self):
+        program = to_spec(BALANCE).program
+        assert not program.expressions
+        assert program.given.expressions['injection'].dims == ('bus', 'snapshot'), 'the dims sorted by name'
+
+    def test_the_advice_names_a_given_expression(self):
+        notes = {note.subject: note.text for note in advice(BALANCE) if note.kind == 'given'}
+        assert 'injection' in notes and 'expression' in notes['injection']
