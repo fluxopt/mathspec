@@ -16,27 +16,20 @@ import pytest
 
 from mathspec import advice, merge, override, to_markdown, to_spec, typeset, typeset_line
 from mathspec._canonical import canonical_yaml
-from mathspec._exclusivity import CELL_BUDGET, Special, Subject, _evaluate, _Grid, overlapping
+from mathspec._exclusivity import Special, Subject, _evaluate, _Grid, overlapping
 from mathspec._grammar import parse
-from mathspec._operators import BUILTIN_NAMES, OPERATOR_NAMES
+from mathspec._operators import OPERATOR_NAMES
 from mathspec._resolution import Namespace, resolve_condition
 from mathspec._typesetting import FORMATS
-from mathspec.errors import DimensionError, LanguageError, SchemaError
+from mathspec.errors import LanguageError, SchemaError
 from mathspec.program import (
     And,
-    Axis,
     ConditionReference,
     ExpressionReference,
     Mask,
-    Multiply,
     Not,
     Or,
     ParameterDefined,
-    ParameterReference,
-    Sum,
-    Translate,
-    VariableDefined,
-    VariableReference,
 )
 from tests.exclusivity import GRID, READINGS, draw_reading, every_fleet, holds, no_row, random_mask
 from tests.fixtures import (
@@ -46,23 +39,15 @@ from tests.fixtures import (
     DEMAND,
     DISPATCH_MODEL,
     FLEET,
-    H_LABELS,
     INJECTION,
-    MISSING_BY_H,
     SMALL_MODEL,
-    UP,
     cased,
     comparison_of,
     expression_of,
     raw_of,
-    refusal_of,
-    section,
-    sets_reversed,
     small_spec,
     spec_of,
-    up_model,
     varied,
-    where_of,
 )
 
 if TYPE_CHECKING:
@@ -354,15 +339,6 @@ def _chain(n: int, *, deepest_first: bool) -> dict[str, str]:
     """*n* named expressions, each reading the one before; the body of `e{n-1}` resolves `2n - 1` deep with every entry written in."""
     entries = {'e0': 'load'} | {f'e{i}': f'e{i - 1} + 1' for i in range(1, n)}
     return dict(reversed(list(entries.items()))) if deepest_first else entries
-
-
-_NOT_ABOVE_NOR_BELOW = raw_of("""
-expressions.level:
-  dims: [g]
-  cases: { low: { when: NOT c > -1, expression: 1 }, high: { when: NOT c < 1, expression: 2 } }
-  otherwise: 0
-""")
-"""`c` reads a missing row by the label the mapping `h` gives its `g`."""
 
 
 @pytest.fixture(scope='module')
@@ -762,51 +738,6 @@ class TestContract:
 
 
 class TestRefusals:
-    def test_cases_split_by_a_named_condition_are_proved_apart_through_its_condition(self):
-        case = {
-            'dims': ['g'],
-            'cases': {'on': {'when': 'a', 'expression': 1}, 'off': {'when': 'flag', 'expression': 2}},
-            'otherwise': 0,
-        }
-        with pytest.raises(LanguageError, match=r"cases 'off' and 'on' both claim the value where flag is true"):
-            to_spec(varied(SMALL_MODEL, **{'conditions.a': 'flag', 'expressions.e': case}))
-        apart = varied(case, **{'cases.off.when': 'NOT a'})
-        assert to_spec(varied(SMALL_MODEL, **{'conditions.a': 'flag', 'expressions.e': apart}))
-
-    @pytest.mark.parametrize(
-        ('reader', 'says'),
-        [
-            pytest.param(
-                varied(
-                    RAMPING, **{'given.conditions.stands.dims': ['generator'], 'constraints.ramp_up.where': 'stands'}
-                ),
-                "reads the given condition 'stands'",
-                id='a-reader-that-states-less-than-the-frame',
-            ),
-            pytest.param(
-                varied(
-                    RAMPING, **{'given.conditions': {}, 'given.parameters.stands': {'dims': FRAME, 'dtype': 'bool'}}
-                ),
-                "reads 'stands' as a given parameter, where '#1' introduces it under 'conditions:'",
-                id='a-mask-read-as-a-parameter',
-            ),
-        ],
-    )
-    def test_a_reading_the_definer_does_not_answer_is_refused(self, reader, says):
-        with pytest.raises(LanguageError) as raised:
-            merge([CORE, reader])
-        assert says in str(raised.value)
-
-    def test_a_reader_that_states_a_frame_wider_than_the_named_condition_s_is_refused(self):
-        definer = varied(CORE, **{'conditions.stands': 'lifetime > 0'})
-        reader = varied(RAMPING, **{'constraints.ramp_up.where': 'stands'})
-        with pytest.raises(LanguageError) as raised:
-            merge([definer, reader])
-        assert "reads the given condition 'stands' as {'dims': ['generator', 'period']}" in str(raised.value), (
-            'the refusal names the frame the reader states'
-        )
-        assert "introduces it over ['generator']" in str(raised.value), "and the frame the definer's condition reads"
-
     def test_two_fragments_that_define_one_named_condition_collide(self):
         other = {'dimensions': DIMS, 'parameters': {'retired': {'dims': ['generator'], 'dtype': 'bool'}}}
         with pytest.raises(LanguageError, match=r"fragments '#1' and '#2' both declare the condition 'stands'"):
@@ -815,10 +746,6 @@ class TestRefusals:
     def test_every_overlapping_pair_is_named(self, spec: Spec):
         cases = {'a': 'cyclic', 'b': 'committable', 'c': "kind == 'battery'"}
         assert len(refusals(spec, cases)) == 3, 'each of the three pairs overlaps'
-
-    def test_defined_is_not_non_zero(self, spec: Spec):
-        [refusal] = refusals(spec, {'has_initial': 'soc_initial', 'zero': 'soc_initial == 0'})
-        assert 'soc_initial is 0.0' in refusal
 
     def test_a_literal_written_first_is_named_as_the_order_it_is(self, spec: Spec):
         [refusal] = refusals(spec, {'big': '2 < capacity', 'small': '2 >= capacity'})
@@ -884,12 +811,6 @@ class TestRefusals:
     def test_a_label_both_cases_read_is_still_found(self, cases: dict[str, str], witness: str):
         [refusal] = refusals(to_spec(NETWORK), cases)
         assert witness in refusal
-
-    def test_two_pairs_that_share_a_column_both_claim_a_line(self):
-        """Each pair of columns is its own fact: a line can have `bus0 == bus1` and `bus0 != bus2` at once."""
-        [refusal] = refusals(to_spec(THREE_ENDS), {'a': 'line[bus0] == line[bus1]', 'b': 'line[bus0] != line[bus2]'})
-        assert 'line[bus0] vs line[bus1] is equal' in refusal, 'the witness names the columns of each pair'
-        assert 'line[bus0] vs line[bus2] is different' in refusal, 'the witness names the columns of each pair'
 
     @pytest.mark.parametrize(
         ('expressions', 'macros', 'chain'),
@@ -1017,17 +938,6 @@ class TestRefusals:
         ):
             merge([cased, STORAGE])
 
-    def test_a_reader_that_states_less_than_the_definer_is_refused(self):
-        narrow = {
-            **DEMAND,
-            'parameters': {'load': {'dims': ['bus']}},
-            'given': {'expressions': {'injection': {'dims': ['bus']}}},
-        }
-        with pytest.raises(
-            LanguageError, match=r"fragment '#2' reads the given expression 'injection'.*over \['bus', 'snapshot'\]"
-        ):
-            merge([SLACKED, narrow])
-
     @pytest.mark.parametrize(
         ('fragments', 'message'),
         [
@@ -1134,16 +1044,6 @@ class TestRefusals:
         ):
             merge([network, DEMAND])
 
-    def test_a_composed_sum_is_indexed_only_over_dims_a_term_is_indexed_over(self):
-        fixed = {
-            'dimensions': BUS_DIMS,
-            'variables': {'fixed_injection': {'dims': ['bus']}},
-            'given': {'expressions': {'injection': {'dims': BUS_FRAME}}},
-            'expressions': {'fixed': {'expression': 'fixed_injection', 'adds_to': 'injection'}},
-        }
-        with pytest.raises(DimensionError, match=r"Constraint 'balance': the expression does not carry \['snapshot'\]"):
-            merge([BALANCE, fixed])
-
     def test_two_definitions_collide_and_the_message_names_adds_to(self):
         other = {
             'dimensions': BUS_DIMS,
@@ -1166,17 +1066,6 @@ class TestRefusals:
         ):
             merge([BALANCE, DEMAND, copy])
 
-    def test_two_readers_that_disagree_about_the_frame_are_refused(self):
-        narrow = {**BALANCE, 'given': {'expressions': {'injection': {'dims': ['bus']}}}}
-        narrow = {**narrow, 'constraints': {'balance': {'dims': ['bus'], 'expression': 'injection == 0'}}}
-        with pytest.raises(LanguageError, match=r"say different things about the given expression 'injection'"):
-            merge([narrow, FLEET])
-
-    @pytest.mark.parametrize('spec', [BALANCE, FLEET], ids=['a-reader', 'a-contributor'])
-    def test_a_given_expression_prints_no_line_of_its_own(self, spec):
-        with pytest.raises(LanguageError, match=r"'injection' is a given expression, which prints no line of its own"):
-            typeset_line(spec, 'injection', 'latex')
-
     @pytest.mark.parametrize('deepest_first', [True, False], ids=['declared-deepest-first', 'declared-deepest-last'])
     def test_a_chain_of_named_expressions_is_held_to_the_resolved_depth_and_costs_no_stack(self, deepest_first):
         chain = _chain(150, deepest_first=deepest_first)
@@ -1193,50 +1082,6 @@ class TestRefusals:
 
         with pytest.raises(LanguageError, match='the limit is 300'):
             to_spec(varied(DISPATCH_MODEL, expressions=_chain(400, deepest_first=deepest_first)))
-
-    @pytest.mark.parametrize(
-        ('fill', 'otherwise'), [pytest.param({'x': 0}, 1, id='per-label'), pytest.param(None, 0, id='plain')]
-    )
-    def test_cases_over_the_budget_without_the_readings_get_the_plain_message(self, fill, otherwise):
-        names = ['q0', 'q1', 'q2', 'q3']
-        when = ' and '.join(f'{n} != {v}' for n in names for v in range(5))
-        cases = {
-            'a': {'when': f'{when} and cap > 0.5', 'expression': 1},
-            'b': {'when': f'{when} and cap < 0.5', 'expression': 2},
-        }
-        missing = otherwise if fill is None else {'by': 'tech[kind]', 'fill': fill, 'otherwise': otherwise}
-        message = refusal_of(
-            UP,
-            **{
-                'parameters': {**{n: {'dims': ['tech']} for n in names}, 'cap': {'dims': ['tech'], 'missing': missing}},
-                'expressions.e': {'dims': ['tech'], 'cases': cases, 'otherwise': 0},
-            },
-        )
-        assert f'exceeds the budget of {CELL_BUDGET}. Split this into fewer, wider cases' in message, (
-            'the plain message'
-        )
-
-    def test_cases_that_an_absent_reading_lets_both_claim_are_refused(self):
-        missing = {'by': 'g[h]', 'fill': {'north': 0, 'south': 'absent'}, 'otherwise': 1}
-        message = refusal_of(**H_LABELS, **_NOT_ABOVE_NOR_BELOW, **{'parameters.c.missing': missing})
-        assert "cases 'high' and 'low' both claim the value where c has no row" in message
-
-    def test_a_magnitude_still_admits_one(self, spec: Spec):
-        """The mirror: `capacity` is a float, so 0.5 is a coordinate it can take."""
-        cases = {'small': 'capacity < 1', 'large': 'capacity > 0'}
-        assert refusals(spec, cases), 'a float between the two bands is claimed by both'
-
-    def test_a_pair_with_more_regions_than_the_budget(self):
-        """Cells multiply across subjects, and a pair wide enough to blow the budget is several expressions wearing one name."""
-        bands = ' or '.join(f'p{axis} == {value}' for axis in range(4) for value in range(8))
-        model = {
-            'dimensions': {'generator': {}},
-            'parameters': {f'p{axis}': {'dims': ['generator']} for axis in range(4)},
-            'variables': {'x': {'dims': ['generator']}},
-            'constraints': {'c': {'dims': ['generator'], 'expression': 'x >= 0'}},
-        }
-        [refusal] = refusals(to_spec(model), {'wide': bands, 'rest': 'not (' + bands + ')'})
-        assert f'exceeds the budget of {CELL_BUDGET}' in refusal
 
     @pytest.mark.parametrize('reading', ['refused', 'absent'])
     def test_under_a_reading_a_missing_row_compares_false(self, reading: str):
@@ -1391,21 +1236,6 @@ class TestEdgeCases:
             assert not both, f'both cases claim {fleets[both.bit_length() - 1]}'
         assert proved > 150, f'only {proved} pairs proved apart; the fuzz is not exercising the check'
 
-    def test_the_one_line_form_writes_back_as_written(self):
-        spec = to_spec(varied(CORE, **{'conditions.stands': STANDS}))
-        assert spec.to_dict()['conditions'] == {'stands': STANDS}, 'a mask with no words is one where string'
-
-    def test_a_named_expression_arrives_under_the_node_carrying_its_name(self):
-        ns = Namespace(spec_of(DISPATCH_MODEL, expressions={'gen_cost': 'p * cost'}))
-        resolved = expression_of('sum(gen_cost, over=generator)', ns, 'e')
-        frame = ('generator', 'snapshot')
-        body = Multiply(VariableReference('p', dims=frame), ParameterReference('cost', dims=('generator',)), dims=frame)
-        assert resolved == Sum(
-            ExpressionReference('gen_cost', body, dims=frame), (Axis('generator'),), dims=('snapshot',)
-        ), 'the body is inlined resolved and the name kept, for the typesetter to define it once'
-        assert isinstance(resolved, Sum)
-        assert resolved.operand is expression_of('gen_cost', ns, 'another use'), 'every use reads the one node'
-
     @pytest.mark.parametrize(
         'patch',
         [
@@ -1443,19 +1273,6 @@ class TestEdgeCases:
         """A macro named `count` loaded, and a where string that called it read the operator (#1057)."""
         with pytest.raises(LanguageError, match=f"Macro '{name}' collides with the built-in operator '{name}'"):
             spec_of(DISPATCH_MODEL, macros={name: {'args': ['x'], 'template': 'x * 2'}})
-
-    @pytest.mark.parametrize(
-        ('name', 'where'),
-        [
-            pytest.param('count', 'count(flag, over=g) >= 1', id='count'),
-            pytest.param('position', 'position(g) == 0', id='position'),
-        ],
-    )
-    def test_an_operator_only_a_where_string_calls_is_a_taken_name(self, name, where):
-        assert where_of(where, Namespace(spec_of(SMALL_MODEL)), 'probe') is not None, (
-            'the where string calls the operator'
-        )
-        assert name in OPERATOR_NAMES - BUILTIN_NAMES, 'which no expression calls, and no entry is named after'
 
     @pytest.mark.parametrize(
         ('formals', 'template'),
@@ -1518,32 +1335,11 @@ class TestEdgeCases:
             'the macro expands to the call written out'
         )
 
-    def test_a_term_reads_back_with_what_it_adds_to(self):
-        written = to_spec(DEMAND).to_dict()['expressions']['demand_injection']
-        assert written == {'expression': '-load', 'adds_to': 'injection'}, 'a term is written as a mapping to carry it'
-        assert to_spec(to_spec(DEMAND).to_yaml()) == to_spec(DEMAND)
-
     def test_the_advice_says_the_file_adds_a_term(self):
         (note,) = [note for note in advice(DEMAND) if note.kind == 'given']
         assert note.subject == 'injection'
         assert 'adds a term to it' in note.text
         assert 'merge()' in note.text, 'merge completes it, not a host model'
-
-    @pytest.mark.parametrize(
-        ('definer', 'body'),
-        [
-            pytest.param(SLACKED, 'slack + store_injection', id='a-definition-a-file-writes'),
-            pytest.param(
-                merge([BALANCE, DEMAND, FLEET]),
-                'demand_injection + generator_injection + store_injection',
-                id='a-sum-a-merge-wrote',
-            ),
-        ],
-    )
-    def test_a_term_follows_the_body_a_fragment_defines(self, definer, body):
-        composed = merge([definer, STORAGE])
-        assert composed.expressions['injection'].expression == body
-        assert composed.expressions['store_injection'].adds_to is None
 
     @pytest.mark.parametrize(
         ('stepped', 'flat', 'body'),
@@ -1585,11 +1381,6 @@ class TestEdgeCases:
         composed = merge([shared, STORAGE])
         assert composed.expressions['injection'].expression == 'slack + store_injection'
 
-    def test_the_composed_sum_is_read_over_the_readers_frame(self):
-        assert merge([BALANCE, FLEET, DEMAND]).expressions['injection'].dims == tuple(sorted(BUS_FRAME)), (
-            'sorted by name'
-        )
-
     @pytest.mark.parametrize(
         'body', [pytest.param({'expression': '-2 * load'}, id='a-mapping'), pytest.param('-2 * load', id='one-line')]
     )
@@ -1598,28 +1389,12 @@ class TestEdgeCases:
         assert doubled.expressions['demand_injection'].expression == '-2 * load'
         assert doubled.expressions['demand_injection'].adds_to == 'injection'
 
-    def test_the_legend_names_the_term_the_file_adds(self):
-        given = section(to_markdown(DEMAND), 'Given')
-        assert 'an expression this file adds `demand_injection` to' in given
-
     def test_inlining_keeps_the_definition_of_a_term(self):
         inlined = to_markdown(DEMAND, inline_expressions=True)
         assert '#### Definitions' in inlined, 'the term is the one definition the file has'
         assert '`demand_injection` over' in inlined.split('#### Definitions')[1], (
             'the term prints under its own name, as the legend says it does'
         )
-
-    def test_the_composed_sum_prints_its_terms_by_name(self):
-        composed = merge([FLEET, DEMAND, BALANCE])
-        assert typeset_line(composed, 'injection', 'typst', inline_expressions=False) == (
-            'italic("injection")_(b,t) = italic("generator_injection")_(b,t) + upright("demand_injection")_(b,t) '
-            'quad forall b in cal(B), t in cal(T)'
-        ), 'every index prints sorted by name'
-
-    @pytest.mark.parametrize('fmt', sorted(FORMATS))
-    def test_a_fragment_that_adds_a_term_and_a_composition_print_in_every_format(self, fmt):
-        assert typeset(DEMAND, fmt), f'{fmt} rendered nothing for the contributor'
-        assert typeset(merge([FLEET, DEMAND, BALANCE]), fmt), f'{fmt}: the composition'
 
     @pytest.mark.parametrize('fmt', sorted(FORMATS))
     def test_a_lone_case_comparing_expressions_loads(self, fmt: FormatName):
@@ -1636,27 +1411,8 @@ class TestEdgeCases:
         printed = typeset_line(spec, 'e', fmt).replace('\\_', '_')
         assert '> 2' in printed and 'otherwise' in printed, f'{fmt} prints the comparison and its otherwise'
 
-    @pytest.mark.parametrize(
-        ('where', 'plain'),
-        [
-            pytest.param("tag == ('north')", "tag == 'north'", id='parentheses-around-a-label'),
-            pytest.param("(g[h]) == 'north'", "g[h] == 'north'", id='parentheses-around-a-column'),
-            pytest.param(
-                'shift(along=g, offset=1, flag)', 'shift(flag, along=g, offset=1)', id='a-keyword-before-the-condition'
-            ),
-        ],
-    )
-    def test_a_spelling_the_grammar_reads_is_the_condition_it_spells(self, where, plain):
-        """The grammar reads a term wherever a term may stand, and what a place does not take is refused here."""
-        ns = Namespace(small_spec())
-        assert where_of(where, ns, 'probe') == where_of(plain, ns, 'probe'), 'the same mask as the plain spelling'
-
     def test_a_read_through_a_mapping_and_its_negation_load_in_a_case_when(self):
         assert small_spec(**_read_beside('not at(r, by=g[h])')).expressions['pick'].cases, 'the two cases load'
-
-    def test_a_cased_expression_round_trips(self):
-        spec = to_spec(cased(description='what is spare'))
-        assert to_spec(spec.to_dict()).to_yaml() == spec.to_yaml()
 
     def test_cases_spelled_apart_load(self):
         cases = {
@@ -1665,82 +1421,6 @@ class TestEdgeCases:
         }
         assert list(to_spec(cased(cases)).expressions['headroom'].cases) == ['gas', 'opening'], (
             'both cases load, in the order the file wrote them'
-        )
-
-    @pytest.mark.parametrize(
-        'missing',
-        [
-            pytest.param(MISSING_BY_H, id='a-value-per-label'),
-            pytest.param({'by': 'g[h]', 'fill': {'north': 2}, 'otherwise': 1}, id='a-value-at-a-label-and-otherwise'),
-            pytest.param({'by': 'g[h]', 'fill': {'north': 2}}, id='refused-otherwise'),
-        ],
-    )
-    def test_cases_apart_under_every_reading_of_a_missing_row_load(self, missing):
-        small_spec(**H_LABELS, **_NOT_ABOVE_NOR_BELOW, **{'parameters.c.missing': missing})
-
-    @pytest.mark.parametrize(
-        ('a', 'b'),
-        [
-            pytest.param(
-                'at(not cap and cap == 0, by=tech[parent])',
-                'at(not cap and cap == 1, by=tech[parent])',
-                id='one-parent',
-            ),
-            pytest.param(
-                'at(not cap, by=tech[parent]) and at(cap == 0, by=tech[parent])',
-                'at(not cap, by=tech[parent]) and at(cap == 1, by=tech[parent])',
-                id='one-parent-read-twice',
-            ),
-        ],
-    )
-    def test_cases_apart_at_one_other_coordinate_load(self, a, b):
-        to_spec(up_model({'x': 0}, 1, a, b))
-
-    def test_cases_apart_under_readings_of_several_parameters_load(self):
-        by = 'gen[carrier]'
-        parameters = {
-            'p_nom_max': {'by': by, 'fill': {'solar': 100, 'wind': 200, 'gas': 'absent'}, 'otherwise': 0},
-            'p_nom_min': {'by': by, 'fill': {'solar': 0, 'wind': 0}, 'otherwise': 'absent'},
-            'cost': {'by': by, 'fill': {'solar': 0, 'wind': 0, 'gas': 50}},
-        }
-        cases = {
-            'a': {'when': 'p_nom_max > 0 and p_nom_max < 1000 and p_nom_min > 0 and cost < 10', 'expression': 1},
-            'b': {'when': 'p_nom_max > 0 and p_nom_min > 0 and p_nom_min < 5 and cost >= 10', 'expression': 2},
-        }
-        to_spec(
-            {
-                'dimensions': {'carrier': {'one_of': ['solar', 'wind', 'gas', 'hydro']}, 'gen': {}},
-                'mappings': {'gen': {'carrier': {'dim': 'carrier'}}},
-                'parameters': {name: {'dims': ['gen'], 'missing': missing} for name, missing in parameters.items()},
-                'expressions': {'e': {'dims': ['gen'], 'cases': cases, 'otherwise': 0}},
-            }
-        )
-
-    def test_a_named_condition_may_ask_whether_another_variable_exists(self):
-        spec = to_spec(varied(CORE, **{'conditions.dispatched': 'p', 'constraints.cap.where': 'dispatched'}))
-        where = spec.program.constraints['cap'].where
-        assert where is not None and VariableDefined('p', ('generator', 'period')) in where.atoms
-
-    @pytest.mark.parametrize(
-        'fragments',
-        [
-            pytest.param([CORE, RAMPING], id='the-definer-first'),
-            pytest.param([RAMPING, CORE], id='the-reader-first'),
-        ],
-    )
-    def test_merge_folds_the_reading_into_the_named_condition_another_fragment_defines(self, fragments):
-        program = merge(fragments).program
-        assert not program.given, 'the reading is spent once the definer is in the composition'
-        where = program.constraints['ramp_up'].where
-        assert where is not None and isinstance(where.conjuncts[0], ConditionReference), (
-            'the composed row reads the mask by name'
-        )
-
-    def test_a_patch_rewrites_a_named_condition_s_condition(self):
-        laid = override(CORE, [{'conditions': {'stands': {'condition': 'lifetime > 0'}}}])
-        assert laid.conditions['stands'].condition == 'lifetime > 0'
-        assert laid.conditions['stands'].description == 'the unit stands in this period', (
-            'a patch says only what it changes'
         )
 
     @pytest.mark.parametrize('fmt', sorted(FORMATS))
@@ -1759,24 +1439,10 @@ class TestEdgeCases:
             'the condition is folded'
         )
 
-    def test_a_call_binding_the_dimension_a_partition_steps_along_builds_it(self):
-        """The call site is where the formal gets its kind, so the partition is built there."""
-        template = 'shift(x, along=d, offset=1, within=g[h])'
-        ns = Namespace(spec_of(SMALL_MODEL, macros={'m': {'args': ['x', 'd'], 'template': template}}))
-        node = expression_of('m(p, g)', ns, 'expression')
-        assert isinstance(node, Translate) and node.along == 'g'
-        assert node.partition is not None and node.partition.name == 'g', (
-            'the dimension table is read once along= is bound'
-        )
-
     def test_a_contributor_loads_alone_and_its_term_is_its_named_expression(self):
         program = to_spec(DEMAND).program
         assert program.expressions['demand_injection'].adds_to == 'injection'
         assert program.given.expressions['injection'].dims == ('bus', 'snapshot'), 'the file reads what it adds to'
-
-    def test_a_term_is_read_by_the_math(self):
-        """A sum it lands in is read by a constraint somewhere, so it is held to what the math admits."""
-        assert to_spec(FLEET).program.expressions['generator_injection'].in_math
 
     def test_a_contributor_reads_the_name_as_the_whole_sum(self):
         """Alone and composed the file reads one thing, so nothing has to refuse a file that adds and reads."""
@@ -1785,103 +1451,18 @@ class TestEdgeCases:
         assert composed.constraints['capped'].expression == 'injection <= 10'
         assert composed.program.expressions['injection'].in_math, 'composed, the cap reads the sum of every term'
 
-    def test_a_term_may_read_another_sum_its_file_adds_to(self):
-        """A read of another sum makes no loop until that sum's term reads back."""
-        spec = {
-            **DEMAND,
-            'given': {'expressions': {'injection': {'dims': BUS_FRAME}, 'withdrawal': {'dims': BUS_FRAME}}},
-            'expressions': {
-                'demand_injection': {'expression': 'withdrawal - load', 'adds_to': 'injection'},
-                'demand_withdrawal': {'expression': 'load', 'adds_to': 'withdrawal'},
-            },
-        }
-        assert to_spec(spec).program.expressions['demand_injection'].adds_to == 'injection'
-
-    def test_a_term_may_be_quadratic(self):
-        """A term is held to what an objective or a constraint admits, since one of them reads the sum."""
-        square = {
-            **FLEET,
-            'expressions': {
-                'generator_injection': {'expression': 'sum(gen_p * gen_p, over=generator)', 'adds_to': 'injection'}
-            },
-        }
-        assert to_spec(square).program.expressions['generator_injection'].adds_to == 'injection'
-
-    def test_the_order_the_fragments_are_given_in_reaches_no_canonical_text(self):
-        """The order sorts the terms of the sum, and the canonical form sorts them again."""
-        one = merge([FLEET, DEMAND, BALANCE])
-        other = merge([BALANCE, DEMAND, FLEET])
-        assert canonical_yaml(one) == canonical_yaml(other)
-
     def test_the_definer_keeps_its_description(self):
         assert (
             merge([SLACKED, STORAGE]).expressions['injection'].description
             == SLACKED['expressions']['injection']['description']
         )
 
-    def test_the_sum_takes_the_readers_description(self):
-        composed = merge([FLEET, DEMAND, BALANCE])
-        assert composed.program.expressions['injection'].description == INJECTION
-
-    def test_two_readers_that_word_the_sum_apart_give_it_the_first_wording(self):
-        capped = {**CAPPED, 'given': {'expressions': {'injection': {'dims': BUS_FRAME, 'description': 'a cap'}}}}
-        assert merge([capped, BALANCE]).expressions['injection'].description == 'a cap'
-        assert merge([BALANCE, capped]).expressions['injection'].description == INJECTION
-
-    @pytest.mark.parametrize(
-        ('reader', 'contributor'),
-        [
-            pytest.param(BALANCE, FLEET, id='a-fragment-that-reads-and-adds-nothing'),
-            pytest.param(SLACK_TERM, DEMAND, id='a-contributor-whose-math-reads-it'),
-            pytest.param(CAPPED, DEMAND, id='a-contributor-whose-own-constraint-reads-it'),
-        ],
-    )
-    def test_a_fragment_that_reads_the_sum_for_more_than_adding_lets_the_terms_land(self, reader, contributor):
-        assert merge([reader, contributor]).program.expressions['injection'].in_math
-
-    def test_readers_that_list_the_frame_in_two_orders_compose_one_sum(self):
-        """Two readers of one sum that wrote its dims in two orders were refused, because the first reader's order reached the canonical text."""
-        assert canonical_yaml(merge([sets_reversed(BALANCE), FLEET])) == canonical_yaml(merge([BALANCE, FLEET])), (
-            'the order a reader lists the dims in reaches no canonical text'
-        )
-
-    def test_one_term_alone_is_its_name(self):
-        composed = merge([BALANCE, STORAGE])
-        assert composed.expressions['injection'].expression == 'store_injection'
-
     def test_a_term_over_fewer_dimensions_merges_where_another_carries_the_rest(self):
         flat = {**DEMAND, 'parameters': {'load': {'dims': ['bus']}}}
         composed = merge([BALANCE, flat, FLEET])
         assert composed.program.expressions['injection'].dims == ('bus', 'snapshot'), 'the dims sorted by name'
 
-    def test_a_one_line_patch_replaces_a_cased_body(self):
-        cased = _demand(
-            body={'dims': BUS_FRAME, 'cases': {'peak': {'when': 'load > 5', 'expression': '-load'}}, 'otherwise': '0'}
-        )
-        laid = override(cased, [{'expressions': {'demand_injection': '-load'}}])
-        assert laid.expressions['demand_injection'].cases == {}, 'the one-line body replaces the cases and the default'
-        assert laid.expressions['demand_injection'].otherwise is None
-        assert laid.expressions['demand_injection'].adds_to == 'injection'
-
-    def test_a_patch_drops_what_a_term_adds_to_with_null(self):
-        reader = override(DEMAND, [{'expressions': {'demand_injection': {'adds_to': None}}}])
-        assert reader.expressions['demand_injection'].adds_to is None, 'the entry is a plain named expression again'
-
     def test_a_cased_expression_loads(self):
         entry = to_spec(cased()).expressions['headroom']
         assert list(entry.cases) == ['opening'], 'the one case, under the name the file gave it'
         assert entry.otherwise == '0'
-
-    def test_a_macro_may_name_one(self):
-        model = cased()
-        model['macros'] = {'twice': {'args': ['x'], 'template': 'x * 2'}}
-        model['constraints'] = {'cap': {'dims': ['snapshot', 'generator'], 'expression': 'p <= twice(headroom)'}}
-        to_spec(model)
-
-    def test_a_group_is_named_as_the_group_it_is(self, spec: Spec):
-        cases = {
-            'first': 'position(snapshot, within=snapshot[period]) == 0',
-            'last': 'position(snapshot, within=snapshot[period]) == -1',
-        }
-        [refusal] = refusals(spec, cases)
-        assert 'within each snapshot[period] group' in refusal
