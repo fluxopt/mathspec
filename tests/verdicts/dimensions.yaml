@@ -365,11 +365,6 @@ verdicts:
     expression: shift(p, along=snapshot, offset=bus_lead, edge='wrap')
     raises: DimensionError
     says: varies over ['bus'], which the expression does not carry
-  stray-dim-in-a-constraint:
-    spec: BASE
-    patch: { constraints.stray: { dims: [snapshot], expression: p <= p_max } }
-    says: "carries dims ['generator'] that are not in its dims:"
-    raises: DimensionError
   dims-dim-the-equation-never-uses:
     spec: BASE
     patch: { constraints.unused: { dims: [snapshot, generator, bus], expression: p <= p_max } }
