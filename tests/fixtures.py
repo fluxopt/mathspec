@@ -486,3 +486,63 @@ def lookup_cases(first: str, second: str) -> dict[str, Any]:
 def flat_probe(expression: str, dims: list[str], **keys: Any) -> dict[str, Any]:
     """`FLAT` with a constraint `probe` over *dims*, of *expression* and any other *keys*."""
     return varied(FLAT, **{'constraints.probe': {'dims': dims, 'expression': expression, **keys}})
+
+
+SUPPLY = raw_of("""
+description: "A fleet of generators, each on one port."
+dimensions: { snapshot: { dtype: int }, port: { dtype: str }, generator: { dtype: str } }
+mappings: { generator: { port: { dim: port } } }
+given: { variables: { flow: { dims: [snapshot, port], description: what a port puts into its bus } } }
+parameters: { gen_cost: { dims: [generator] }, gen_p_max: { dims: [generator] } }
+variables: { gen_p: { dims: [snapshot, generator], bounds: { lower: 0, upper: gen_p_max } } }
+constraints: { gen_injects: { dims: [snapshot, generator], expression: "at(flow, by=generator[port]) == gen_p" } }
+objective: { sense: minimize, expression: sum(gen_p * gen_cost) }
+""")
+
+
+SURFACE = {
+    'dimensions': {'snapshot': {'dtype': 'int'}, 'port': {'dtype': 'str'}, 'bus': {'dtype': 'str'}},
+    'mappings': {'port': {'bus': {'dim': 'bus'}}},
+    'variables': {'flow': {'dims': ['snapshot', 'port'], 'bounds': {'lower': -1000, 'upper': 1000}}},
+    'constraints': {'balance': {'dims': ['snapshot', 'bus'], 'expression': 'sum(flow, over=port, by=port[bus]) == 0'}},
+}
+
+
+#: A layer over a model this language never sees: it reads a column and the
+#: dual of a row family, and adds one constraint of its own.
+LAYER = raw_of("""
+description: A carbon cap laid over a model that already exists.
+dimensions: { snapshot: { dtype: int }, bus: { dtype: str } }
+given:
+  variables: { p: { dims: [snapshot, bus] } }
+  constraints: { balance: { dims: [snapshot, bus], description: the host clears each bus } }
+parameters: { rate: { dims: [bus] } }
+constraints: { cap: { dims: [], expression: sum(p * rate) <= 100 } }
+expressions: { price: { expression: dual(balance) } }
+""")
+
+
+#: A cost file: it reads the fleet's output and its price, and declares
+#: neither. The price is data the fleet file declares.
+PRICED = raw_of("""
+dimensions: { snapshot: { dtype: int }, generator: { dtype: str } }
+given:
+  parameters:
+    gen_cost: { dims: [generator], description: what one unit of output costs }
+    gen_on: { dims: [generator], dtype: bool }
+  variables: { gen_p: { dims: [snapshot, generator] } }
+parameters: { weight: { dims: [snapshot] } }
+objective: { sense: minimize, expression: sum(gen_p * gen_cost * weight) }
+constraints: { off_units_idle: { dims: [snapshot, generator], where: not gen_on, expression: gen_p <= 0 } }
+""")
+
+
+#: A component file that defines the injection.
+INJECTOR = {
+    'dimensions': {'snapshot': {'dtype': 'int'}, 'bus': {'dtype': 'str'}, 'generator': {'dtype': 'str'}},
+    'mappings': {'generator': {'bus': {'dim': 'bus'}}},
+    'parameters': {'load': {'dims': ['snapshot', 'bus']}},
+    'variables': {'gen_p': {'dims': ['snapshot', 'generator'], 'bounds': {'lower': 0}}},
+    'expressions': {'injection': {'expression': 'sum(gen_p, over=generator, by=generator[bus]) - load'}},
+    'objective': {'sense': 'minimize', 'expression': 'sum(gen_p)'},
+}

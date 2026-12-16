@@ -8,8 +8,79 @@ from __future__ import annotations
 
 import pytest
 
+from mathspec import advice, merge, to_markdown, typeset
+from mathspec._typesetting import FORMATS
 from mathspec._validation import to_spec
-from tests.fixtures import DISPATCH_MODEL, H_LABELS, MASKED_PAIR, SMALL_MODEL, small_spec, varied
+from mathspec.errors import LanguageError
+from tests.fixtures import (
+    BALANCE,
+    DISPATCH_MODEL,
+    H_LABELS,
+    INJECTOR,
+    LAYER,
+    MASKED_PAIR,
+    PRICED,
+    SMALL_MODEL,
+    SUPPLY,
+    SURFACE,
+    section,
+    small_spec,
+    varied,
+)
+
+#: `port` is named by nothing but the given column's frame, and `bus` by
+#: nothing but the given row family's, so each is in use only through an
+#: entry this file does not build.
+REACHED_ONLY_BY_A_GIVEN_FRAME = {
+    'dimensions': {'g': {'dtype': 'str'}, 'port': {'dtype': 'str'}, 'bus': {'dtype': 'str'}},
+    'given': {'variables': {'flow': {'dims': ['port']}}, 'constraints': {'balance': {'dims': ['bus']}}},
+    'variables': {'p': {'dims': ['g'], 'bounds': {'lower': 0, 'upper': 1}}},
+    'constraints': {'tie': {'dims': ['g'], 'expression': 'p >= sum(flow, over=port)'}},
+    'expressions': {'price': {'expression': 'dual(balance)'}},
+}
+
+
+class TestContract:
+    def test_a_given_expression_prints_under_the_given_heading(self):
+        given = section(to_markdown(BALANCE), 'Given')
+        assert '`injection`' in given
+        assert 'an expression another file defines' in given, 'the legend says what kind of thing the file reads'
+
+
+class TestRefusals:
+    def test_what_a_program_reads_is_frozen_like_what_it_builds(self):
+        program = to_spec(SUPPLY).program
+        with pytest.raises(TypeError, match='does not support item assignment'):
+            program.given.variables['p'] = program.given.variables['flow']
+
+    @pytest.mark.parametrize(
+        ('given', 'says'),
+        [
+            pytest.param(
+                {'variables': {**SUPPLY['given']['variables'], 'gen_p': {'dims': ['snapshot', 'generator']}}},
+                "Given variable 'gen_p' collides with the variable",
+                id='a-column-it-builds',
+            ),
+            pytest.param(
+                {**SUPPLY['given'], 'constraints': {'gen_injects': {'dims': ['snapshot', 'generator']}}},
+                "Given constraint 'gen_injects' is also declared under 'constraints:'",
+                id='a-row-family-it-builds',
+            ),
+        ],
+    )
+    def test_a_fragment_that_reads_what_it_builds_is_refused(self, given, says):
+        with pytest.raises(LanguageError, match=r"fragment '#2' does not load on its own") as raised:
+            merge([SURFACE, {**SUPPLY, 'given': given}])
+        assert says in str(raised.value), "the fragment's own refusal names the name it reads twice"
+
+    def test_a_definition_over_a_dimension_the_reader_does_not_state_is_refused(self):
+        narrow = {**BALANCE, 'given': {'expressions': {'injection': {'dims': ['bus']}}}}
+        narrow = {**narrow, 'constraints': {'balance': {'dims': ['bus'], 'expression': 'injection == 0'}}}
+        with pytest.raises(
+            LanguageError,
+            match=r"'#1' reads the given expression 'injection' as .*'#2' introduces it over \['bus', 'snapshot'\]",
+        ):
+            merge([narrow, INJECTOR])
 
 
 class TestEdgeCases:
@@ -75,3 +146,53 @@ class TestEdgeCases:
         """`missing: 0` on a variable with `lower: 1` was refused, though the bounds hold only inside the mask."""
         spec = to_spec(varied(SMALL_MODEL, **{'variables.p': {'dims': ['g'], 'where': 'c', **declared}}))
         assert spec.program.variables['p'].missing == 0
+
+    def test_a_fragment_reads_back_from_its_own_data(self):
+        spec = to_spec(SUPPLY)
+        assert to_spec(spec.to_dict()) == spec
+
+    @pytest.mark.parametrize('fmt', sorted(FORMATS))
+    def test_a_fragment_prints_as_math_in_every_format(self, fmt):
+        assert typeset(SUPPLY, fmt), f'{fmt} rendered nothing'
+
+    def test_the_given_column_prints_under_its_own_heading(self):
+        printed = to_markdown(SUPPLY)
+        assert '#### Given' in printed, 'the legend says which symbols the file does not introduce'
+        assert '`flow`' in section(printed, 'Given')
+
+    def test_the_dual_takes_its_frame_from_the_given_entry(self):
+        assert to_markdown(LAYER).count(r'\lambda_{\mathrm{balance},b,t}') == 1, 'the dual prints once, over its frame'
+
+    def test_a_given_row_family_prints_under_the_given_heading(self):
+        given = section(to_markdown(LAYER), 'Given')
+        assert '`balance`' in given
+        assert 'reads the dual of' in given, 'the legend says what the file may do with it'
+
+    def test_the_advice_names_every_entry_a_consumer_has_to_bind(self):
+        subjects = {note.subject for note in advice(LAYER) if note.kind == 'given'}
+        assert subjects == {'p', 'balance'}, 'both the column and the row family are named'
+
+    def test_a_dimension_only_a_given_entry_indexes_is_in_use(self):
+        unreached = {note.subject for note in advice(REACHED_ONLY_BY_A_GIVEN_FRAME) if note.kind == 'never-an-axis'}
+        assert not unreached, 'a dimension a given column or row family is indexed by is used'
+
+    def test_a_fragment_reads_a_parameter_it_does_not_declare(self):
+        spec = to_spec(PRICED)
+        assert sorted(spec.given.parameters) == ['gen_cost', 'gen_on']
+        assert sorted(spec.parameters) == ['weight'], 'the data it declares is its own, and the price is not'
+
+    def test_a_given_parameter_prints_under_the_given_heading(self):
+        given = section(to_markdown(PRICED), 'Given')
+        assert '`gen_cost`' in given and '`gen_on`' in given
+
+    def test_a_given_parameter_nothing_declares_stays_for_the_data_to_bind(self):
+        composed = merge([PRICED, {'dimensions': {'snapshot': {'dtype': 'int'}}}])
+        assert sorted(composed.program.given.parameters) == ['gen_cost', 'gen_on']
+
+    def test_the_advice_names_a_given_parameter_as_data_a_consumer_binds(self):
+        notes = {note.subject: note.text for note in advice(PRICED) if note.kind == 'given'}
+        assert 'gen_cost' in notes and 'parameter' in notes['gen_cost']
+
+    @pytest.mark.parametrize('fmt', sorted(FORMATS))
+    def test_a_fragment_reading_an_expression_prints_in_every_format(self, fmt):
+        assert typeset(BALANCE, fmt), f'{fmt} rendered nothing'
