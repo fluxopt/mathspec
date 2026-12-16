@@ -14,11 +14,22 @@ import pytest
 
 from mathspec import to_spec, typeset
 from mathspec._dimensions import sorted_dims
+from mathspec._resolution import Namespace
 from mathspec._spelling import spelled
 from mathspec._typesetting import to_markdown, typeset_line
 from mathspec._yaml import parse_yaml
 from mathspec.errors import LanguageError, SchemaError
-from mathspec.program import Cases, DimensionTablePairComparison, Join, walk
+from mathspec.program import (
+    Axis,
+    Cases,
+    Column,
+    DimensionTableDefined,
+    DimensionTablePairComparison,
+    Join,
+    MissingBy,
+    Sum,
+    walk,
+)
 from tests.fixtures import (
     DISPATCH_MODEL,
     EXAMPLES,
@@ -30,8 +41,10 @@ from tests.fixtures import (
     SMALL_MODEL,
     SPECS,
     SPREAD,
+    base_spec,
     dims_of,
     dims_with,
+    expression_of,
     probe_constraint,
     raw_of,
     refusal_of,
@@ -39,6 +52,8 @@ from tests.fixtures import (
     up_model,
     varied,
 )
+from tests.test_dimensions import _flat_probe
+from tests.test_named import _BY, _LABELS
 
 
 def _curve(x: str, x_dims: list[str], by: str | None = None) -> dict[str, Any]:
@@ -105,6 +120,9 @@ def _cap(expression: str, **patch: Any) -> dict[str, Any]:
 
 
 _GOLDEN = Path(__file__).parent / 'typesetting' / 'golden' / 'model.yaml'
+
+
+_OVER_PAIRS = ('port', 'unit')
 
 
 class TestRefusals:
@@ -460,3 +478,133 @@ class TestEdgeCases:
         again = to_spec(respelled).program
         for name in written:
             assert again.constraints[name] == program.constraints[name], respelled['constraints'][name]['expression']
+
+    def test_a_join_opens_an_axis_for_the_column_it_drops_and_the_sum_over_it_closes_it(self):
+        """A map into its own dimension drops and adds one dimension, so the axis the join opens stands for the column."""
+        s = base_spec()
+        node = expression_of('sum(p, over=snapshot, by=snapshot[rep])', Namespace(s), 't')
+        assert isinstance(node, Sum) and isinstance(node.operand, Join)
+        assert node.over == (Axis('snapshot', Column('snapshot', 'snapshot')),), (
+            'the sum stands over the axis the join opens'
+        )
+        assert set(node.dims) == {'generator', 'snapshot'}, 'and the sum over it leaves the frame the row keeps'
+
+    @pytest.mark.parametrize(
+        ('expression', 'dims'),
+        [
+            pytest.param('at(zone_cap, by=gen_zone[zone])', {'gen_zone'}, id='an-operand-over-no-member-lands-on-it'),
+            pytest.param(
+                'at(at(zone_cap, by=gen_zone[zone]), by=gen_zone[generator, snapshot])',
+                {'generator', 'snapshot'},
+                id='a-second-at-spreads-it-onto-the-members',
+            ),
+            pytest.param(
+                'at(zone_load, by=gen_zone[zone])', {'generator', 'snapshot'}, id='an-operand-over-a-member-stays-flat'
+            ),
+            pytest.param(
+                'at(zone_load, by=gen_zone[snapshot, zone])', {'gen_zone'}, id='an-operand-read-at-a-named-member-lands'
+            ),
+        ],
+    )
+    def test_a_lookup_through_a_mapping_of_a_dimension_with_members_is_over_it_or_over_its_members(
+        self, expression, dims
+    ):
+        assert dims_of(expression) == dims
+
+    def test_a_where_over_the_dimension_reads_the_same_mapping_by_the_dimension(self):
+        spec = to_spec(varied(FLAT, **{'variables.sent': {'dims': ['connection'], 'where': 'connection[backup]'}}))
+        assert spec.program.variables['sent'].where.atoms == (
+            DimensionTableDefined('connection', ('connection',), 'backup'),
+        )
+
+    @pytest.mark.parametrize(
+        ('expression', 'dims', 'grouped'),
+        [
+            pytest.param(
+                'sum(flow, over=[unit, port], by=connection[bus]) == load', ['bus', 'snapshot'], ('bus',), id='sum'
+            ),
+            pytest.param(
+                'sum(flow, over=port, by=connection[bus]) >= 0',
+                ['unit', 'bus', 'snapshot'],
+                ('unit', 'bus'),
+                id='sum-over-one-member',
+            ),
+            pytest.param(
+                'sum(flow, over=[unit, port], by=connection[backup]) >= 0',
+                ['bus', 'snapshot'],
+                ('backup',),
+                id='sum-by-a-mapping-that-may-hold-no-label',
+            ),
+        ],
+    )
+    def test_a_sum_of_an_operand_over_the_members_joins_the_flat_view(self, expression, dims, grouped):
+        program = to_spec(_flat_probe(expression, dims)).program
+        join = program.constraints['probe'].lhs.operand
+        assert isinstance(join, Join)
+        assert join.columns.table is program.dimension_tables['connection'].flat
+        assert join.columns.joined == _OVER_PAIRS
+        assert join.columns.grouped == grouped
+
+    @pytest.mark.parametrize(
+        ('written', 'node', 'dims'),
+        [
+            pytest.param(4, 'Constant', (), id='a-number'),
+            pytest.param('c', 'ParameterReference', ('g',), id='a-parameter'),
+            pytest.param('at(ch, by=g[h])', 'Join', ('g',), id='a-parameter-looked-up-through-a-mapping'),
+            pytest.param('at(cht, by=g[h])', 'Join', ('g', 't'), id='a-lookup-that-keeps-a-dimension-of-the-variable'),
+        ],
+    )
+    def test_a_bound_is_a_number_a_parameter_or_a_lookup_of_one(self, written, node, dims):
+        """`upper: "at(ch, by=g[h])"` was refused as an expression, so a bound per member had to be precomputed per unit."""
+        model = varied(
+            SMALL_MODEL,
+            **{
+                'dimensions.t': {},
+                'parameters.ch': {'dims': ['h']},
+                'parameters.cht': {'dims': ['h', 't']},
+                'variables.p': {'dims': ['g', 't'], 'bounds': {'lower': 0, 'upper': written}},
+            },
+        )
+        upper = to_spec(model).program.variables['p'].upper
+        assert type(upper).__name__ == node
+        assert upper.dims == dims, 'a bound spans the variable dims it is read over, and no other'
+
+    @pytest.mark.parametrize(
+        ('written', 'read'),
+        [
+            pytest.param(_BY, MissingBy('g', 'h', {'north': 0, 'south': -1}, 1), id='a-value-per-label'),
+            pytest.param(
+                {'by': 'g[h]', 'fill': {'north': 'absent'}},
+                MissingBy('g', 'h', {'north': 'absent'}),
+                id='otherwise-refused',
+            ),
+        ],
+    )
+    def test_a_parameter_reads_a_missing_row_by_a_mapping(self, written, read):
+        spec = small_spec(**_LABELS, **{'parameters.c.missing': written})
+        assert spec.program.parameters['c'].missing == read
+        assert to_spec(spec.to_yaml()) == spec, 'the mapping form writes back the file it read'
+
+    def test_a_parameter_reads_a_missing_row_by_one_of_several_mappings(self):
+        """The column names which label a coordinate reads, so the dimension may have other mappings beside it."""
+        spec = small_spec(
+            **{
+                'dimensions.technology': {'dtype': 'str', 'one_of': ['solar', 'wind']},
+                'mappings.g.technology': {'dim': 'technology'},
+                'parameters.c.missing': {'by': 'g[technology]', 'fill': {'wind': 0}},
+            }
+        )
+        assert spec.program.parameters['c'].missing == MissingBy('g', 'technology', {'wind': 0})
+        assert to_spec(spec.to_yaml()) == spec, 'the column survives a round trip through YAML'
+
+    def test_a_bound_looked_up_through_a_mapping_takes_a_fill(self):
+        program = to_spec(
+            varied(
+                SMALL_MODEL,
+                **{'parameters.ch': {'dims': ['h']}, 'variables.p.bounds.upper': 'at(ch, by=g[h], missing=0)'},
+            )
+        ).program
+        upper = program.variables['p'].upper
+        assert isinstance(upper, Join)
+        assert upper.fill == 0
+        assert program.footprint.fills == {'g'}, 'a bound counts in the footprint'
