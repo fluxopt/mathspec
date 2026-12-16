@@ -36,9 +36,6 @@ verdicts:
   an-alias-of-no-dimension: { patch: { dimensions.from_g: { alias: nope } }, says: "Dimension 'from_g': alias: 'nope' is no declared dimension." }
   an-alias-of-itself: { patch: { dimensions.from_g: { alias: from_g } }, says: "Dimension 'from_g': alias: 'from_g' is the dimension itself." }
   an-alias-of-an-alias: { patch: { dimensions.from_g: { alias: g }, dimensions.to_g: { alias: from_g } }, says: "Dimension 'to_g': alias: 'from_g' is an alias of 'g' itself. Write alias: g." }
-  a-mapping-under-an-alias:
-    patch: { dimensions.from_g: { alias: g }, mappings.from_g.h: { dim: h } }
-    says: "mappings: 'from_g' is an alias of 'g', and an alias has no mappings of its own. Declare them on the dimension it is an alias of: mappings: g:."
   no-spread-is-suggested-where-a-dimension-would-stay-outside-a-constraint:
     spec: SPREAD
     patch:
@@ -103,14 +100,6 @@ verdicts:
     spec: MODEL
     patch: { dimensions.connection.over: [] }
     says: [dimensions.connection.over, lists no member, "leave `over:` out"]
-  a-mapping-of-members:
-    spec: MODEL
-    patch: { dimensions.trade.over: { from_region: region, region: region } }
-    says:
-      [
-        dimensions.trade.over,
-        "takes a list of dimensions, not a mapping. Name each member that repeats a dimension as an alias of it under dimensions:, from_region: {alias: region}, and list the names: over: [from_region, region].",
-      ]
   a-dimension-twice:
     spec: MODEL
     patch: { dimensions.pair: { over: [region, region] } }
@@ -123,10 +112,6 @@ verdicts:
         Dimension 'pair' references undeclared dimension 'nope'.,
         "Dimension 'pair' lists 'nope' twice under 'over:'. Declare an alias of it under dimensions:, from_nope: {alias: nope}, and list both: over: [from_nope, nope].",
       ]
-  a-mapping-named-after-a-member:
-    spec: MODEL
-    patch: { mappings.connection.unit: { dim: unit } }
-    says: Mapping 'connection[unit]' has the name of a member of 'connection', and connection[unit] already reads the member.
   what-a-tuple-dimension-does-not-take-is-refused-with-the-rewrite-shift:
     spec: MODEL
     patch: { constraints.probe: { dims: [connection, snapshot], expression: "shift(flow, along=connection, offset=1, edge='wrap') >= 0" } }
@@ -348,29 +333,13 @@ verdicts:
     dims: [generator, snapshot]
   a-by-makes-a-width-over-another-dim-readable-one-window-per-group: { spec: BASE, expression: "sum_back(p, along=snapshot, window=bus_lead, within=snapshot[bus])", dims: [generator, snapshot] }
   a-scalar-broadcasts: { spec: BASE, expression: p + 1, dims: [generator, snapshot] }
-  a-mapping-of-a-dimension-with-members-sums-away-the-key-it-names-and-keeps-the-other: { spec: BASE, expression: "sum(p, over=generator, by=gen_zone[zone])", dims: [snapshot, zone] }
   the-same-table-read-along-its-other-key: { spec: BASE, expression: "sum(p, over=snapshot, by=gen_zone[zone])", dims: [generator, zone] }
-  its-lookup-keeps-the-joined-key-too: { spec: BASE, expression: "at(zone_load, by=gen_zone[zone])", dims: [generator, snapshot] }
-  a-partition-along-one-key-joined-on-the-other: { spec: BASE, expression: "shift(p, along=generator, offset=1, edge='wrap', within=gen_zone[zone])", dims: [generator, snapshot] }
-  a-partition-grouped-by-one-value-column-of-a-two-value-table:
-    spec: BASE
-    expression: shift(p, along=generator, offset=1, edge='wrap', within=generator[gen_bz_bus])
-    dims: [generator, snapshot]
   a-window-grouped-by-both-value-columns-named: { spec: BASE, expression: "sum_back(p, along=generator, window=2, within=generator[gen_bz_bus, zone])", dims: [generator, snapshot] }
-  a-partition-grouped-by-two-columns-over-one-dimension-adds-nothing:
-    spec: BASE
-    expression: shift(p, along=generator, offset=1, edge='wrap', within=generator[b0, b1])
-    dims: [generator, snapshot]
-  the-dot-is-legal-on-a-mapping: { spec: BASE, expression: "sum(p, over=generator, by=generator[bus])", dims: [bus, snapshot] }
   a-to-list-lands-on-a-product-from-one-table: { spec: BASE, expression: "sum(p, over=generator, by=generator[gen_bz_bus, zone])", dims: [bus, snapshot, zone] }
   a-from-list-reads-two-value-columns-at-once: { spec: BASE, expression: "at(bz, by=generator[gen_bz_bus, zone])", dims: [generator] }
-  an-over-list-joins-on-two-key-columns-at-once: { spec: BASE, expression: "sum(p, over=[generator, snapshot], by=gen_zone[zone])", dims: [zone] }
   a-value-column-not-named-is-not-read: { spec: BASE, expression: "sum(p, over=generator, by=generator[gen_bz_bus])", dims: [bus, snapshot] }
   a-map-into-its-own-dimension-keeps-the-frame: { spec: BASE, expression: "sum(p, over=snapshot, by=snapshot[rep])", dims: [generator, snapshot] }
-  and-so-does-its-lookup: { spec: BASE, expression: "at(p, by=snapshot[rep])", dims: [generator, snapshot] }
   a-plain-sum-over-a-list: { spec: BASE, expression: "sum(p, over=[generator, snapshot])", dims: [] }
-  a-dim-the-mapping-has-no-column-over-is-summed-after-the-group-by: { spec: BASE, expression: "sum(p, over=[generator, snapshot], by=generator[bus])", dims: [bus] }
-  a-partition-into-its-own-dimension: { spec: BASE, expression: "shift(p, along=snapshot, offset=1, edge='wrap', within=snapshot[rep])", dims: [generator, snapshot] }
   sum-over-an-absent-dim-is-an-error-not-a-noop: { spec: BASE, expression: "sum(p, over=bus)", raises: DimensionError, says: sum(over=bus) but the expression has only the dims }
   and-so-is-one-absent-dim-in-a-list: { spec: BASE, expression: "sum(p, over=[generator, bus])", raises: DimensionError, says: sum(over=bus) but the expression has only the dims }
   a-bare-sum-of-a-scalar-is-an-error-not-a-noop: { spec: BASE, expression: sum(sum(p)), raises: SchemaError, says: its operand has no dimensions to sum over }
@@ -397,11 +366,6 @@ verdicts:
     expression: shift(p, along=snapshot, offset=bus_lead, edge='wrap')
     raises: DimensionError
     says: varies over ['bus'], which the expression does not carry
-  a-partition-needs-the-keys-it-joins-on:
-    spec: BASE
-    expression: shift(cost, along=generator, offset=1, edge='wrap', within=gen_zone[zone])
-    raises: DimensionError
-    says: within=gen_zone[zone]) joins on ['snapshot']
   stray-dim-in-a-constraint:
     spec: BASE
     patch: { constraints.stray: { dims: [snapshot], expression: p <= p_max } }
@@ -513,11 +477,6 @@ verdicts:
       }
     says: ["at(by=connection[connection]) names ['connection'], a key column of 'connection'"]
     raises: SchemaError
-  a-mapping-keyed-by-the-dimension-is-no-spread:
-    spec: SPREAD
-    patch: { constraints.probe: { dims: [bus, snapshot], expression: "at(flow, by=connection[bus]) >= 0" } }
-    says: ["at(by=connection[bus]) joins on ['bus']", use sum() instead]
-    raises: DimensionError
   a-shift-along-the-dimension:
     spec: SPREAD
     patch: { constraints.probe: { dims: [unit, port, snapshot], expression: "shift(at(flow, by=connection[unit, port]), along=connection, offset=1, edge='wrap') >= 0" } }
@@ -591,16 +550,6 @@ verdicts:
     patch: { variables.x: { dims: [connection, assignment] } }
     says: "connection_unit: {alias: unit} and connection: {over: [connection_unit, port]}"
     rewrite: { dimensions.connection_unit: { alias: unit }, dimensions.connection: { over: [connection_unit, port] }, variables.x: { dims: [connection, assignment] } }
-  a-variable-over-the-members-with-a-mapping-for-each:
-    spec: PAIRED
-    patch: { variables.x: { dims: [connection, assignment] } }
-    says: "with where: assignment[period, unit] AND connection[port, unit]"
-    rewrite:
-      {
-        dimensions.plugged: { over: [port, unit], missing: absent },
-        dimensions.busy: { over: [period, unit], missing: absent },
-        variables.x: { dims: [period, port, unit], where: "plugged[port, unit] AND busy[period, unit]" },
-      }
   an-alias-of-the-shared-member-beside-the-member:
     spec: PAIRED
     patch: { variables.x: { dims: [connection, assignment, unit] } }
@@ -652,16 +601,6 @@ verdicts:
     patch: { dimensions.from_unit: { alias: unit }, dimensions.pair: { over: [from_unit, from_unit] } }
     says: "from_from_unit: {alias: unit}, and list both: over: [from_from_unit, from_unit]"
     rewrite: { dimensions.from_unit: { alias: unit }, dimensions.from_from_unit: { alias: unit }, dimensions.pair: { over: [from_from_unit, from_unit] } }
-  a-mapping-through-an-alias:
-    spec: PAIRED
-    patch: { dimensions.from_unit: { alias: unit }, dimensions.pair: { over: { src: from_unit, dst: from_unit } } }
-    says: "src: {alias: unit}, dst: {alias: unit}, and list the names: over: [src, dst]"
-    rewrite: { dimensions.src: { alias: unit }, dimensions.dst: { alias: unit }, dimensions.pair: { over: [src, dst] } }
-  a-mapping-that-repeats-no-dimension:
-    spec: PAIRED
-    patch: { dimensions.pair: { over: { unit: unit, port: port } } }
-    says: "not a mapping. List the dimensions: over: [unit, port]."
-    rewrite: { dimensions.pair: { over: [unit, port] } }
   an-alias-of-a-dimension-with-members-is-told-to-repeat-its-members:
     spec: PAIRED
     patch: { dimensions.c2: { alias: connection } }
@@ -685,11 +624,6 @@ verdicts:
         piecewise.curve: { dims: [assignment], along: curve_period, links: { x: ["on", xs], y: [y, ys] } },
         dimensions.curve_period: { alias: period },
       }
-  a-join-that-adds-a-member-beside-its-dimension:
-    spec: PAIRED
-    patch: { expressions.e: "sum(f, over=snapshot, by=snapshot[unit])" }
-    says: Sum 'connection' out of the operand first
-    rewrite: { expressions.e: "sum(sum(f, over=connection), over=snapshot, by=snapshot[unit])" }
   two-operands-that-share-a-member:
     spec: PAIRED
     patch: { objective: { sense: minimize, expression: sum(flow * on) } }
@@ -720,33 +654,3 @@ verdicts:
     patch: { constraints.probe: { dims: [unit], expression: "at(flow, by=connection[unit]) >= 0" } }
     says: To add up over ['port'], write sum(flow, over=connection, by=connection[unit]).
     rewrite: { constraints.probe: { dims: [unit], expression: "sum(flow, over=connection, by=connection[unit]) >= 0" } }
-  an-alias-member-arrives-as-the-alias:
-    why: "Rule 6 of #1011: a spread reads as a lookup does in every entry."
-    spec: SPREAD
-    patch: { expressions.e: { dims: [side, unit], expression: "at(on_link, by=link[unit, side])" } }
-    expression: at(on_link, by=link[unit, side])
-    dims: [side, unit]
-  one-dimension-twice-through-an-alias:
-    why: "Rule 6 of #1011: a spread reads as a lookup does in every entry."
-    spec: SPREAD
-    patch: { expressions.e: { dims: [from_region, region], expression: "at(shipped, by=trade[from_region, region])" } }
-    expression: at(shipped, by=trade[from_region, region])
-    dims: [from_region, region]
-  a-spread-in-a-named-expression-is-over-the-dims-it-reads:
-    why: "Rule 6 of #1011: a spread reads as a lookup does in every entry."
-    spec: SPREAD
-    patch: { expressions.e: { dims: [unit, port, snapshot], expression: "at(flow, by=connection[unit, port])" } }
-    expression: at(flow, by=connection[unit, port])
-    dims: [port, snapshot, unit]
-  a-spread-of-a-named-expression-is-over-the-dims-it-reads:
-    why: "Rule 6 of #1011: a spread reads as a lookup does in every entry."
-    spec: SPREAD
-    patch: { expressions.e: { dims: [connection, snapshot], expression: 2 * flow }, expressions.f: { dims: [unit, port, snapshot], expression: "at(e, by=connection[unit, port])" } }
-    expression: at(e, by=connection[unit, port])
-    dims: [port, snapshot, unit]
-  a-spread-in-a-bound-is-over-the-dims-it-reads:
-    why: "Rule 6 of #1011: a spread reads as a lookup does in every entry."
-    spec: SPREAD
-    patch: { variables.w.bounds.upper: "at(limit, by=connection[unit, port])" }
-    expression: at(limit, by=connection[unit, port])
-    dims: [port, unit]

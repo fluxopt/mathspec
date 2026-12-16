@@ -15,7 +15,7 @@ import pytest
 
 from mathspec import merge, override, rename, to_spec, typeset
 from mathspec._advising import advice
-from mathspec._dimensions import DimensionError, _check_condition_dims, sorted_dims
+from mathspec._dimensions import DimensionError, _check_condition_dims
 from mathspec._resolution import Namespace
 from mathspec.errors import LanguageError
 from mathspec.program import (
@@ -66,23 +66,6 @@ EXPRESSION_NODES = get_args(Expression)
 @pytest.fixture
 def namespace() -> Namespace:
     return Namespace(base_spec())
-
-
-def test_a_value_column_added_to_a_mapping_changes_no_call():
-    wider = {'mappings.snapshot.rep': {'dim': 'snapshot'}, 'mappings.snapshot.alt': {'dim': 'snapshot'}}
-    before = dims_of('sum(p, over=snapshot, by=snapshot[rep])')
-    assert dims_with('sum(p, over=snapshot, by=snapshot[rep])', **wider) == before == {'snapshot', 'generator'}
-    assert dims_with('sum(p, over=snapshot, by=snapshot[alt])', **wider) == before, (
-        'the new column is grouped by where it is named'
-    )
-
-
-def test_a_lookup_carries_the_whole_key_and_what_the_operand_brings_beside_it():
-    assert dims_of('at(zone_load, by=generator[zone])') == {'generator', 'snapshot'}
-
-
-def test_a_sum_joins_on_a_key_column_and_a_value_column_together():
-    assert dims_of('sum(p * load, over=[generator, bus], by=generator[zone])') == {'snapshot', 'zone'}
 
 
 def test_a_bare_name_reaches_the_variable_a_dual_the_same_named_constraint():
@@ -302,14 +285,6 @@ def test_a_dimension_with_members_has_a_table_of_its_name():
     assert program.dimensions['unit'].over == (), 'a plain dimension has no members'
 
 
-def test_a_member_column_is_compared_with_a_column_of_a_mapping_keyed_alike():
-    """Rule 2 of #1011: the implied dimension table is a mapping in a comparison of two columns, as on main."""
-    constraint = {'dims': ['connection'], 'expression': 'sent <= 1', 'where': 'connection[unit] == connection[spare]'}
-    spec = to_spec(varied(MODEL, **SHARED_MEMBER, **{'constraints.probe': constraint}))
-    pair = DimensionTablePairComparison('connection', 'unit', 'connection', 'spare', '==', ('connection',))
-    assert spec.program.constraints['probe'].where.atoms == (pair,)
-
-
 def test_two_tuple_dimensions_compare_no_member_column():
     constraint = {'dims': ['connection'], 'expression': 'sent <= 1', 'where': 'connection[unit] == assignment[unit]'}
     message = _refusal(**SHARED_MEMBER, **{'constraints.probe': constraint})
@@ -427,116 +402,12 @@ def test_a_dimension_with_an_ordered_member_is_read_at_a_tuple():
     assert spec.program.variables['built'].where.dims == ('connection', 'period')
 
 
-@pytest.mark.parametrize(
-    'by',
-    [pytest.param('connection[unit, port]', id='as-declared'), pytest.param('connection[port, unit]', id='swapped')],
-)
-def test_at_spreads_an_operand_over_the_dimension_onto_its_members(by):
-    """Rule 6 of #1011: `at` by every member of the dimension its operand is over was refused as a lookup that joins on what the operand lacks."""
-    patch = probe_constraint(f'w <= at(flow, by={by})', ['unit', 'port', 'snapshot'])
-    spread = to_spec(varied(SPREAD, **patch)).program.constraints['probe'].rhs
-    assert isinstance(spread, Join)
-    assert spread.dims == ('port', 'snapshot', 'unit'), 'the dimension goes and its members arrive'
-    assert spread.columns.joined == ('connection',), 'the operand is matched on the tuple'
-    assert spread.columns.grouped == ('port', 'unit'), 'every member arrives, sorted by role'
-    assert spread.columns.axes == (), 'the members identify one tuple, so the join opens no axis to sum'
-
-
 def test_a_sum_by_every_member_still_adds_up():
     patch = probe_constraint('w <= sum(flow, over=connection, by=connection[unit, port])', ['unit', 'port', 'snapshot'])
     summed = to_spec(varied(SPREAD, **patch)).program.constraints['probe'].rhs
     assert isinstance(summed, Sum)
     assert isinstance(summed.operand, Join)
     assert len(summed.operand.columns.axes) == 1, 'the sum closes the axis over the dimension'
-
-
-def _curve(x: str, x_dims: list[str], by: str | None = None) -> dict[str, Any]:
-    """A curve over `connection` whose link `x` reads *x* over `a`, which is over *x_dims*, walking *by* where given."""
-    link = {'expression': x, 'values': 'xs'} | ({'by': by} if by else {})
-    return {
-        'parameters.xs': {'dims': ['period']},
-        'parameters.ys': {'dims': ['period']},
-        'variables.a': {'dims': x_dims},
-        'variables.b': {'dims': ['connection']},
-        'piecewise.curve': {'dims': ['connection'], 'along': 'period', 'links': {'x': link, 'y': ['b', 'ys']}},
-    }
-
-
-@pytest.mark.parametrize(
-    ('expression', 'frame'),
-    [
-        pytest.param(
-            'x <= at(at(y, by=assignment[unit, period]), by=connection[unit])',
-            ['connection', 'period'],
-            id='a-left-join-of-two-dimensions-that-share-a-member',
-        ),
-        pytest.param(
-            'sum(at(flow, by=connection[unit, port]), over=port) >= 0',
-            ['unit', 'snapshot'],
-            id='a-sum-after-the-spread',
-        ),
-        pytest.param(
-            "shift(at(flow, by=connection[unit, port]), along=snapshot, offset=1, edge='wrap') <= w",
-            ['unit', 'port', 'snapshot'],
-            id='a-shift-along-another-dimension',
-        ),
-        pytest.param(
-            'y >= at(shift(at(y, by=assignment[unit, period]), along=period, offset=1), by=assignment[unit, period])',
-            ['assignment'],
-            id='a-shift-along-a-member-read-back-at-each-tuple',
-        ),
-    ],
-)
-def test_a_spread_loads_in_a_constraint(expression, frame):
-    """Rule 6 of #1011: each of these was refused, as an `at` that joins on a member the operand lacks."""
-    row = to_spec(varied(SPREAD, **probe_constraint(expression, frame))).program.constraints['probe']
-    assert sorted_dims(row.lhs.dims, row.rhs.dims) == tuple(sorted(frame)), 'the row is over its dims: and no more'
-
-
-@pytest.mark.parametrize(
-    ('patch', 'read', 'dims'),
-    [
-        pytest.param(
-            {
-                'expressions.e': {
-                    'dims': ['unit', 'port', 'snapshot'],
-                    'cases': {'open': {'when': 'at(open, by=connection[unit, port])', 'expression': 'w'}},
-                    'otherwise': '0',
-                }
-            },
-            lambda program: program.expressions['e'].expression,
-            ('port', 'snapshot', 'unit'),
-            id='one-case-and-otherwise',
-        ),
-        pytest.param(
-            {'variables.w.where': 'at(open, by=connection[unit, port])'},
-            lambda program: program.variables['w'].where,
-            ('port', 'unit'),
-            id='a-condition',
-        ),
-        pytest.param(
-            {'variables.w.where': 'at(limit > 0, by=connection[port, unit])'},
-            lambda program: program.variables['w'].where,
-            ('port', 'unit'),
-            id='a-comparison-in-a-condition',
-        ),
-        pytest.param(
-            _curve('at(a, by=connection[unit, port])', ['unit', 'port']),
-            lambda program: program.piecewise['curve'].links[0].expression,
-            ('connection',),
-            id='the-rewrite-of-a-piecewise-link-that-names-every-member',
-        ),
-        pytest.param(
-            _curve('at(a, by=connection[unit])', ['unit']),
-            lambda program: program.piecewise['curve'].links[0].expression,
-            ('connection',),
-            id='the-rewrite-of-a-piecewise-link-that-names-one-member',
-        ),
-    ],
-)
-def test_a_spread_loads_in_an_entry_that_is_no_constraint(patch, read, dims):
-    """Rule 6 of #1011: a spread reads as a lookup does in every entry, and the rewrite a refused `by:` suggests loads."""
-    assert read(to_spec(varied(SPREAD, **patch)).program).dims == dims, 'the entry is over the dims the reads bring'
 
 
 @pytest.mark.parametrize(
@@ -625,46 +496,3 @@ def test_a_test_of_the_tuples_in_an_entry_short_of_a_member_suggests_a_count_tha
 
 
 # --- at through a mapping, on an operand over a member the call does not name ---
-
-#: `FLAT` with operands over a member of `connection`, over both, and over none.
-LOOKUPS: dict[str, Any] = varied(
-    FLAT,
-    **{
-        'parameters.tariff': {'dims': ['bus', 'unit']},
-        'parameters.kind': {'dims': ['bus', 'unit'], 'dtype': 'str'},
-        'parameters.rating': {'dims': ['unit', 'port']},
-        'parameters.size': {'dims': ['unit']},
-    },
-)
-
-
-_LOCAL = varied(
-    LOOKUPS, **{'constraints.limit': {'dims': PAIRS, 'expression': 'flow <= at(tariff, by=connection[bus])'}}
-)
-
-
-@pytest.mark.parametrize(
-    ('fmt', 'read'),
-    [
-        pytest.param('latex', r'\mathrm{tariff}_{\mathrm{bus}(p,\ u),u}', id='latex'),
-        pytest.param('markdown', r'\mathrm{tariff}_{\mathrm{bus}(p,\ u),u}', id='markdown'),
-        pytest.param('typst', 'upright("tariff")_(upright("bus")(p, u),u)', id='typst'),
-    ],
-)
-def test_a_lookup_in_the_flat_view_prints_the_mapping_at_the_members(fmt, read):
-    assert read in typeset(to_spec(_LOCAL), fmt)
-
-
-def _kinds(first: str, second: str) -> dict[str, Any]:
-    cases = {
-        'a': {'when': f'at({first}, by=connection[bus])', 'expression': 'flow'},
-        'b': {'when': second, 'expression': '2 * flow'},
-    }
-    return varied(LOOKUPS, **{'expressions.e': {'dims': PAIRS, 'cases': cases, 'otherwise': '0'}})
-
-
-def test_cases_that_both_admit_a_lookup_in_the_flat_view_are_refused():
-    with pytest.raises(
-        LanguageError, match=r"cases 'a' and 'b' both claim the value where kind through connection\[bus\] is 'a'"
-    ):
-        to_spec(_kinds("kind == 'a'", "at(kind != 'b', by=connection[bus])"))

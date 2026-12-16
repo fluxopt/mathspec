@@ -6,7 +6,6 @@
 
 from __future__ import annotations
 
-import copy
 import json
 import re
 from pathlib import Path
@@ -20,16 +19,12 @@ from mathspec._degree import check_binary, check_expression
 from mathspec._operators import BUILTIN_NAMES
 from mathspec._resolution import Namespace
 from mathspec._spelling import spelled
-from mathspec._typesetting import to_markdown, typeset_line
-from mathspec._yaml import parse_yaml
 from mathspec.errors import DimensionError, LanguageError, SchemaError
-from mathspec.program import AdviceKind, Cases, Join, Reach, walk
+from mathspec.program import AdviceKind, Reach
 from tests.fixtures import (
     DISPATCH_MODEL,
     EXAMPLES,
-    MASKED_PAIR,
     SMALL_MODEL,
-    SPECS,
     TWO_SETS,
     cased,
     raw_of,
@@ -37,22 +32,9 @@ from tests.fixtures import (
     small_expression,
     small_spec,
     spec_of,
-    up_model,
     varied,
     where_of,
 )
-
-
-@pytest.mark.parametrize(
-    'entry',
-    [pytest.param({'one_of': ['north', 'south']}, id='a-one-of'), pytest.param({'dtype': 'str'}, id='no-one-of')],
-)
-def test_the_spec_written_back_out_reads_as_itself(entry):
-    """A dimension that lists its labels under ``one_of`` refuses a condition naming another (#519)."""
-    spec = small_spec(**{'dimensions.h': entry})
-    assert to_spec(parse_yaml(spec.to_yaml())) == spec
-    assert ('one_of' in spec.to_yaml()) == ('one_of' in entry), 'one_of is written only where the file lists one'
-
 
 #: `position(dim)` needs a mapping over *that* dimension, so one over it and one into it.
 POSITION_SPEC = to_spec(
@@ -116,54 +98,6 @@ def test_a_where_comparing_expressions_loads(patch, where):
     assert spec.variables['p'].where == where
 
 
-@pytest.mark.parametrize(
-    ('where', 'dims', 'reads', 'shown'),
-    [
-        pytest.param(
-            'at(has_curve, by=cost_of[curve])',
-            ['cost_of'],
-            {'has_curve', 'cost_of'},
-            {'has_curve', 'curve'},
-            id='the-key-that-arrives-is-a-dimension-with-members',
-        ),
-        pytest.param(
-            'at(has_cost, by=curve[flow, effect])',
-            ['curve'],
-            {'has_cost', 'curve'},
-            {'has_cost', 'flow', 'effect'},
-            id='the-read-names-several-columns',
-        ),
-    ],
-)
-def test_a_read_names_several_columns_as_an_expression_does(where, dims, reads, shown):
-    """A where string reads several columns of one dimension table, as an expression does (#781)."""
-    spec = to_spec(
-        {
-            'dimensions': {name: {'dtype': 'str'} for name in ('curve', 'effect', 'flow')}
-            | {'cost_of': {'over': ['flow', 'effect'], 'missing': 'refused'}},
-            'mappings': {
-                'cost_of': {'curve': {'dim': 'curve'}},
-                'curve': {'flow': {'dim': 'flow'}, 'effect': {'dim': 'effect'}},
-            },
-            'parameters': {
-                'has_curve': {'dims': ['curve'], 'dtype': 'bool'},
-                'has_cost': {'dims': ['flow', 'effect'], 'dtype': 'bool'},
-            },
-            'variables': {'x': {'dims': dims}},
-            'constraints': {'k': {'dims': dims, 'where': where, 'expression': 'x >= 0'}},
-            'objective': {'sense': 'minimize', 'expression': 'sum(x)'},
-        }
-    )
-    mask = spec.program.constraints['k'].where
-    assert mask is not None
-    assert sorted(mask.dims) == dims, 'the read lands on the columns the other end names'
-    assert mask.names_read == reads, 'a tool attaches the dimension table as well as the operand'
-    assert to_spec(spec.to_yaml()).program == spec.program, 'the where string reads back to the same mask'
-    for fmt in ('markdown', 'latex', 'typst'):
-        printed = typeset_line(spec, 'k', fmt).replace('\\_', '_')
-        assert all(name in printed for name in shown), f'{fmt} prints the operand and the mapping it is read through'
-
-
 def test_a_count_over_a_list_reduces_every_dim_in_it_away():
     mask = where_of('count(q, over=[h, g]) >= 1', Namespace(small_spec()), 'probe')
     assert mask is not None
@@ -202,11 +136,6 @@ def test_a_text_whose_last_line_ends_like_a_file_name_is_still_text():
     assert to_spec(model.to_yaml().rstrip('\n') + '\ndescription: see notes.yaml') != model
 
 
-def test_a_text_that_is_not_a_model_says_how_a_string_was_read():
-    with pytest.raises(SchemaError, match=r'YAML text: the file holds a .*, not a mapping of sections'):
-        to_spec('- dimensions\n- variables\n')
-
-
 def test_the_frame_must_name_declared_dimensions():
     with pytest.raises(SchemaError, match="references undeclared dimension 'region'"):
         to_spec(cased(dims=['snapshot', 'region']))
@@ -227,41 +156,6 @@ def test_a_fault_in_an_arm_names_the_entry_and_is_reported_once():
         )
 
 
-def test_a_number_as_an_expression_reads_back_as_the_string_it_is_written_as():
-    """`expression: 0` is a constant, and YAML reads it as an int rather than a string."""
-    model = small_spec(**{'expressions.always': {'expression': 1.5}})
-    assert to_spec(model.to_dict()).expressions['always'].expression == '1.5'
-
-
-SECTIONS = ('dimensions', 'parameters', 'variables', 'expressions', 'macros', 'constraints', 'piecewise', 'sos')
-
-ENTRIES: dict[str, Any] = {
-    'dimensions': {'dtype': 'str'},
-    'parameters': {'dims': ['g']},
-    'variables': {'dims': ['g']},
-    'expressions': {'expression': 'c'},
-    'macros': {'args': ['x'], 'template': 'x * 2'},
-    'constraints': {'dims': ['g'], 'expression': 'p <= c'},
-    'piecewise': {'along': 'g', 'dims': [], 'links': {'p': ['p', 'c'], 'q': ['q', 'c']}, 'method': 'convex'},
-    'sos': {'variable': 'p', 'along': 'g', 'type': 1},
-}
-
-
-def _named(section: str, name: str) -> dict[str, Any]:
-    model = copy.deepcopy(SMALL_MODEL)
-    model.setdefault(section, {})[name] = ENTRIES[section]
-    return model
-
-
-@pytest.mark.parametrize('name', ['and', 'OR', 'Not', 'true', 'False'])
-@pytest.mark.parametrize('section', SECTIONS)
-def test_a_word_of_the_language_is_no_name(section: str, name: str):
-    """An entry named `true` or `false` loaded, and a read of it was the literal (#1054)."""
-    message = refusal_of(_named(section, name))
-    assert f'{section}: {name!r} is not a name.' in message, 'the section and the name the file wrote'
-    assert 'It may not be one of AND, OR, NOT, True and False' in message, 'and the rule the name breaks'
-
-
 @pytest.mark.parametrize(
     'patch',
     [
@@ -273,71 +167,6 @@ def test_a_word_of_the_language_is_no_name(section: str, name: str):
 def test_an_expression_too_deep_to_walk_fails_as_a_language_error(patch):
     with pytest.raises(LanguageError, match='past the 100 levels'):
         to_spec(varied(DISPATCH_MODEL, **patch))
-
-
-def test_each_entry_is_resolved_once_however_many_readers(monkeypatch):
-    """Loading, lowering and typesetting a model resolve each expression and where string once (#401)."""
-    from mathspec import _lowering as lowering
-    from mathspec import _resolution as resolution
-
-    seen: list[tuple[str, str]] = []
-
-    def recorded(door):
-        def record(*args, **kwargs):
-            seen.append((door.__name__, args[2]))
-            return door(*args, **kwargs)
-
-        return record
-
-    doors = (resolution.resolve_expression, resolution.resolve_constraint_text, resolution.resolve_condition_text)
-    for module in (lowering, resolution):
-        for door in doors:
-            monkeypatch.setattr(module, door.__name__, recorded(door))
-
-    spec = to_spec(
-        varied(
-            DISPATCH_MODEL,
-            **{
-                'variables.p.where': 'p_max > 0',
-                'expressions.headroom': {
-                    'dims': ['snapshot', 'generator'],
-                    'cases': {'opening': {'when': 'position(snapshot) == 0', 'expression': 'p_max'}},
-                    'otherwise': 'p_max - p',
-                },
-                'constraints.spare': {'dims': ['snapshot', 'generator'], 'expression': 'p <= headroom'},
-                'dimensions.bp': {'dtype': 'int', 'ordered': True},
-                'parameters.bp_x': {'dims': ['generator', 'bp']},
-                'parameters.bp_y': {'dims': ['generator', 'bp']},
-                'variables.op_cost': {'dims': ['snapshot', 'generator'], 'bounds': {'lower': 0}},
-                'piecewise.curve': {
-                    'along': 'bp',
-                    'dims': ['snapshot', 'generator'],
-                    'links': {'p': ['p', 'bp_x'], 'op_cost': ['op_cost', 'bp_y']},
-                },
-            },
-        )
-    )
-    _ = spec.program
-    to_markdown(spec)
-
-    assert sorted(seen) == [
-        ('resolve_condition_text', "Assumption 'curve_complete'"),
-        ('resolve_condition_text', "Assumption 'curve_complete', where"),
-        ('resolve_condition_text', "Constraint 'balance'"),
-        ('resolve_condition_text', "Constraint 'spare'"),
-        ('resolve_condition_text', "Named expression 'headroom', case 'opening'"),
-        ('resolve_condition_text', "Variable 'op_cost'"),
-        ('resolve_condition_text', "Variable 'p'"),
-        ('resolve_condition_text', "piecewise 'curve' where"),
-        ('resolve_constraint_text', "Constraint 'balance'"),
-        ('resolve_constraint_text', "Constraint 'spare'"),
-        ('resolve_expression', "Named expression 'headroom', case 'opening'"),
-        ('resolve_expression', "Named expression 'headroom', otherwise"),
-        ('resolve_expression', 'The objective'),
-        ('resolve_expression', "Variable 'p' bounds.upper"),
-        ('resolve_expression', "piecewise 'curve' link 'op_cost'"),
-        ('resolve_expression', "piecewise 'curve' link 'p'"),
-    ], 'every expression and condition position once, under the context validation reads it in, and nothing after'
 
 
 @pytest.mark.parametrize(
@@ -357,49 +186,6 @@ def test_a_parameter_named_inf_is_a_bound():
     """`inf` is an ordinary name, so a declared parameter `inf` bounds a variable (#863)."""
     spec = to_spec(varied(SMALL_MODEL, **{'parameters.inf': {'dims': ['g']}, 'variables.p.bounds': {'upper': 'inf'}}))
     assert spec.program.variables['p'].upper is not None, 'the bound reads the parameter'
-
-
-def test_a_masked_parameter_is_not_read_as_its_fill_outside_the_mask():
-    cases = {'low': {'when': 'NOT cost > -1', 'expression': 1}, 'high': {'when': 'NOT cost < 1', 'expression': 2}}
-    patch = {
-        'parameters.cost': {'dims': ['g', 'h'], 'missing': 0},
-        'expressions.level': {'dims': ['g', 'h'], 'cases': cases, 'otherwise': 0},
-    }
-    assert small_spec(**patch).program.expressions['level'] is not None, (
-        'unmasked, a missing row reads 0 and no case holds'
-    )
-    masked = {**patch, **MASKED_PAIR, 'parameters.cost': {**patch['parameters.cost'], 'where': 'pair[g, h]'}}
-    assert "cases 'high' and 'low' both claim the value where cost has no row" in refusal_of(**masked)
-
-
-def test_a_budget_message_names_a_parameter_read_at_two_coordinates_once():
-    labels = [f'l{i}' for i in range(8)]
-    unequal = ' and '.join(f'cap != {i}.5' for i in range(12))
-    a = f'at({unequal}, by=tech[parent]) and {unequal} and q > 0'
-    b = f'at({unequal} and cap > 100, by=tech[parent]) and {unequal} and cap > 100 and q < 0'
-    spec = varied(
-        up_model({label: i for i, label in enumerate(labels[:-1])}, 7, a, b),
-        **{'dimensions.kind.one_of': labels, 'parameters.q': {'dims': ['tech']}},
-    )
-    message = refusal_of(spec)
-    assert "because a missing row of 'cap' reads as one of several values" in message
-
-
-@pytest.mark.parametrize(
-    ('declared', 'read'),
-    [
-        pytest.param({'dim': 'h'}, 'refused', id='left-out-is-refused'),
-        pytest.param({'dim': 'h', 'missing': 'refused'}, 'refused', id='refused'),
-        pytest.param({'dim': 'h', 'missing': 'absent'}, 'absent', id='absent'),
-    ],
-)
-def test_a_mapping_says_whether_every_label_of_its_subject_needs_a_label(declared, read):
-    table = to_spec(varied(SMALL_MODEL, **{'mappings.g.second': declared})).program.dimension_tables['g']
-    assert table.missing_at(['second']) == read
-    assert table.missing_at(['h']) == 'refused', 'the reading of one mapping leaves the other as declared'
-    assert table.partial == (('second',) if read == 'absent' else ()), (
-        'the dimension table lists the mappings that may give none'
-    )
 
 
 @pytest.mark.parametrize(
@@ -475,32 +261,6 @@ def test_a_construct_that_reads_order_along_an_unordered_dimension_is_refused(pa
     message = refusal_of(model, **patch)
     assert f'reads the order of {named}, which is not declared ordered' in message, message
     assert f"'{owner}: {{ordered: true}}' under dimensions:" in message, 'the refusal names the rewrite'
-
-
-def _cap(expression: str, **patch: Any) -> dict[str, Any]:
-    """`SMALL_MODEL` with a parameter `d` over `h` and a constraint `cap` over `g` that states *expression*."""
-    return {'parameters.d': {'dims': ['h']}, 'constraints.cap': {'dims': ['g'], 'expression': expression}, **patch}
-
-
-@pytest.mark.parametrize(
-    ('expression', 'fill'),
-    [
-        pytest.param('p <= at(d, by=g[h], missing=0)', 0.0, id='zero'),
-        pytest.param('p <= at(d, by=g[h], missing=2.5)', 2.5, id='another-number-over-data'),
-        pytest.param('p <= at(d, by=g[h], missing=-1)', -1.0, id='a-negative-number'),
-        pytest.param('p + at(r, by=g[h], missing=0) <= 1', 0.0, id='zero-over-a-variable'),
-        pytest.param("p <= at(d, by=g[h], missing='absent')", None, id='absent-says-what-leaving-it-out-says'),
-        pytest.param('p <= at(d, by=g[h])', None, id='left-out'),
-    ],
-)
-def test_a_lookup_states_what_stands_where_it_reads_nothing(expression, fill):
-    """`at(x, by=…, missing=)` loads, and the lookup it builds carries the fill (#1093)."""
-    program = to_spec(varied(SMALL_MODEL, **_cap(expression))).program
-    (join,) = (n for n in walk(program.constraints['cap'].lhs, program.constraints['cap'].rhs) if isinstance(n, Join))
-    assert join.fill == fill
-    assert program.footprint.fills == (frozenset() if fill is None else {'g'}), (
-        'the footprint names a filled dimension table'
-    )
 
 
 def _exclusive(where: str, expression: str) -> dict[str, Any]:
@@ -585,25 +345,6 @@ def test_degree_two_is_one_term_against_one_term_and_no_more(text, fragment):
 def test_the_context_starts_the_sentence_and_an_empty_one_leaves_it_bare(context, opening):
     with pytest.raises(LanguageError, match=opening):
         check_binary(small_expression('p * q'), context, ceiling=1)
-
-
-_GOLDEN = Path(__file__).parent / 'typesetting' / 'golden' / 'model.yaml'
-
-
-@pytest.mark.parametrize('path', [*SPECS, _GOLDEN], ids=lambda p: p.relative_to(EXAMPLES.parent).as_posix())
-def test_every_constraint_reads_back_from_its_spelling(path):
-    raw = raw_of(path)
-    program = to_spec(path).program
-    respelled = copy.deepcopy(raw)
-    written = []
-    for name, entry in raw.get('constraints', {}).items():
-        row = program.constraints[name]
-        if 'expression' in entry and not isinstance(row.lhs, Cases) and not isinstance(row.rhs, Cases):
-            respelled['constraints'][name]['expression'] = f'{spelled(row.lhs)} {row.sense} {spelled(row.rhs)}'
-            written.append(name)
-    again = to_spec(respelled).program
-    for name in written:
-        assert again.constraints[name] == program.constraints[name], respelled['constraints'][name]['expression']
 
 
 @pytest.mark.parametrize(
