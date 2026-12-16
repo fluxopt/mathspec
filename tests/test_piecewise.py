@@ -2,7 +2,8 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""`piecewise:` expansion, judged at the door that decides it."""
+
+"""`docs/reference/language/piecewise.md`, Piecewise curves and SOS: what it promises, what it refuses, and its edge cases."""
 
 from __future__ import annotations
 
@@ -56,10 +57,14 @@ objective:
   sense: minimize
   expression: sum(op_cost, over=snapshot)
 """
+
+
 GATED = varied(
     raw_of(NONCONVEX_YAML),
     **{'variables.u': {'dims': ['snapshot'], 'domain': 'binary'}, 'piecewise.cost_curve.activity': 'u'},
 )
+
+
 #: The convex curve stated as its segment lines, plus a binary the method cannot gate on.
 LP = varied(
     raw_of(NONCONVEX_YAML),
@@ -69,10 +74,16 @@ LP = varied(
         'variables.running': {'dims': ['snapshot'], 'domain': 'binary'},
     },
 )
+
+
 #: The values tables of a curve under a ragged ``where:``, which stop where the curve stops.
 RAGGED = {'parameters.bp_x.missing': 0, 'parameters.bp_y.missing': 0}
+
+
 #: The ``lp`` curve masked by one of its own values-parameters, so every check an entry can carry is on it.
 LP_MASKED = varied(LP, **RAGGED, **{'piecewise.cost_curve.where': 'bp_x'})
+
+
 #: Two dims in the frame, so the emitted ``dims`` has an order to get wrong.
 TWO_DIM = varied(
     raw_of(NONCONVEX_YAML),
@@ -89,89 +100,6 @@ TWO_DIM = varied(
 )
 
 
-def test_an_emitted_set_may_not_collide_with_a_declared_one():
-    with pytest.raises(SchemaError, match="writes sos 'cost_curve', which this file already declares"):
-        spec_of(NONCONVEX_YAML, sos={'cost_curve': {'variable': 'p', 'along': 'snapshot', 'type': 1}})
-
-
-def test_a_written_name_is_refused_once_the_rest_of_the_file_lowers():
-    clash = {'parameters.cost_curve_lam': {'dims': ['bp']}}
-    with pytest.raises(SchemaError) as first:
-        spec_of(NONCONVEX_YAML, **clash, **{'constraints.balance.expression': 'p == nope'})
-    assert 'nope' in str(first.value)
-    assert 'writes variable' not in str(first.value), 'the clash is not listed beside a fault that stops lowering'
-    with pytest.raises(SchemaError, match="writes variable 'cost_curve_lam'"):
-        spec_of(NONCONVEX_YAML, **clash)
-
-
-def test_a_program_mirrors_the_model_it_was_lowered_from():
-    spec = spec_of(NONCONVEX_YAML)
-    program, rows = spec.program, spec.expand('piecewise').program
-
-    curve = program.piecewise['cost_curve']
-    assert [link.values for link in curve.links] == ['bp_x', 'bp_y'] and curve.frame == ('snapshot',), (
-        'the curve as the file states it, with its links typed and its frame decided'
-    )
-    assert curve.links[0].expression == VariableReference('p', dims=('snapshot',)), 'a link is the tree the file wrote'
-    assert 'cost_curve_lam' not in program.variables, 'the rows are on the expansion'
-    assert not rows.piecewise and {'cost_curve_lam', 'p', 'op_cost'} <= set(rows.variables), (
-        'the expansion carries the rows and no curve'
-    )
-    assert spec.expand().program.sos == {} and rows.sos == {}, (
-        'an adjacency entry writes its own set out; a caller writes the rest out with expand()'
-    )
-
-
-def test_expanding_twice_is_expanding_once():
-    spec = spec_of(NONCONVEX_YAML)
-    expanded = spec.expand('piecewise')
-    assert spec.expand('piecewise') == expanded
-    assert expanded.expand('piecewise') is expanded
-
-    spec = spec_of(DISPATCH_MODEL)
-    assert spec.expand() is spec, 'a model with no formulation is the one that comes back'
-
-
-@pytest.mark.parametrize(
-    'dims',
-    [
-        pytest.param(['snapshot', 'generator'], id='snapshot-first'),
-        pytest.param(['generator', 'snapshot'], id='generator-first'),
-    ],
-)
-def test_the_emitted_frame_is_sorted_by_name_whatever_order_dims_writes(dims):
-    spec = spec_of(TWO_DIM, **{'piecewise.cost_curve.dims': dims})
-    assert expand_piecewise(spec).variables['cost_curve_lam'].dims == ('bp', 'generator', 'snapshot'), (
-        'the frame and the breakpoint dimension, sorted by name'
-    )
-
-
-@pytest.mark.parametrize(
-    ('model', 'patch', 'match'),
-    [
-        pytest.param(
-            GATED,
-            {'variables.u': {'dims': ['snapshot'], 'bounds': {'lower': 0, 'upper': 1}}},
-            "activity variable 'u' is continuous. Declare it domain: binary.",
-            id='activity-must-be-binary',
-        ),
-        *(
-            pytest.param(
-                GATED,
-                {'variables.u': {'dims': ['snapshot'], 'domain': 'integer'}, 'piecewise.cost_curve.method': method},
-                f"activity variable 'u' is integer, and method: {method} takes a binary gate only. Write "
-                "method: incremental, or declare 'u' domain: binary.",
-                id=f'an-integer-gate-under-{method}',
-            )
-            for method in ('adjacency', 'sos2')
-        ),
-    ],
-)
-def test_a_malformed_entry_is_refused(model, patch, match):
-    with pytest.raises(LanguageError, match=match):
-        expand_piecewise(spec_of(model, **patch))
-
-
 #: ``lp`` bounded the other way: the same curve read as its lower envelope.
 LP_CONCAVE = varied(
     raw_of(NONCONVEX_YAML),
@@ -180,12 +108,18 @@ LP_CONCAVE = varied(
         'piecewise.cost_curve.links': {'p': ['p', 'bp_x'], 'op_cost': ['op_cost', 'bp_y', '<=']},
     },
 )
+
+
 #: Both links pinned, so nothing says which way the weights are pushed.
 CONVEX = varied(raw_of(NONCONVEX_YAML), **{'piecewise.cost_curve.method': 'convex'})
+
+
 #: The hull bounded below, which is the same relaxation ``lp`` states as its segment lines.
 CONVEX_BOUNDED = varied(
     CONVEX, **{'piecewise.cost_curve.links': {'p': ['p', 'bp_x'], 'op_cost': ['op_cost', 'bp_y', '>=']}}
 )
+
+
 #: The hull bounded above, so the binding side is the upper one.
 CONVEX_BOUNDED_BELOW = varied(
     CONVEX, **{'piecewise.cost_curve.links': {'p': ['p', 'bp_x'], 'op_cost': ['op_cost', 'bp_y', '<=']}}
@@ -203,187 +137,18 @@ _CURVATURE_CASES = [
 ]
 
 
-def test_every_named_curvature_is_one_a_method_can_ask_for():
-    answered = {case.values[1] for case in _CURVATURE_CASES} - {None}
-    assert answered == set(get_args(Curvature)), (
-        f'the cases above answer {sorted(answered)} but the language names '
-        f'{sorted(get_args(Curvature))} — one of the two is out of date'
-    )
-
-
-def test_a_masked_lp_curve_sits_its_rows_on_conditions_rather_than_on_parameters():
-    program = spec_of(LP_MASKED).expand('piecewise').program
-    rows = {name: program.constraints[f'cost_curve_{name}'].where for name in ('chord', 'domain_lo', 'domain_hi')}
-
-    assert set(program.parameters) == {'bp_x', 'bp_y', 'load'}, 'every parameter is one the file declared'
-    assert {name: row.names_read for name, row in rows.items() if row is not None} == {
-        'chord': frozenset({'bp_x'}),
-        'domain_lo': frozenset({'bp_x'}),
-        'domain_hi': frozenset({'bp_x'}),
-    }, 'every masked row reads the mask the file named, and nothing the expansion invented'
-
-
-@pytest.mark.parametrize(
-    ('method', 'reason'),
-    [
-        pytest.param('adjacency', 'nonzero only on two neighbouring breakpoints', id='adjacency'),
-        pytest.param('sos2', 'nonzero only on two neighbouring breakpoints', id='sos2'),
-        pytest.param('convex', 'a bend across a gap goes unchecked', id='convex'),
-        pytest.param('lp', 'the chord row joins a breakpoint to the one before it', id='lp'),
-    ],
-)
-def test_a_gap_is_explained_by_the_rows_the_method_writes(method, reason):
-    links = (
-        {'p': ['p', 'bp_x'], 'op_cost': ['op_cost', 'bp_y', '>=']}
-        if method in {'convex', 'lp'}
-        else {'p': ['p', 'bp_x'], 'op_cost': ['op_cost', 'bp_y']}
-    )
-    spec = spec_of(
-        NONCONVEX_YAML,
-        **RAGGED,
-        **{
-            'piecewise.cost_curve.method': method,
-            'piecewise.cost_curve.where': 'bp_x',
-            'piecewise.cost_curve.links': links,
-        },
-    )
-
-    assert reason in spec.expand().program.assumptions['cost_curve_contiguous'].description
-
-
-def test_an_entry_assumes_of_its_data_what_the_method_implies():
-    program = expanded(LP_MASKED, 'piecewise').program
-
-    assert list(program.assumptions) == [
-        'cost_curve_breakpoints',
-        'cost_curve_complete',
-        'cost_curve_contiguous',
-        'cost_curve_curvature',
-        'cost_curve_increasing',
-    ], 'an lp curve with a mask assumes all five, each named after the entry that implies it, sorted by name'
-    assert all(isinstance(a, Assumption) for a in program.assumptions.values()), (
-        'a method states its conditions in the same language the file does, so a consumer has one kind to read'
-    )
-    assert program.assumptions['cost_curve_increasing'].holds.names_read == frozenset({'bp_x'}), (
-        'the x-axis is what increases, and the condition reads it and nothing else'
-    )
-
-    plain = expanded(NONCONVEX_YAML, 'piecewise').program
-    assert list(plain.assumptions) == ['cost_curve_complete'], (
-        'adjacency is exact for a curve of any shape, so it states nothing about the shape — but every '
-        'curve states that its breakpoints are there, whatever the method'
-    )
-
-
-@pytest.mark.parametrize(
-    ('where', 'advice'),
-    [
-        pytest.param(None, 'declare a where: that sets how far the curve runs', id='no-where'),
-        pytest.param('curved', "test 'bp' in where: 'curved' too", id='a-where-over-dims'),
-        pytest.param('curved AND bp_power_on', "narrow where: 'curved AND bp_power_on'", id='a-ragged-where'),
-    ],
-)
-def test_a_missing_breakpoint_names_a_rewrite_the_block_can_take(where, advice):
-    model = varied(
-        WALKED,
-        **{
-            'parameters.curved': {'dims': ['generator'], 'dtype': 'bool'},
-            'parameters.bp_power_on': {'dims': ['generator', 'bp'], 'dtype': 'bool'},
-        },
-    )
-    assumptions = expand_piecewise(spec_of(model, **WALKED_RAGGED, **{'piecewise.coupling.where': where})).assumptions
-    for name in ('coupling_complete', 'coupling_power_complete'):
-        assert advice in assumptions[name].description, f'{name} names the rewrite for its own where'
-
-
-@pytest.mark.parametrize('suffix', ['increasing', 'curvature', 'breakpoints', 'contiguous'])
-def test_every_check_has_a_sentence(suffix):
-    assumptions = expanded(LP_MASKED, 'piecewise').program.assumptions
-    name = f'cost_curve_{suffix}'
-    assert name in assumptions, 'the fixture is the entry that assumes everything'
-    message = assumption_message(name, assumptions[name])
-    assert message.startswith(f"assumption '{name}' does not hold for the data attached to "), (
-        'the refusal names the columns a consumer has to look at before it says why'
-    )
-    assert ": piecewise 'cost_curve':" in message, 'and trails the sentence the method implies'
-
-
 #: A curve only some members have: the frame is two dims, and the mask names one of them.
 MASKED = varied(
     TWO_DIM,
     **{'parameters.has_curve': {'dims': ['generator'], 'dtype': 'bool'}, 'piecewise.cost_curve.where': 'has_curve'},
 )
+
+
 #: The same mask on the block that states its curve as segment lines, which emits no weights to inherit one.
 LP_WHERE = varied(
     varied(LP, **{'parameters.has_curve': {'dims': ['bp'], 'dtype': 'bool'}}),
     **{'parameters.has_curve.dims': ['snapshot'], 'piecewise.cost_curve.where': 'has_curve'},
 )
-
-
-@pytest.mark.parametrize(
-    'emitted',
-    [
-        pytest.param('cost_curve_p', id='link-p'),
-        pytest.param('cost_curve_op_cost', id='link-op_cost'),
-        pytest.param('cost_curve_convexity', id='convexity'),
-    ],
-)
-def test_a_where_reaches_every_row_the_block_emits(emitted):
-    expanded = expand_piecewise(spec_of(MASKED))
-    assert expanded.constraints[emitted].where == 'has_curve'
-
-
-def test_the_row_the_set_states_needs_no_mask_of_its_own():
-    expanded = expand_piecewise(spec_of(MASKED))
-    assert expanded.constraints['cost_curve_pick'].expression == 'sum(cost_curve_seg, over=bp) <= 1'
-    assert expanded.constraints['cost_curve_pick'].where is None, 'the inequality holds off the mask on its own'
-
-
-def test_a_ragged_where_reaches_the_weights_as_written_and_the_frame_rows_as_a_count():
-    expanded = expand_piecewise(spec_of(MASKED, **RAGGED, **{'piecewise.cost_curve.where': 'has_curve AND bp_x'}))
-
-    assert expanded.variables['cost_curve_lam'].where == 'has_curve AND bp_x'
-    assert expanded.constraints['cost_curve_convexity'].where == 'count(has_curve AND bp_x, over=bp) > 0'
-    assert expanded.constraints['cost_curve_p'].where == 'count(has_curve AND bp_x, over=bp) > 0'
-
-
-def test_a_where_joins_both_gate_rows():
-    spec = spec_of(
-        MASKED,
-        **{
-            'variables.u': {'dims': ['snapshot', 'generator'], 'domain': 'binary', 'where': 'committable'},
-            'parameters.committable': {'dims': ['generator'], 'dtype': 'bool'},
-            'piecewise.cost_curve.activity': 'u',
-        },
-    )
-    expanded = expand_piecewise(spec)
-    assert expanded.constraints['cost_curve_convexity'].where == '(has_curve) AND (u)'
-    assert expanded.constraints['cost_curve_convexity_ungated'].where == '(has_curve) AND (NOT u)'
-
-
-def test_a_ragged_where_is_grouped_where_an_edge_row_shifts_it():
-    spec = spec_of(
-        MASKED,
-        **RAGGED,
-        **{
-            'parameters.also_curved': {'dims': ['generator'], 'dtype': 'bool'},
-            'piecewise.cost_curve.where': 'has_curve OR also_curved AND bp_x',
-            'piecewise.cost_curve.method': 'lp',
-            'piecewise.cost_curve.links': {'p': ['p', 'bp_x'], 'op_cost': ['op_cost', 'bp_y', '>=']},
-        },
-    )
-    expanded = expand_piecewise(spec)
-
-    assert expanded.constraints['cost_curve_domain_lo'].where == (
-        '(has_curve OR also_curved AND bp_x) AND NOT shift(has_curve OR also_curved AND bp_x, along=bp, offset=1)'
-    )
-
-
-def test_segment_lines_carry_the_mask_that_no_weight_can_hand_them():
-    expanded = expand_piecewise(spec_of(LP_WHERE))
-    assert expanded.constraints['cost_curve_chord'].where == '(has_curve) AND (position(bp) > 0)'
-    assert expanded.constraints['cost_curve_domain_lo'].where == '(has_curve) AND (position(bp) == 0)'
-    assert expanded.constraints['cost_curve_domain_hi'].where == '(has_curve) AND (position(bp) == -1)'
 
 
 #: fluxopt's converter: one curve per generator, tying however many flows the
@@ -408,70 +173,10 @@ piecewise:
 constraints: { balance: { dims: [snapshot], expression: "sum(power, over=flow) == load" } }
 objective: { sense: minimize, expression: sum(fuel) }
 """)
+
+
 #: The values tables of the walked curve under a ragged ``where:``, which stop where the curve stops.
 WALKED_RAGGED = {'parameters.bp_power.missing': 0, 'parameters.bp_fuel.missing': 0}
-
-
-def test_a_block_builds_one_curve_per_coordinate_of_its_dims():
-    expanded = expand_piecewise(spec_of(WALKED))
-    assert expanded.variables['coupling_lam'].dims == ('bp', 'generator', 'snapshot')
-    assert expanded.constraints['coupling_convexity'].dims == ('generator', 'snapshot')
-
-
-def test_a_walked_link_emits_one_row_per_fine_coordinate():
-    link = expand_piecewise(spec_of(WALKED)).constraints['coupling_power']
-    assert link.dims == ('flow', 'snapshot'), 'dims: with the dim the lookup reads replaced by the one it adds'
-    assert link.expression == '(power) == sum(at(coupling_lam, by=flow[generator]) * bp_power, over=bp)'
-
-
-def test_a_link_that_walks_nothing_stays_on_the_blocks_dims():
-    link = expand_piecewise(spec_of(WALKED)).constraints['coupling_fuel']
-    assert link.dims == ('generator', 'snapshot')
-    assert link.expression == '(fuel) == sum(coupling_lam * bp_fuel, over=bp)'
-
-
-def test_a_link_row_is_named_after_the_link_and_not_after_its_place():
-    swapped = varied(
-        WALKED, **{'piecewise.coupling.links': dict(reversed(WALKED['piecewise']['coupling']['links'].items()))}
-    )
-    for model in (WALKED, swapped):
-        rows = expand_piecewise(spec_of(model)).constraints
-        assert rows['coupling_fuel'].expression == '(fuel) == sum(coupling_lam * bp_fuel, over=bp)'
-
-
-def test_the_checks_still_name_the_values_parameters_a_walked_block_ties():
-    curve = spec_of(WALKED).program.piecewise['coupling']
-    assert [link.values for link in curve.links] == ['bp_power', 'bp_fuel'], 'the values parameters, in link order'
-
-
-def test_a_walked_block_reads_back_from_yaml():
-    spec = spec_of(WALKED)
-    assert to_spec(raw_of(spec.to_yaml())).piecewise['coupling'] == spec.piecewise['coupling']
-
-
-@pytest.mark.parametrize(
-    ('model', 'refused', 'match', 'rewrite'),
-    [
-        pytest.param(
-            raw_of(NONCONVEX_YAML),
-            {'variables.u': {'dims': ['snapshot', 'bp'], 'domain': 'binary'}, 'piecewise.cost_curve.activity': 'u'},
-            r"activity 'u' is over \['bp'\], which is not in dims: \['snapshot'\]",
-            {'variables.u.dims': ['snapshot']},
-            id='a-gate-over-the-breakpoint-dim',
-        )
-    ],
-)
-def test_a_refusal_suggests_a_rewrite_that_loads(model, refused, match, rewrite):
-    with pytest.raises(LanguageError, match=match) as refused_at_load:
-        spec_of(model, **refused)
-    assert not re.search(r'(to|from) dims:', str(refused_at_load.value)), 'no advice that the language refuses'
-    spec_of(varied(model, **refused), **rewrite)
-
-
-@pytest.mark.parametrize('link', ['complete', 'increasing', 'curvature', 'breakpoints', 'contiguous', 'power_complete'])
-def test_a_link_named_after_a_condition_the_block_writes_is_refused(link):
-    with pytest.raises(LanguageError, match=f"link '{link}' has the row 'coupling_{link}'"):
-        spec_of(WALKED, **{f'piecewise.coupling.links.{link}': ['fuel', 'bp_fuel']})
 
 
 #: A second curve whose name extends the first's, so a link of the first can spell one of its rows.
@@ -487,19 +192,10 @@ BESIDE = varied(
 )
 
 
-def test_a_gate_over_fewer_dims_than_the_block_switches_each_curve_it_covers():
-    expanded = expand_piecewise(
-        spec_of(
-            TWO_DIM,
-            **{'variables.u': {'dims': ['generator'], 'domain': 'binary'}, 'piecewise.cost_curve.activity': 'u'},
-        )
-    )
-    assert expanded.constraints['cost_curve_convexity'].expression == 'sum(cost_curve_lam, over=bp) == (u)'
-    assert expanded.variables['cost_curve_lam'].dims == ('bp', 'generator', 'snapshot')
-
-
 #: The status binary as the curve of each converter reads it.
 RUNNING = 'at(running, by=converter[status_entity])'
+
+
 #: fluxopt's unit commitment: the on/off binary is over the entities that carry a status, and the curve over converters.
 COMMITTED = {
     'dimensions': {
@@ -526,19 +222,17 @@ COMMITTED = {
     },
     'objective': {'sense': 'minimize', 'expression': 'sum(fuel)'},
 }
+
+
 #: The status only committable entities have.
 STATUS_MASKED = {
     'parameters.committable': {'dims': ['status_entity'], 'dtype': 'bool'},
     'variables.running.where': 'committable',
 }
+
+
 #: The status only committable entities have, read as 0 elsewhere.
 COMMITTABLE = STATUS_MASKED | {'variables.running.missing': 0}
-
-
-def test_a_gate_read_through_a_mapping_prints_as_the_read():
-    printed = typeset_line(spec_of(COMMITTED), 'curve', 'latex')
-    assert r'\mathit{running}_{t,\mathrm{status\_entity}(c)}' in printed, 'the gate is read at each converter'
-    assert r'\text{otherwise}' in printed, 'and a converter the mapping gives no label is ungated'
 
 
 #: fluxopt's system: only some generators run on a curve, and the rest have none at all.
@@ -549,29 +243,6 @@ CURVED = varied(
 
 #: The mapping of the walk with a flow that belongs to no generator.
 PARTIAL = {'mappings.flow.generator': {'dim': 'generator', 'missing': 'absent'}}
-
-
-@pytest.mark.parametrize(
-    ('patch', 'where'),
-    [
-        pytest.param({}, None, id='every-flow-has-a-generator'),
-        pytest.param(PARTIAL | {'piecewise.coupling.method': 'adjacency'}, 'flow[generator]', id='adjacency'),
-        pytest.param(PARTIAL | {'piecewise.coupling.method': 'sos2'}, 'flow[generator]', id='sos2'),
-        pytest.param(
-            PARTIAL | {'piecewise.coupling.method': 'incremental'},
-            '(flow[generator]) AND (position(bp) == 0)',
-            id='incremental',
-        ),
-        pytest.param(
-            PARTIAL | {'parameters.curved': CURVED['parameters']['curved'], 'piecewise.coupling.where': 'curved'},
-            'at(curved, by=flow[generator])',
-            id='a-mask-read-through-the-mapping',
-        ),
-    ],
-)
-def test_a_walked_row_exists_only_where_its_mapping_gives_a_label(patch, where):
-    expanded = spec_of(WALKED, **patch).expand()
-    assert expanded.constraints['coupling_power'].where == where
 
 
 #: fluxopt's investment cost curve (fluxopt/fluxopt#26): each effect of a sized flow is read off its curve.
@@ -600,29 +271,6 @@ INVESTED = {
 }
 
 
-def test_a_block_mask_reaches_a_walk_into_a_dimension_with_members():
-    """The mask is read through the walk into a dimension over two others, which a where string could not parse (#781)."""
-    expanded = spec_of(INVESTED).expand()
-    read = 'at(has_cost_curve, by=cost_of[cost_curve])'
-    assert expanded.constraints['invest_curve_cost'].where == read, (
-        'the cost row reads the mask at each flow and effect'
-    )
-    assert expanded.assumptions['invest_curve_cost_complete'].where == read, 'and so does its breakpoint check'
-    assert to_spec(expanded.to_yaml()).program == expanded.program, 'the rows it writes load again'
-
-
-def test_a_ragged_mask_reaches_a_walked_link_as_the_count_of_its_curves_breakpoints():
-    expanded = expand_piecewise(
-        spec_of(
-            WALKED,
-            **WALKED_RAGGED,
-            **{'parameters.reach': {'dims': ['generator', 'bp'], 'dtype': 'bool'}, 'piecewise.coupling.where': 'reach'},
-        )
-    )
-    assert expanded.variables['coupling_lam'].where == 'reach'
-    assert expanded.constraints['coupling_power'].where == ('at(count(reach, over=bp) > 0, by=flow[generator])')
-
-
 #: A flow has a generator at each snapshot `run` lists, so the walk reads the curve at a run's generator and snapshot.
 RUNS = raw_of("""
 dimensions.run: { over: [flow, snapshot], missing: refused }
@@ -635,94 +283,11 @@ piecewise.coupling.links.power:
 """)
 
 
-def test_a_mask_over_one_dim_the_walk_reads_at_reaches_the_walked_row_through_that_column():
-    patch = {'parameters.season': {'dims': ['snapshot'], 'dtype': 'bool'}, 'piecewise.coupling.where': 'season'}
-    expanded = expand_piecewise(spec_of(WALKED, **RUNS, **patch))
-    assert expanded.constraints['coupling_power'].where == 'at(season, by=run[snapshot])'
-
-
-@pytest.mark.parametrize(
-    ('method', 'where'),
-    [
-        pytest.param('sos2', 'at(curved, by=run[generator])', id='sos2'),
-        pytest.param('incremental', 'at((curved) AND (position(bp) == 0), by=run[generator])', id='incremental'),
-    ],
-)
-def test_a_mask_over_part_of_what_a_walk_reads_at_reaches_the_walked_row_through_its_mapping(method, where):
-    expanded = spec_of(CURVED, **RUNS, **{'piecewise.coupling.method': method}).expand()
-    assert expanded.constraints['coupling_power'].where == where
-    assert expanded.assumptions['coupling_power_complete'].where == 'at(curved, by=run[generator])'
-    assert to_spec(expanded.to_yaml()).program == expanded.program, 'the rows it writes load again'
-
-
-@pytest.mark.parametrize(
-    ('patch', 'match'),
-    [
-        pytest.param(
-            {'variables.power.dims': ['flow', 'snapshot', 'period']}, r'is over \[.period.\]', id='finer-than-its-row'
-        ),
-        pytest.param(
-            {
-                'piecewise.coupling.dims': ['generator', 'snapshot', 'period'],
-                'variables.fuel.dims': ['generator', 'snapshot', 'period'],
-            },
-            r'is not over \[.period.\]',
-            id='coarser-than-its-row',
-        ),
-    ],
-)
-def test_a_link_spanning_a_dimension_its_row_does_not_is_refused_both_ways(patch, match):
-    model = varied(
-        WALKED,
-        **{
-            'dimensions.period': {'dtype': 'int'},
-            'parameters.load': {'dims': ['snapshot', 'period']},
-            'constraints.balance': {'dims': ['snapshot', 'period'], 'expression': 'sum(power, over=flow) == load'},
-        },
-    )
-    with pytest.raises(LanguageError, match=match):
-        spec_of(model, **patch)
-
-
-def test_a_period_the_curve_and_its_links_both_carry_loads():
-    expanded = expand_piecewise(
-        spec_of(
-            WALKED,
-            **{
-                'dimensions.period': {'dtype': 'int'},
-                'parameters.load': {'dims': ['snapshot', 'period']},
-                'constraints.balance': {'dims': ['snapshot', 'period'], 'expression': 'sum(power, over=flow) == load'},
-                'variables.power.dims': ['flow', 'snapshot', 'period'],
-                'variables.fuel.dims': ['generator', 'snapshot', 'period'],
-                'piecewise.coupling.dims': ['generator', 'snapshot', 'period'],
-            },
-        )
-    )
-    assert expanded.variables['coupling_lam'].dims == ('bp', 'generator', 'period', 'snapshot')
-    assert expanded.constraints['coupling_power'].dims == ('flow', 'period', 'snapshot')
-
-
 #: Three quantities on one curve, two of them bounded rather than pinned.
 THREE_WAY = varied(
     raw_of(NONCONVEX_YAML),
     **{'parameters.bp_z': {'dims': ['bp']}, 'variables.heat': {'dims': ['snapshot'], 'bounds': {'lower': 0}}},
 )
-
-
-@pytest.mark.parametrize('method', ['adjacency', 'sos2', 'convex', 'lp'])
-def test_every_assumption_a_block_may_derive_is_a_name_it_reserves(method):
-    links = (
-        {'p': ['p', 'bp_x'], 'op_cost': ['op_cost', 'bp_y', '>=']}
-        if method in {'convex', 'lp'}
-        else {'p': ['p', 'bp_x'], 'op_cost': ['op_cost', 'bp_y']}
-    )
-    spec = spec_of(NONCONVEX_YAML, **{'piecewise.cost_curve.method': method, 'piecewise.cost_curve.links': links})
-    curve = spec.program.piecewise['cost_curve']
-
-    derived = set(assumptions_of('cost_curve', curve, spec.piecewise['cost_curve'].where))
-    assert derived <= set(Emitted.of('cost_curve', curve).assumptions), (
-        'a condition the block derives under no reserved name'
-    )
 
 
 #: The walked curve stated incrementally, switched by a status only committable generators have.
@@ -735,64 +300,17 @@ INCREMENTAL = varied(
         'piecewise.coupling.activity': 'status',
     },
 )
+
+
 #: What every incremental link adds to its value at the first breakpoint: each segment's filled rise.
 FILLED = 'sum({delta} * (shift({v}, along=bp, offset=-1, edge=0) - {v}), over=bp)'
-
-
-@pytest.mark.parametrize(
-    ('row', 'where', 'expression'),
-    [
-        pytest.param(
-            'coupling_fuel',
-            '(position(bp) == 0) AND (status)',
-            '(fuel) == bp_fuel * (status) + ' + FILLED.format(delta='coupling_delta', v='bp_fuel'),
-            id='gated',
-        ),
-        pytest.param(
-            'coupling_fuel_ungated',
-            '(position(bp) == 0) AND (NOT status)',
-            '(fuel) == bp_fuel + ' + FILLED.format(delta='coupling_delta', v='bp_fuel'),
-            id='ungated-where-the-status-does-not-exist',
-        ),
-        pytest.param(
-            'coupling_power',
-            '(position(bp) == 0) AND (at(status, by=flow[generator]))',
-            '(power) == bp_power * (at(status, by=flow[generator])) + '
-            + FILLED.format(delta='at(coupling_delta, by=flow[generator])', v='bp_power'),
-            id='walked',
-        ),
-    ],
-)
-def test_an_incremental_link_is_its_first_breakpoint_plus_each_filled_segment(row, where, expression):
-    rows = expand_piecewise(spec_of(INCREMENTAL)).constraints
-    assert 'bp' in rows[row].dims, 'one row per breakpoint'
-    assert (rows[row].where, rows[row].expression) == (where, expression)
-
-
-@pytest.mark.parametrize(
-    ('row', 'expression'),
-    [
-        pytest.param('coupling_delta_bound', 'coupling_delta <= coupling_order', id='a-segment-fills-once-ordered'),
-        pytest.param(
-            'coupling_fill_order',
-            'coupling_delta <= shift(coupling_delta, along=bp, offset=1)',
-            id='a-segment-fills-no-further-than-the-one-before',
-        ),
-        pytest.param(
-            'coupling_binary_order',
-            'coupling_order <= shift(coupling_delta, along=bp, offset=1)',
-            id='a-segment-is-ordered-only-once-the-one-before-is-full',
-        ),
-        pytest.param('coupling_active_bound', 'coupling_delta <= status', id='the-gate-bounds-every-fill'),
-    ],
-)
-def test_an_incremental_curve_orders_its_segments_as_linopy_does(row, expression):
-    assert expand_piecewise(spec_of(INCREMENTAL)).constraints[row].expression == expression
 
 
 #: PyPSA's committable link: one efficiency curve per output port, switched by the status of the link it belongs to.
 #: The link's status as the curve of each of its output ports reads it.
 STATUS = 'at(Link_status, by=link_output[link])'
+
+
 PORTED = {
     'dimensions': {
         'link': {'dtype': 'str'},
@@ -822,8 +340,12 @@ PORTED = {
     },
     'objective': {'sense': 'minimize', 'expression': 'sum(Link_p)'},
 }
+
+
 #: Where an incremental link row stands: its first breakpoint.
 FIRST = 'position(bp) == 0'
+
+
 #: A status per unit, which each generator reads through the unit it belongs to.
 UNITS = {
     'dimensions.unit': {'dtype': 'str'},
@@ -831,98 +353,10 @@ UNITS = {
     'variables.status': {'dims': ['unit', 'snapshot'], 'domain': 'binary'},
     'piecewise.coupling.activity': 'at(status, by=generator[unit])',
 }
+
+
 #: The unit's status as a flow's row reads it, through its generator.
 UNIT_STATUS = 'at(at(status, by=generator[unit]), by=flow[generator])'
-
-
-@pytest.mark.parametrize(
-    ('raw', 'patch', 'row', 'where', 'start'),
-    [
-        pytest.param(PORTED, {}, 'efficiency_output', f'({FIRST}) AND ({STATUS})', f'bp_out * ({STATUS})', id='pypsa'),
-        pytest.param(
-            PORTED, {}, 'efficiency_output_ungated', f'({FIRST}) AND (NOT ({STATUS}))', 'bp_out', id='pypsa-ungated'
-        ),
-        pytest.param(
-            INCREMENTAL,
-            UNITS,
-            'coupling_power',
-            FIRST,
-            f'bp_power * ({UNIT_STATUS})',
-            id='a-walked-link-reads-the-read-through-its-own-mapping',
-        ),
-        pytest.param(
-            INCREMENTAL,
-            UNITS | {'mappings.generator.unit': {'dim': 'unit', 'missing': 'absent'}},
-            'coupling_power',
-            f'({FIRST}) AND ({UNIT_STATUS})',
-            f'bp_power * ({UNIT_STATUS})',
-            id='a-walked-link-reads-the-read-through-its-own-mapping-where-it-may-be-absent',
-        ),
-        pytest.param(
-            INCREMENTAL,
-            UNITS | {'mappings.flow.generator.missing': 'absent'},
-            'coupling_power',
-            f'(flow[generator]) AND ({FIRST})',
-            f'bp_power * ({UNIT_STATUS})',
-            id='a-walked-link-with-no-label-of-its-own-is-absent-whole',
-        ),
-        pytest.param(
-            INCREMENTAL,
-            {'variables.status': {'dims': ['snapshot'], 'domain': 'binary'}},
-            'coupling_power',
-            FIRST,
-            'bp_power * (status)',
-            id='a-walked-link-reads-a-gate-without-the-dim-it-drops-as-written',
-        ),
-        pytest.param(
-            COMMITTED,
-            {
-                **COMMITTABLE,
-                'piecewise.curve.method': 'incremental',
-                'dimensions.hour': {'dtype': 'int'},
-                'mappings.hour.of': {'dim': 'snapshot'},
-                'variables.heat': {'dims': ['converter', 'hour']},
-                'parameters.bp_heat': {'dims': ['converter', 'bp']},
-                'piecewise.curve.links.heat': {'expression': 'heat', 'values': 'bp_heat', 'by': 'hour[of]'},
-            },
-            'curve_heat',
-            f'({FIRST}) AND (converter[status_entity])',
-            f'bp_heat * (at({RUNNING}, by=hour[of]))',
-            id='a-walked-link-reads-the-mapping-where-as-written',
-        ),
-    ],
-)
-def test_an_incremental_link_reads_a_gate_read_through_a_mapping(raw, patch, row, where, start):
-    spec = spec_of(raw, **patch)
-    built = expand_piecewise(spec).constraints[row]
-    assert built.where == where
-    assert f'== {start} + sum(' in built.expression, 'the first breakpoint is read times the gate'
-    written_out = spec.expand()
-    assert to_spec(written_out.to_yaml()).program == written_out.program, 'the rows it writes load again'
-
-
-def test_an_incremental_curve_bounds_every_fill_by_a_gate_read_through_a_mapping():
-    rows = expand_piecewise(spec_of(PORTED)).constraints
-    assert rows['efficiency_active_bound'].expression == f'efficiency_delta <= {STATUS}'
-
-
-def test_an_incremental_segment_stands_where_the_curve_reaches_its_next_breakpoint():
-    expanded = expand_piecewise(
-        spec_of(
-            INCREMENTAL,
-            **WALKED_RAGGED,
-            **{'parameters.reach': {'dims': ['generator', 'bp'], 'dtype': 'bool'}, 'piecewise.coupling.where': 'reach'},
-        )
-    )
-    assert expanded.variables['coupling_delta'].where == 'reach AND shift(reach, along=bp, offset=-1)'
-    assert (
-        expanded.constraints['coupling_fuel'].where == '(reach AND NOT shift(reach, along=bp, offset=1)) AND (status)'
-    )
-
-
-def test_an_incremental_gate_over_dims_a_walk_keeps_is_read_as_written():
-    spec = spec_of(INCREMENTAL, **{'variables.status': {'dims': ['snapshot'], 'domain': 'binary'}})
-    assert spec.expand().constraints['coupling_power'].expression.startswith('(power) == bp_power * (status) + ')
 
 
 #: A set over a bounded member, which is the smallest model `expand('sos')` acts on.
@@ -936,6 +370,7 @@ PICKED = varied(
         'sos': {'pick': {'variable': 'p', 'along': 'g', 'type': 1}},
     },
 )
+
 
 #: The curve of `examples/sos.yaml`, as a dict a test can vary.
 CURVE = raw_of("""
@@ -951,57 +386,10 @@ objective: { sense: minimize, expression: "sum(op_cost, over=snapshot)" }
 """)
 
 
-def test_a_bound_looked_up_through_an_absent_mapping_is_absent_where_the_mapping_has_no_row():
-    spec = spec_of(varied(PICKED, **{'mappings.g.h.missing': 'absent', 'variables.p.bounds.upper': 'at(ch, by=g[h])'}))
-    upper = spec.program.variables['p'].upper
-
-    assert isinstance(upper, Join) and upper.columns.table.partial == ('h',), 'the bound reads the mapping as declared'
-    assert spec.expand('sos').constraints['pick_nonzero'].expression == 'p <= at(ch, by=g[h]) * (pick_seg)'
-
-
-def test_a_coefficient_of_one_is_left_out_of_the_row_rather_than_printed():
-    spec = spec_of(varied(PICKED, **{'variables.p': {'dims': ['g'], 'domain': 'binary'}}))
-
-    assert spec.expand('sos').constraints['pick_nonzero'].expression == 'p <= (pick_seg)'
-
-
-def test_a_member_whose_neighbour_is_masked_keeps_its_adjacency_row():
-    """The row read the binary of the segment before a member through `shift`, and an absent input to `shift` takes the row with it (#993)."""
-    spec = spec_of(varied(PICKED, **{'variables.p.where': 'flag', 'sos.pick.type': 2}))
-    row = spec.expand('sos').program.constraints['pick_adjacency']
-
-    shifted = [node for node in walk(row.rhs) if isinstance(node, Translate)]
-    windows = [node for node in walk(row.rhs) if isinstance(node, WindowSum)]
-    assert not shifted, 'no read of a binary through shift, whose absent input drops the row'
-    assert [(w.operand, w.along, w.width) for w in windows] == [(VariableReference('pick_seg', dims=('g',)), 'g', 2)], (
-        'one window over the segment of the member and the one before it'
-    )
-
-
 #: One directory per rule: a `before.yaml`, and the `after.yaml` it expands to,
 #: written by hand. A name ending in `-piecewise` or `-sos` asks for that kind
 #: alone, and any other name asks for both.
 PAIRS = Path(__file__).parent / 'expand'
-
-
-@pytest.mark.parametrize('case', sorted(PAIRS.iterdir()), ids=lambda case: case.name)
-def test_a_model_expands_to_the_file_written_beside_it(case: Path):
-    kinds = [kind for kind in ('piecewise', 'sos') if case.name.endswith(f'-{kind}')]
-    expanded = to_spec(case / 'before.yaml').expand(*kinds)
-
-    assert expanded.to_yaml() == to_spec(case / 'after.yaml').to_yaml()
-
-
-@pytest.mark.parametrize(
-    'kinds',
-    [
-        pytest.param(('reformulate',), id='a-verb-rather-than-a-kind'),
-        pytest.param(('piecewise', 'sos1'), id='one-known-and-one-not'),
-    ],
-)
-def test_a_kind_this_language_does_not_have_is_refused_naming_both(kinds):
-    with pytest.raises(ValueError, match=re.escape("is not a formulation. Expand 'piecewise' and 'sos'")):
-        spec_of(CURVE).expand(*kinds)
 
 
 #: The two methods a curve is exact for only under a condition on its numbers,
@@ -1012,13 +400,645 @@ ASSUMED = [
 ]
 
 
-@pytest.mark.parametrize('model', ASSUMED)
-def test_what_a_curve_assumes_of_its_numbers_rides_on_the_expansion_too(model):
-    spec = spec_of(model)
-    stated = spec.expand('piecewise').program.assumptions
-    written_out = spec.expand().program.assumptions
-
-    assert {'cost_curve_increasing', 'cost_curve_curvature'} <= set(stated), (
-        'the breakpoints increase and the curve bends one way, both checked where the data is'
+class TestContract:
+    @pytest.mark.parametrize(
+        ('where', 'advice'),
+        [
+            pytest.param(None, 'declare a where: that sets how far the curve runs', id='no-where'),
+            pytest.param('curved', "test 'bp' in where: 'curved' too", id='a-where-over-dims'),
+            pytest.param('curved AND bp_power_on', "narrow where: 'curved AND bp_power_on'", id='a-ragged-where'),
+        ],
     )
-    assert written_out == stated, 'and the expansion carries every condition the entry came with'
+    def test_a_missing_breakpoint_names_a_rewrite_the_block_can_take(self, where, advice):
+        model = varied(
+            WALKED,
+            **{
+                'parameters.curved': {'dims': ['generator'], 'dtype': 'bool'},
+                'parameters.bp_power_on': {'dims': ['generator', 'bp'], 'dtype': 'bool'},
+            },
+        )
+        assumptions = expand_piecewise(
+            spec_of(model, **WALKED_RAGGED, **{'piecewise.coupling.where': where})
+        ).assumptions
+        for name in ('coupling_complete', 'coupling_power_complete'):
+            assert advice in assumptions[name].description, f'{name} names the rewrite for its own where'
+
+    @pytest.mark.parametrize('suffix', ['increasing', 'curvature', 'breakpoints', 'contiguous'])
+    def test_every_check_has_a_sentence(self, suffix):
+        assumptions = expanded(LP_MASKED, 'piecewise').program.assumptions
+        name = f'cost_curve_{suffix}'
+        assert name in assumptions, 'the fixture is the entry that assumes everything'
+        message = assumption_message(name, assumptions[name])
+        assert message.startswith(f"assumption '{name}' does not hold for the data attached to "), (
+            'the refusal names the columns a consumer has to look at before it says why'
+        )
+        assert ": piecewise 'cost_curve':" in message, 'and trails the sentence the method implies'
+
+
+class TestRefusals:
+    def test_an_emitted_set_may_not_collide_with_a_declared_one(self):
+        with pytest.raises(SchemaError, match="writes sos 'cost_curve', which this file already declares"):
+            spec_of(NONCONVEX_YAML, sos={'cost_curve': {'variable': 'p', 'along': 'snapshot', 'type': 1}})
+
+    def test_a_written_name_is_refused_once_the_rest_of_the_file_lowers(self):
+        clash = {'parameters.cost_curve_lam': {'dims': ['bp']}}
+        with pytest.raises(SchemaError) as first:
+            spec_of(NONCONVEX_YAML, **clash, **{'constraints.balance.expression': 'p == nope'})
+        assert 'nope' in str(first.value)
+        assert 'writes variable' not in str(first.value), 'the clash is not listed beside a fault that stops lowering'
+        with pytest.raises(SchemaError, match="writes variable 'cost_curve_lam'"):
+            spec_of(NONCONVEX_YAML, **clash)
+
+    @pytest.mark.parametrize(
+        ('model', 'patch', 'match'),
+        [
+            pytest.param(
+                GATED,
+                {'variables.u': {'dims': ['snapshot'], 'bounds': {'lower': 0, 'upper': 1}}},
+                "activity variable 'u' is continuous. Declare it domain: binary.",
+                id='activity-must-be-binary',
+            ),
+            *(
+                pytest.param(
+                    GATED,
+                    {'variables.u': {'dims': ['snapshot'], 'domain': 'integer'}, 'piecewise.cost_curve.method': method},
+                    f"activity variable 'u' is integer, and method: {method} takes a binary gate only. Write "
+                    "method: incremental, or declare 'u' domain: binary.",
+                    id=f'an-integer-gate-under-{method}',
+                )
+                for method in ('adjacency', 'sos2')
+            ),
+        ],
+    )
+    def test_a_malformed_entry_is_refused(self, model, patch, match):
+        with pytest.raises(LanguageError, match=match):
+            expand_piecewise(spec_of(model, **patch))
+
+    @pytest.mark.parametrize(
+        ('model', 'refused', 'match', 'rewrite'),
+        [
+            pytest.param(
+                raw_of(NONCONVEX_YAML),
+                {'variables.u': {'dims': ['snapshot', 'bp'], 'domain': 'binary'}, 'piecewise.cost_curve.activity': 'u'},
+                r"activity 'u' is over \['bp'\], which is not in dims: \['snapshot'\]",
+                {'variables.u.dims': ['snapshot']},
+                id='a-gate-over-the-breakpoint-dim',
+            )
+        ],
+    )
+    def test_a_refusal_suggests_a_rewrite_that_loads(self, model, refused, match, rewrite):
+        with pytest.raises(LanguageError, match=match) as refused_at_load:
+            spec_of(model, **refused)
+        assert not re.search(r'(to|from) dims:', str(refused_at_load.value)), 'no advice that the language refuses'
+        spec_of(varied(model, **refused), **rewrite)
+
+    @pytest.mark.parametrize(
+        'link', ['complete', 'increasing', 'curvature', 'breakpoints', 'contiguous', 'power_complete']
+    )
+    def test_a_link_named_after_a_condition_the_block_writes_is_refused(self, link):
+        with pytest.raises(LanguageError, match=f"link '{link}' has the row 'coupling_{link}'"):
+            spec_of(WALKED, **{f'piecewise.coupling.links.{link}': ['fuel', 'bp_fuel']})
+
+    @pytest.mark.parametrize(
+        ('patch', 'match'),
+        [
+            pytest.param(
+                {'variables.power.dims': ['flow', 'snapshot', 'period']},
+                r'is over \[.period.\]',
+                id='finer-than-its-row',
+            ),
+            pytest.param(
+                {
+                    'piecewise.coupling.dims': ['generator', 'snapshot', 'period'],
+                    'variables.fuel.dims': ['generator', 'snapshot', 'period'],
+                },
+                r'is not over \[.period.\]',
+                id='coarser-than-its-row',
+            ),
+        ],
+    )
+    def test_a_link_spanning_a_dimension_its_row_does_not_is_refused_both_ways(self, patch, match):
+        model = varied(
+            WALKED,
+            **{
+                'dimensions.period': {'dtype': 'int'},
+                'parameters.load': {'dims': ['snapshot', 'period']},
+                'constraints.balance': {'dims': ['snapshot', 'period'], 'expression': 'sum(power, over=flow) == load'},
+            },
+        )
+        with pytest.raises(LanguageError, match=match):
+            spec_of(model, **patch)
+
+    @pytest.mark.parametrize(
+        'kinds',
+        [
+            pytest.param(('reformulate',), id='a-verb-rather-than-a-kind'),
+            pytest.param(('piecewise', 'sos1'), id='one-known-and-one-not'),
+        ],
+    )
+    def test_a_kind_this_language_does_not_have_is_refused_naming_both(self, kinds):
+        with pytest.raises(ValueError, match=re.escape("is not a formulation. Expand 'piecewise' and 'sos'")):
+            spec_of(CURVE).expand(*kinds)
+
+
+class TestEdgeCases:
+    def test_a_program_mirrors_the_model_it_was_lowered_from(self):
+        spec = spec_of(NONCONVEX_YAML)
+        program, rows = spec.program, spec.expand('piecewise').program
+
+        curve = program.piecewise['cost_curve']
+        assert [link.values for link in curve.links] == ['bp_x', 'bp_y'] and curve.frame == ('snapshot',), (
+            'the curve as the file states it, with its links typed and its frame decided'
+        )
+        assert curve.links[0].expression == VariableReference('p', dims=('snapshot',)), (
+            'a link is the tree the file wrote'
+        )
+        assert 'cost_curve_lam' not in program.variables, 'the rows are on the expansion'
+        assert not rows.piecewise and {'cost_curve_lam', 'p', 'op_cost'} <= set(rows.variables), (
+            'the expansion carries the rows and no curve'
+        )
+        assert spec.expand().program.sos == {} and rows.sos == {}, (
+            'an adjacency entry writes its own set out; a caller writes the rest out with expand()'
+        )
+
+    def test_expanding_twice_is_expanding_once(self):
+        spec = spec_of(NONCONVEX_YAML)
+        expanded = spec.expand('piecewise')
+        assert spec.expand('piecewise') == expanded
+        assert expanded.expand('piecewise') is expanded
+
+        spec = spec_of(DISPATCH_MODEL)
+        assert spec.expand() is spec, 'a model with no formulation is the one that comes back'
+
+    @pytest.mark.parametrize(
+        'dims',
+        [
+            pytest.param(['snapshot', 'generator'], id='snapshot-first'),
+            pytest.param(['generator', 'snapshot'], id='generator-first'),
+        ],
+    )
+    def test_the_emitted_frame_is_sorted_by_name_whatever_order_dims_writes(self, dims):
+        spec = spec_of(TWO_DIM, **{'piecewise.cost_curve.dims': dims})
+        assert expand_piecewise(spec).variables['cost_curve_lam'].dims == ('bp', 'generator', 'snapshot'), (
+            'the frame and the breakpoint dimension, sorted by name'
+        )
+
+    def test_every_named_curvature_is_one_a_method_can_ask_for(self):
+        answered = {case.values[1] for case in _CURVATURE_CASES} - {None}
+        assert answered == set(get_args(Curvature)), (
+            f'the cases above answer {sorted(answered)} but the language names '
+            f'{sorted(get_args(Curvature))} — one of the two is out of date'
+        )
+
+    def test_a_masked_lp_curve_sits_its_rows_on_conditions_rather_than_on_parameters(self):
+        program = spec_of(LP_MASKED).expand('piecewise').program
+        rows = {name: program.constraints[f'cost_curve_{name}'].where for name in ('chord', 'domain_lo', 'domain_hi')}
+
+        assert set(program.parameters) == {'bp_x', 'bp_y', 'load'}, 'every parameter is one the file declared'
+        assert {name: row.names_read for name, row in rows.items() if row is not None} == {
+            'chord': frozenset({'bp_x'}),
+            'domain_lo': frozenset({'bp_x'}),
+            'domain_hi': frozenset({'bp_x'}),
+        }, 'every masked row reads the mask the file named, and nothing the expansion invented'
+
+    @pytest.mark.parametrize(
+        ('method', 'reason'),
+        [
+            pytest.param('adjacency', 'nonzero only on two neighbouring breakpoints', id='adjacency'),
+            pytest.param('sos2', 'nonzero only on two neighbouring breakpoints', id='sos2'),
+            pytest.param('convex', 'a bend across a gap goes unchecked', id='convex'),
+            pytest.param('lp', 'the chord row joins a breakpoint to the one before it', id='lp'),
+        ],
+    )
+    def test_a_gap_is_explained_by_the_rows_the_method_writes(self, method, reason):
+        links = (
+            {'p': ['p', 'bp_x'], 'op_cost': ['op_cost', 'bp_y', '>=']}
+            if method in {'convex', 'lp'}
+            else {'p': ['p', 'bp_x'], 'op_cost': ['op_cost', 'bp_y']}
+        )
+        spec = spec_of(
+            NONCONVEX_YAML,
+            **RAGGED,
+            **{
+                'piecewise.cost_curve.method': method,
+                'piecewise.cost_curve.where': 'bp_x',
+                'piecewise.cost_curve.links': links,
+            },
+        )
+
+        assert reason in spec.expand().program.assumptions['cost_curve_contiguous'].description
+
+    def test_an_entry_assumes_of_its_data_what_the_method_implies(self):
+        program = expanded(LP_MASKED, 'piecewise').program
+
+        assert list(program.assumptions) == [
+            'cost_curve_breakpoints',
+            'cost_curve_complete',
+            'cost_curve_contiguous',
+            'cost_curve_curvature',
+            'cost_curve_increasing',
+        ], 'an lp curve with a mask assumes all five, each named after the entry that implies it, sorted by name'
+        assert all(isinstance(a, Assumption) for a in program.assumptions.values()), (
+            'a method states its conditions in the same language the file does, so a consumer has one kind to read'
+        )
+        assert program.assumptions['cost_curve_increasing'].holds.names_read == frozenset({'bp_x'}), (
+            'the x-axis is what increases, and the condition reads it and nothing else'
+        )
+
+        plain = expanded(NONCONVEX_YAML, 'piecewise').program
+        assert list(plain.assumptions) == ['cost_curve_complete'], (
+            'adjacency is exact for a curve of any shape, so it states nothing about the shape — but every '
+            'curve states that its breakpoints are there, whatever the method'
+        )
+
+    @pytest.mark.parametrize(
+        'emitted',
+        [
+            pytest.param('cost_curve_p', id='link-p'),
+            pytest.param('cost_curve_op_cost', id='link-op_cost'),
+            pytest.param('cost_curve_convexity', id='convexity'),
+        ],
+    )
+    def test_a_where_reaches_every_row_the_block_emits(self, emitted):
+        expanded = expand_piecewise(spec_of(MASKED))
+        assert expanded.constraints[emitted].where == 'has_curve'
+
+    def test_the_row_the_set_states_needs_no_mask_of_its_own(self):
+        expanded = expand_piecewise(spec_of(MASKED))
+        assert expanded.constraints['cost_curve_pick'].expression == 'sum(cost_curve_seg, over=bp) <= 1'
+        assert expanded.constraints['cost_curve_pick'].where is None, 'the inequality holds off the mask on its own'
+
+    def test_a_ragged_where_reaches_the_weights_as_written_and_the_frame_rows_as_a_count(self):
+        expanded = expand_piecewise(spec_of(MASKED, **RAGGED, **{'piecewise.cost_curve.where': 'has_curve AND bp_x'}))
+
+        assert expanded.variables['cost_curve_lam'].where == 'has_curve AND bp_x'
+        assert expanded.constraints['cost_curve_convexity'].where == 'count(has_curve AND bp_x, over=bp) > 0'
+        assert expanded.constraints['cost_curve_p'].where == 'count(has_curve AND bp_x, over=bp) > 0'
+
+    def test_a_where_joins_both_gate_rows(self):
+        spec = spec_of(
+            MASKED,
+            **{
+                'variables.u': {'dims': ['snapshot', 'generator'], 'domain': 'binary', 'where': 'committable'},
+                'parameters.committable': {'dims': ['generator'], 'dtype': 'bool'},
+                'piecewise.cost_curve.activity': 'u',
+            },
+        )
+        expanded = expand_piecewise(spec)
+        assert expanded.constraints['cost_curve_convexity'].where == '(has_curve) AND (u)'
+        assert expanded.constraints['cost_curve_convexity_ungated'].where == '(has_curve) AND (NOT u)'
+
+    def test_a_ragged_where_is_grouped_where_an_edge_row_shifts_it(self):
+        spec = spec_of(
+            MASKED,
+            **RAGGED,
+            **{
+                'parameters.also_curved': {'dims': ['generator'], 'dtype': 'bool'},
+                'piecewise.cost_curve.where': 'has_curve OR also_curved AND bp_x',
+                'piecewise.cost_curve.method': 'lp',
+                'piecewise.cost_curve.links': {'p': ['p', 'bp_x'], 'op_cost': ['op_cost', 'bp_y', '>=']},
+            },
+        )
+        expanded = expand_piecewise(spec)
+
+        assert expanded.constraints['cost_curve_domain_lo'].where == (
+            '(has_curve OR also_curved AND bp_x) AND NOT shift(has_curve OR also_curved AND bp_x, along=bp, offset=1)'
+        )
+
+    def test_segment_lines_carry_the_mask_that_no_weight_can_hand_them(self):
+        expanded = expand_piecewise(spec_of(LP_WHERE))
+        assert expanded.constraints['cost_curve_chord'].where == '(has_curve) AND (position(bp) > 0)'
+        assert expanded.constraints['cost_curve_domain_lo'].where == '(has_curve) AND (position(bp) == 0)'
+        assert expanded.constraints['cost_curve_domain_hi'].where == '(has_curve) AND (position(bp) == -1)'
+
+    def test_a_block_builds_one_curve_per_coordinate_of_its_dims(self):
+        expanded = expand_piecewise(spec_of(WALKED))
+        assert expanded.variables['coupling_lam'].dims == ('bp', 'generator', 'snapshot')
+        assert expanded.constraints['coupling_convexity'].dims == ('generator', 'snapshot')
+
+    def test_a_walked_link_emits_one_row_per_fine_coordinate(self):
+        link = expand_piecewise(spec_of(WALKED)).constraints['coupling_power']
+        assert link.dims == ('flow', 'snapshot'), 'dims: with the dim the lookup reads replaced by the one it adds'
+        assert link.expression == '(power) == sum(at(coupling_lam, by=flow[generator]) * bp_power, over=bp)'
+
+    def test_a_link_that_walks_nothing_stays_on_the_blocks_dims(self):
+        link = expand_piecewise(spec_of(WALKED)).constraints['coupling_fuel']
+        assert link.dims == ('generator', 'snapshot')
+        assert link.expression == '(fuel) == sum(coupling_lam * bp_fuel, over=bp)'
+
+    def test_a_link_row_is_named_after_the_link_and_not_after_its_place(self):
+        swapped = varied(
+            WALKED, **{'piecewise.coupling.links': dict(reversed(WALKED['piecewise']['coupling']['links'].items()))}
+        )
+        for model in (WALKED, swapped):
+            rows = expand_piecewise(spec_of(model)).constraints
+            assert rows['coupling_fuel'].expression == '(fuel) == sum(coupling_lam * bp_fuel, over=bp)'
+
+    def test_the_checks_still_name_the_values_parameters_a_walked_block_ties(self):
+        curve = spec_of(WALKED).program.piecewise['coupling']
+        assert [link.values for link in curve.links] == ['bp_power', 'bp_fuel'], 'the values parameters, in link order'
+
+    def test_a_walked_block_reads_back_from_yaml(self):
+        spec = spec_of(WALKED)
+        assert to_spec(raw_of(spec.to_yaml())).piecewise['coupling'] == spec.piecewise['coupling']
+
+    def test_a_gate_over_fewer_dims_than_the_block_switches_each_curve_it_covers(self):
+        expanded = expand_piecewise(
+            spec_of(
+                TWO_DIM,
+                **{'variables.u': {'dims': ['generator'], 'domain': 'binary'}, 'piecewise.cost_curve.activity': 'u'},
+            )
+        )
+        assert expanded.constraints['cost_curve_convexity'].expression == 'sum(cost_curve_lam, over=bp) == (u)'
+        assert expanded.variables['cost_curve_lam'].dims == ('bp', 'generator', 'snapshot')
+
+    def test_a_gate_read_through_a_mapping_prints_as_the_read(self):
+        printed = typeset_line(spec_of(COMMITTED), 'curve', 'latex')
+        assert r'\mathit{running}_{t,\mathrm{status\_entity}(c)}' in printed, 'the gate is read at each converter'
+        assert r'\text{otherwise}' in printed, 'and a converter the mapping gives no label is ungated'
+
+    @pytest.mark.parametrize(
+        ('patch', 'where'),
+        [
+            pytest.param({}, None, id='every-flow-has-a-generator'),
+            pytest.param(PARTIAL | {'piecewise.coupling.method': 'adjacency'}, 'flow[generator]', id='adjacency'),
+            pytest.param(PARTIAL | {'piecewise.coupling.method': 'sos2'}, 'flow[generator]', id='sos2'),
+            pytest.param(
+                PARTIAL | {'piecewise.coupling.method': 'incremental'},
+                '(flow[generator]) AND (position(bp) == 0)',
+                id='incremental',
+            ),
+            pytest.param(
+                PARTIAL | {'parameters.curved': CURVED['parameters']['curved'], 'piecewise.coupling.where': 'curved'},
+                'at(curved, by=flow[generator])',
+                id='a-mask-read-through-the-mapping',
+            ),
+        ],
+    )
+    def test_a_walked_row_exists_only_where_its_mapping_gives_a_label(self, patch, where):
+        expanded = spec_of(WALKED, **patch).expand()
+        assert expanded.constraints['coupling_power'].where == where
+
+    def test_a_block_mask_reaches_a_walk_into_a_dimension_with_members(self):
+        """The mask is read through the walk into a dimension over two others, which a where string could not parse (#781)."""
+        expanded = spec_of(INVESTED).expand()
+        read = 'at(has_cost_curve, by=cost_of[cost_curve])'
+        assert expanded.constraints['invest_curve_cost'].where == read, (
+            'the cost row reads the mask at each flow and effect'
+        )
+        assert expanded.assumptions['invest_curve_cost_complete'].where == read, 'and so does its breakpoint check'
+        assert to_spec(expanded.to_yaml()).program == expanded.program, 'the rows it writes load again'
+
+    def test_a_ragged_mask_reaches_a_walked_link_as_the_count_of_its_curves_breakpoints(self):
+        expanded = expand_piecewise(
+            spec_of(
+                WALKED,
+                **WALKED_RAGGED,
+                **{
+                    'parameters.reach': {'dims': ['generator', 'bp'], 'dtype': 'bool'},
+                    'piecewise.coupling.where': 'reach',
+                },
+            )
+        )
+        assert expanded.variables['coupling_lam'].where == 'reach'
+        assert expanded.constraints['coupling_power'].where == ('at(count(reach, over=bp) > 0, by=flow[generator])')
+
+    def test_a_mask_over_one_dim_the_walk_reads_at_reaches_the_walked_row_through_that_column(self):
+        patch = {'parameters.season': {'dims': ['snapshot'], 'dtype': 'bool'}, 'piecewise.coupling.where': 'season'}
+        expanded = expand_piecewise(spec_of(WALKED, **RUNS, **patch))
+        assert expanded.constraints['coupling_power'].where == 'at(season, by=run[snapshot])'
+
+    @pytest.mark.parametrize(
+        ('method', 'where'),
+        [
+            pytest.param('sos2', 'at(curved, by=run[generator])', id='sos2'),
+            pytest.param('incremental', 'at((curved) AND (position(bp) == 0), by=run[generator])', id='incremental'),
+        ],
+    )
+    def test_a_mask_over_part_of_what_a_walk_reads_at_reaches_the_walked_row_through_its_mapping(self, method, where):
+        expanded = spec_of(CURVED, **RUNS, **{'piecewise.coupling.method': method}).expand()
+        assert expanded.constraints['coupling_power'].where == where
+        assert expanded.assumptions['coupling_power_complete'].where == 'at(curved, by=run[generator])'
+        assert to_spec(expanded.to_yaml()).program == expanded.program, 'the rows it writes load again'
+
+    def test_a_period_the_curve_and_its_links_both_carry_loads(self):
+        expanded = expand_piecewise(
+            spec_of(
+                WALKED,
+                **{
+                    'dimensions.period': {'dtype': 'int'},
+                    'parameters.load': {'dims': ['snapshot', 'period']},
+                    'constraints.balance': {
+                        'dims': ['snapshot', 'period'],
+                        'expression': 'sum(power, over=flow) == load',
+                    },
+                    'variables.power.dims': ['flow', 'snapshot', 'period'],
+                    'variables.fuel.dims': ['generator', 'snapshot', 'period'],
+                    'piecewise.coupling.dims': ['generator', 'snapshot', 'period'],
+                },
+            )
+        )
+        assert expanded.variables['coupling_lam'].dims == ('bp', 'generator', 'period', 'snapshot')
+        assert expanded.constraints['coupling_power'].dims == ('flow', 'period', 'snapshot')
+
+    @pytest.mark.parametrize('method', ['adjacency', 'sos2', 'convex', 'lp'])
+    def test_every_assumption_a_block_may_derive_is_a_name_it_reserves(self, method):
+        links = (
+            {'p': ['p', 'bp_x'], 'op_cost': ['op_cost', 'bp_y', '>=']}
+            if method in {'convex', 'lp'}
+            else {'p': ['p', 'bp_x'], 'op_cost': ['op_cost', 'bp_y']}
+        )
+        spec = spec_of(NONCONVEX_YAML, **{'piecewise.cost_curve.method': method, 'piecewise.cost_curve.links': links})
+        curve = spec.program.piecewise['cost_curve']
+
+        derived = set(assumptions_of('cost_curve', curve, spec.piecewise['cost_curve'].where))
+        assert derived <= set(Emitted.of('cost_curve', curve).assumptions), (
+            'a condition the block derives under no reserved name'
+        )
+
+    @pytest.mark.parametrize(
+        ('row', 'where', 'expression'),
+        [
+            pytest.param(
+                'coupling_fuel',
+                '(position(bp) == 0) AND (status)',
+                '(fuel) == bp_fuel * (status) + ' + FILLED.format(delta='coupling_delta', v='bp_fuel'),
+                id='gated',
+            ),
+            pytest.param(
+                'coupling_fuel_ungated',
+                '(position(bp) == 0) AND (NOT status)',
+                '(fuel) == bp_fuel + ' + FILLED.format(delta='coupling_delta', v='bp_fuel'),
+                id='ungated-where-the-status-does-not-exist',
+            ),
+            pytest.param(
+                'coupling_power',
+                '(position(bp) == 0) AND (at(status, by=flow[generator]))',
+                '(power) == bp_power * (at(status, by=flow[generator])) + '
+                + FILLED.format(delta='at(coupling_delta, by=flow[generator])', v='bp_power'),
+                id='walked',
+            ),
+        ],
+    )
+    def test_an_incremental_link_is_its_first_breakpoint_plus_each_filled_segment(self, row, where, expression):
+        rows = expand_piecewise(spec_of(INCREMENTAL)).constraints
+        assert 'bp' in rows[row].dims, 'one row per breakpoint'
+        assert (rows[row].where, rows[row].expression) == (where, expression)
+
+    @pytest.mark.parametrize(
+        ('row', 'expression'),
+        [
+            pytest.param('coupling_delta_bound', 'coupling_delta <= coupling_order', id='a-segment-fills-once-ordered'),
+            pytest.param(
+                'coupling_fill_order',
+                'coupling_delta <= shift(coupling_delta, along=bp, offset=1)',
+                id='a-segment-fills-no-further-than-the-one-before',
+            ),
+            pytest.param(
+                'coupling_binary_order',
+                'coupling_order <= shift(coupling_delta, along=bp, offset=1)',
+                id='a-segment-is-ordered-only-once-the-one-before-is-full',
+            ),
+            pytest.param('coupling_active_bound', 'coupling_delta <= status', id='the-gate-bounds-every-fill'),
+        ],
+    )
+    def test_an_incremental_curve_orders_its_segments_as_linopy_does(self, row, expression):
+        assert expand_piecewise(spec_of(INCREMENTAL)).constraints[row].expression == expression
+
+    @pytest.mark.parametrize(
+        ('raw', 'patch', 'row', 'where', 'start'),
+        [
+            pytest.param(
+                PORTED, {}, 'efficiency_output', f'({FIRST}) AND ({STATUS})', f'bp_out * ({STATUS})', id='pypsa'
+            ),
+            pytest.param(
+                PORTED, {}, 'efficiency_output_ungated', f'({FIRST}) AND (NOT ({STATUS}))', 'bp_out', id='pypsa-ungated'
+            ),
+            pytest.param(
+                INCREMENTAL,
+                UNITS,
+                'coupling_power',
+                FIRST,
+                f'bp_power * ({UNIT_STATUS})',
+                id='a-walked-link-reads-the-read-through-its-own-mapping',
+            ),
+            pytest.param(
+                INCREMENTAL,
+                UNITS | {'mappings.generator.unit': {'dim': 'unit', 'missing': 'absent'}},
+                'coupling_power',
+                f'({FIRST}) AND ({UNIT_STATUS})',
+                f'bp_power * ({UNIT_STATUS})',
+                id='a-walked-link-reads-the-read-through-its-own-mapping-where-it-may-be-absent',
+            ),
+            pytest.param(
+                INCREMENTAL,
+                UNITS | {'mappings.flow.generator.missing': 'absent'},
+                'coupling_power',
+                f'(flow[generator]) AND ({FIRST})',
+                f'bp_power * ({UNIT_STATUS})',
+                id='a-walked-link-with-no-label-of-its-own-is-absent-whole',
+            ),
+            pytest.param(
+                INCREMENTAL,
+                {'variables.status': {'dims': ['snapshot'], 'domain': 'binary'}},
+                'coupling_power',
+                FIRST,
+                'bp_power * (status)',
+                id='a-walked-link-reads-a-gate-without-the-dim-it-drops-as-written',
+            ),
+            pytest.param(
+                COMMITTED,
+                {
+                    **COMMITTABLE,
+                    'piecewise.curve.method': 'incremental',
+                    'dimensions.hour': {'dtype': 'int'},
+                    'mappings.hour.of': {'dim': 'snapshot'},
+                    'variables.heat': {'dims': ['converter', 'hour']},
+                    'parameters.bp_heat': {'dims': ['converter', 'bp']},
+                    'piecewise.curve.links.heat': {'expression': 'heat', 'values': 'bp_heat', 'by': 'hour[of]'},
+                },
+                'curve_heat',
+                f'({FIRST}) AND (converter[status_entity])',
+                f'bp_heat * (at({RUNNING}, by=hour[of]))',
+                id='a-walked-link-reads-the-mapping-where-as-written',
+            ),
+        ],
+    )
+    def test_an_incremental_link_reads_a_gate_read_through_a_mapping(self, raw, patch, row, where, start):
+        spec = spec_of(raw, **patch)
+        built = expand_piecewise(spec).constraints[row]
+        assert built.where == where
+        assert f'== {start} + sum(' in built.expression, 'the first breakpoint is read times the gate'
+        written_out = spec.expand()
+        assert to_spec(written_out.to_yaml()).program == written_out.program, 'the rows it writes load again'
+
+    def test_an_incremental_curve_bounds_every_fill_by_a_gate_read_through_a_mapping(self):
+        rows = expand_piecewise(spec_of(PORTED)).constraints
+        assert rows['efficiency_active_bound'].expression == f'efficiency_delta <= {STATUS}'
+
+    def test_an_incremental_segment_stands_where_the_curve_reaches_its_next_breakpoint(self):
+        expanded = expand_piecewise(
+            spec_of(
+                INCREMENTAL,
+                **WALKED_RAGGED,
+                **{
+                    'parameters.reach': {'dims': ['generator', 'bp'], 'dtype': 'bool'},
+                    'piecewise.coupling.where': 'reach',
+                },
+            )
+        )
+        assert expanded.variables['coupling_delta'].where == 'reach AND shift(reach, along=bp, offset=-1)'
+        assert (
+            expanded.constraints['coupling_fuel'].where
+            == '(reach AND NOT shift(reach, along=bp, offset=1)) AND (status)'
+        )
+
+    def test_an_incremental_gate_over_dims_a_walk_keeps_is_read_as_written(self):
+        spec = spec_of(INCREMENTAL, **{'variables.status': {'dims': ['snapshot'], 'domain': 'binary'}})
+        assert spec.expand().constraints['coupling_power'].expression.startswith('(power) == bp_power * (status) + ')
+
+    def test_a_bound_looked_up_through_an_absent_mapping_is_absent_where_the_mapping_has_no_row(self):
+        spec = spec_of(
+            varied(PICKED, **{'mappings.g.h.missing': 'absent', 'variables.p.bounds.upper': 'at(ch, by=g[h])'})
+        )
+        upper = spec.program.variables['p'].upper
+
+        assert isinstance(upper, Join) and upper.columns.table.partial == ('h',), (
+            'the bound reads the mapping as declared'
+        )
+        assert spec.expand('sos').constraints['pick_nonzero'].expression == 'p <= at(ch, by=g[h]) * (pick_seg)'
+
+    def test_a_coefficient_of_one_is_left_out_of_the_row_rather_than_printed(self):
+        spec = spec_of(varied(PICKED, **{'variables.p': {'dims': ['g'], 'domain': 'binary'}}))
+
+        assert spec.expand('sos').constraints['pick_nonzero'].expression == 'p <= (pick_seg)'
+
+    def test_a_member_whose_neighbour_is_masked_keeps_its_adjacency_row(self):
+        """The row read the binary of the segment before a member through `shift`, and an absent input to `shift` takes the row with it (#993)."""
+        spec = spec_of(varied(PICKED, **{'variables.p.where': 'flag', 'sos.pick.type': 2}))
+        row = spec.expand('sos').program.constraints['pick_adjacency']
+
+        shifted = [node for node in walk(row.rhs) if isinstance(node, Translate)]
+        windows = [node for node in walk(row.rhs) if isinstance(node, WindowSum)]
+        assert not shifted, 'no read of a binary through shift, whose absent input drops the row'
+        assert [(w.operand, w.along, w.width) for w in windows] == [
+            (VariableReference('pick_seg', dims=('g',)), 'g', 2)
+        ], 'one window over the segment of the member and the one before it'
+
+    @pytest.mark.parametrize('case', sorted(PAIRS.iterdir()), ids=lambda case: case.name)
+    def test_a_model_expands_to_the_file_written_beside_it(self, case: Path):
+        kinds = [kind for kind in ('piecewise', 'sos') if case.name.endswith(f'-{kind}')]
+        expanded = to_spec(case / 'before.yaml').expand(*kinds)
+
+        assert expanded.to_yaml() == to_spec(case / 'after.yaml').to_yaml()
+
+    @pytest.mark.parametrize('model', ASSUMED)
+    def test_what_a_curve_assumes_of_its_numbers_rides_on_the_expansion_too(self, model):
+        spec = spec_of(model)
+        stated = spec.expand('piecewise').program.assumptions
+        written_out = spec.expand().program.assumptions
+
+        assert {'cost_curve_increasing', 'cost_curve_curvature'} <= set(stated), (
+            'the breakpoints increase and the curve bends one way, both checked where the data is'
+        )
+        assert written_out == stated, 'and the expansion carries every condition the entry came with'

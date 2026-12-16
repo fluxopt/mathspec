@@ -2,7 +2,26 @@
 #
 # SPDX-License-Identifier: MIT
 
-verdicts:
+contract:
+  a-link-reading-a-nonlinear-entry-is-refused:
+    spec: NONCONVEX_YAML
+    patch: { piecewise.cost_curve.links: { ratio: [ratio, bp_x], op_cost: [op_cost, bp_y] }, expressions: { ratio: "op_cost / sum(p, over=snapshot)" } }
+    says: [the divisor contains variables, piecewise 'cost_curve' link 'ratio']
+    raises: SchemaError
+  every-row-bounded: { spec: WALKED, patch: { piecewise.coupling.links.power.sign: <=, piecewise.coupling.links.fuel: [fuel, bp_fuel, ">="] }, says: nothing pins the point the curve is read at }
+  a-link-that-only-gains-a-dimension-is-refused-and-names-the-walk:
+    spec: WALKED
+    patch:
+      {
+        dimensions.carrier: { dtype: str },
+        parameters.bp_rate: { dims: [generator, carrier, bp] },
+        variables.rate: { dims: [generator, carrier, snapshot] },
+        piecewise.coupling.links.rate: [rate, bp_rate],
+      }
+    says: "look the curve up through a mapping with by: <subject>[<mapping>]"
+  every-link-bounded: { spec: NONCONVEX_YAML, patch: { piecewise.cost_curve.links: { p: [p, bp_x, <=], op_cost: [op_cost, bp_y, ">="] } }, says: nothing pins the point the curve is read at }
+  lp-with-both-links-pinned: { spec: LP, patch: { piecewise.cost_curve.links: { p: [p, bp_x], op_cost: [op_cost, bp_y] } }, says: needs exactly one link with a '<=' or '>=' sign }
+refusals:
   a-link-reading-a-refused-expression:
     spec: DISPATCH_MODEL
     patch:
@@ -69,11 +88,6 @@ verdicts:
     patch: { piecewise.cost_curve.links: { x: [p * p, bp_x], op_cost: [op_cost, bp_y] } }
     says: [both factors of a product contain variables, piecewise 'cost_curve' link 'x']
     raises: SchemaError
-  a-link-reading-a-nonlinear-entry-is-refused:
-    spec: NONCONVEX_YAML
-    patch: { piecewise.cost_curve.links: { ratio: [ratio, bp_x], op_cost: [op_cost, bp_y] }, expressions: { ratio: "op_cost / sum(p, over=snapshot)" } }
-    says: [the divisor contains variables, piecewise 'cost_curve' link 'ratio']
-    raises: SchemaError
   a-link-reading-a-degree-two-product-entry-is-refused:
     spec: NONCONVEX_YAML
     patch: { piecewise.cost_curve.links: { sq: [sq, bp_x], op_cost: [op_cost, bp_y] }, expressions: { sq: p * op_cost } }
@@ -115,7 +129,6 @@ verdicts:
     spec: WALKED
     patch: { mappings.bp.generator: { dim: generator }, piecewise.coupling.links.power.by: "bp[generator]" }
     says: "link 'power': by: bp adds no dimension"
-  every-row-bounded: { spec: WALKED, patch: { piecewise.coupling.links.power.sign: <=, piecewise.coupling.links.fuel: [fuel, bp_fuel, ">="] }, says: nothing pins the point the curve is read at }
   a-walk-landing-off-the-key:
     spec: BESIDE
     patch: { piecewise.coupling: { along: bp, dims: [flow, snapshot], links: { power: [power, bp_power], fuel: { expression: fuel, values: bp_fuel, by: "flow[flow]" } } } }
@@ -135,16 +148,6 @@ verdicts:
     spec: WALKED
     patch: { mappings.generator.parent: { dim: generator }, piecewise.coupling.links.power.by: "generator[parent]" }
     says: "link 'power': by: generator adds ['generator'], which the curve is already over"
-  a-link-that-only-gains-a-dimension-is-refused-and-names-the-walk:
-    spec: WALKED
-    patch:
-      {
-        dimensions.carrier: { dtype: str },
-        parameters.bp_rate: { dims: [generator, carrier, bp] },
-        variables.rate: { dims: [generator, carrier, snapshot] },
-        piecewise.coupling.links.rate: [rate, bp_rate],
-      }
-    says: "look the curve up through a mapping with by: <subject>[<mapping>]"
   the-convexity-row: { spec: WALKED, patch: { piecewise.coupling.links.convexity: [fuel, bp_fuel] }, says: link 'convexity' has the row 'coupling_convexity' }
   a-link-named-after-a-row-the-block-writes-is-refused-the-weights: { spec: WALKED, patch: { piecewise.coupling.links.lam: [fuel, bp_fuel] }, says: link 'lam' has the row 'coupling_lam' }
   a-row-the-set-writes: { spec: WALKED, patch: { piecewise.coupling.links.adjacency_below: [fuel, bp_fuel] }, says: link 'adjacency_below' }
@@ -220,7 +223,6 @@ verdicts:
     patch: { piecewise.cost_curve.links.op_cost: [op_cost, bp_y, ">="], piecewise.cost_curve.links.heat: [heat, bp_z], piecewise.cost_curve.method: lp }
     says: a line is one quantity against another
   a-set-carries-no-coefficient-of-its-own: { spec: PICKED, patch: { sos.pick.bound: 500 }, says: unknown key 'bound' in a sos entry, raises: SchemaError }
-  every-link-bounded: { spec: NONCONVEX_YAML, patch: { piecewise.cost_curve.links: { p: [p, bp_x, <=], op_cost: [op_cost, bp_y, ">="] } }, says: nothing pins the point the curve is read at }
   a-single-link: { spec: NONCONVEX_YAML, patch: { piecewise.cost_curve.links: { p: [p, bp_x] } }, says: at least two links }
   a-link-of-four-elements:
     spec: NONCONVEX_YAML
@@ -232,7 +234,6 @@ verdicts:
     says: exactly two links
   convex-cannot-be-gated: { spec: GATED, patch: { piecewise.cost_curve.method: convex }, says: "activity: does not work with method: convex" }
   undeclared-parameter: { spec: NONCONVEX_YAML, patch: { piecewise.cost_curve.links: { p: [p, bp_x], op_cost: [op_cost, nope] } }, says: undeclared parameter 'nope' }
-  lp-with-both-links-pinned: { spec: LP, patch: { piecewise.cost_curve.links: { p: [p, bp_x], op_cost: [op_cost, bp_y] } }, says: needs exactly one link with a '<=' or '>=' sign }
   lp-with-three-links: { spec: LP, patch: { piecewise.cost_curve.links: { p: [p, bp_x], op_cost: [op_cost, bp_y], p2: [p, bp_x] } }, says: takes exactly two links }
   lp-with-an-activity-and-nothing-to-gate: { spec: LP, patch: { piecewise.cost_curve.activity: running }, says: "activity: does not work with method: lp" }
   values-that-are-not-numbers: { spec: NONCONVEX_YAML, patch: { parameters.bp_x.dtype: bool }, says: "link 'p': values parameter 'bp_x' is declared dtype: bool, and a breakpoint is a number" }
@@ -303,3 +304,16 @@ verdicts:
   a-gate-looked-up-through-a-mapping-is-refused: { spec: GATED, patch: { piecewise.cost_curve.activity: "at(u_unit, by=generator[unit])" }, says: is not a declared variable, raises: SchemaError }
   a-shifted-gate-is-refused: { spec: GATED, patch: { piecewise.cost_curve.activity: "shift(u, along=snapshot, offset=1)" }, says: is neither a variable nor one read, raises: SchemaError }
   an-arithmetic-gate-is-refused: { spec: GATED, patch: { piecewise.cost_curve.activity: u * 2 }, says: is neither a variable nor one read, raises: SchemaError }
+  sos-along-undeclared: { patch: { sos.s: { variable: p, along: z, type: 1 } }, says: undeclared dimension 'z' }
+  sos-over-a-parameter: { patch: { sos.s: { variable: c, along: g, type: 1 } }, says: "'c' is not a declared variable" }
+  sos-along-a-dim-the-variable-lacks: { patch: { sos.s: { variable: p, along: h, type: 1 } }, says: along 'h' is not a dim of variable 'p' }
+  two-sets-on-one-variable: { patch: { sos: { s: { variable: p, along: g, type: 1 }, t: { variable: p, along: g, type: 2 } } }, says: already carries the set declared by 's' }
+  sos-of-order-three: { patch: { sos.s: { variable: p, along: g, type: 3 } }, says: "sos type is 3. Write type: 1 or 2." }
+  sos-over-a-member-with-no-coefficient: { patch: { variables.p.bounds: { lower: 0 }, sos.s: { variable: p, along: g, type: 1 } }, says: [variable 'p' has no upper bound, Declare bounds.upper] }
+  sos-over-a-member-with-no-floor: { patch: { variables.p.bounds: { upper: 10 }, sos.s: { variable: p, along: g, type: 1 } }, says: [variable 'p' has no lower bound, Declare bounds.lower] }
+  sos-whose-expansion-collides-with-an-entry:
+    patch: { variables.p.bounds: { lower: 0, upper: 10 }, variables.s_seg: { dims: [g], domain: binary }, sos.s: { variable: p, along: g, type: 1 } }
+    says: its expansion writes variable 's_seg'
+  a-rule-decided-without-data-sos-type-a-list: { patch: { sos.s: { variable: p, along: g, type: [1] } }, says: "sos type is [1]. Write type: 1 or 2." }
+  sos-type-a-boolean: { patch: { sos.s: { variable: p, along: g, type: true } }, says: "sos type is True. Write type: 1 or 2." }
+  sos-type-a-float: { patch: { sos.s: { variable: p, along: g, type: 1.0 } }, says: "sos type is 1.0. Write type: 1 or 2." }
