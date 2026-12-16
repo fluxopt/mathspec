@@ -16,7 +16,7 @@ import pytest
 
 from mathspec import advice, merge, override, to_markdown, to_spec, typeset, typeset_line
 from mathspec._canonical import canonical_yaml
-from mathspec._exclusivity import Special, Subject, _evaluate, _Grid, overlapping
+from mathspec._exclusivity import CELL_BUDGET, Special, Subject, _evaluate, _Grid, overlapping
 from mathspec._grammar import parse
 from mathspec._operators import OPERATOR_NAMES
 from mathspec._resolution import Namespace, resolve_condition
@@ -41,10 +41,12 @@ from tests.fixtures import (
     FLEET,
     INJECTION,
     SMALL_MODEL,
+    UP,
     cased,
     comparison_of,
     expression_of,
     raw_of,
+    refusal_of,
     small_spec,
     spec_of,
     varied,
@@ -1083,6 +1085,28 @@ class TestRefusals:
         with pytest.raises(LanguageError, match='the limit is 300'):
             to_spec(varied(DISPATCH_MODEL, expressions=_chain(400, deepest_first=deepest_first)))
 
+    @pytest.mark.parametrize(
+        ('fill', 'otherwise'), [pytest.param({'x': 0}, 1, id='per-label'), pytest.param(None, 0, id='plain')]
+    )
+    def test_cases_over_the_budget_without_the_readings_get_the_plain_message(self, fill, otherwise):
+        names = ['q0', 'q1', 'q2', 'q3']
+        when = ' and '.join(f'{n} != {v}' for n in names for v in range(5))
+        cases = {
+            'a': {'when': f'{when} and cap > 0.5', 'expression': 1},
+            'b': {'when': f'{when} and cap < 0.5', 'expression': 2},
+        }
+        missing = otherwise if fill is None else {'by': 'tech[kind]', 'fill': fill, 'otherwise': otherwise}
+        message = refusal_of(
+            UP,
+            **{
+                'parameters': {**{n: {'dims': ['tech']} for n in names}, 'cap': {'dims': ['tech'], 'missing': missing}},
+                'expressions.e': {'dims': ['tech'], 'cases': cases, 'otherwise': 0},
+            },
+        )
+        assert f'exceeds the budget of {CELL_BUDGET}. Split this into fewer, wider cases' in message, (
+            'the plain message'
+        )
+
     @pytest.mark.parametrize('reading', ['refused', 'absent'])
     def test_under_a_reading_a_missing_row_compares_false(self, reading: str):
         spec = to_spec(varied(STORAGE_ATOMS, **{'parameters.efficiency': {'dims': ['storage'], 'missing': reading}}))
@@ -1235,6 +1259,10 @@ class TestEdgeCases:
             both = claimed(first) & claimed(second)
             assert not both, f'both cases claim {fleets[both.bit_length() - 1]}'
         assert proved > 150, f'only {proved} pairs proved apart; the fuzz is not exercising the check'
+
+    def test_the_one_line_form_writes_back_as_written(self):
+        spec = to_spec(varied(CORE, **{'conditions.stands': STANDS}))
+        assert spec.to_dict()['conditions'] == {'stands': STANDS}, 'a mask with no words is one where string'
 
     @pytest.mark.parametrize(
         'patch',

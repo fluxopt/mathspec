@@ -377,6 +377,19 @@ class TestRefusals:
     @pytest.mark.parametrize(
         ('text', 'rewrite'),
         [
+            pytest.param('p = p_max', r'Write == for equality', id='a-lone-equals'),
+            pytest.param('p ^ 2', r"power is written '\*\*', not '\^'", id='caret-for-power'),
+            pytest.param('0 <= p <= p_max', r'Split the chain into two comparisons', id='a-chained-comparison'),
+            pytest.param('a > 0 AND 0 < b < 1', r"'<' follows a complete comparison", id='a-chain-in-a-condition'),
+        ],
+    )
+    def test_a_parse_failure_names_the_rewrite(self, text, rewrite):
+        with pytest.raises(SchemaError, match=rewrite):
+            parse(text)
+
+    @pytest.mark.parametrize(
+        ('text', 'rewrite'),
+        [
             pytest.param('p_max > 0 & committable', r'Write AND', id='ampersand'),
             pytest.param('p_max > 0 && committable', r'Write AND', id='doubled-ampersand'),
             pytest.param('p_max > 0 | committable', r'Write OR', id='pipe'),

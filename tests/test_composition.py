@@ -202,6 +202,11 @@ COST = {
 SWAP = {'unit_p_max': 'unit_cost', 'unit_cost': 'unit_p_max'}
 
 
+def _ordered(fragment: dict[str, object]) -> dict[str, object]:
+    """*fragment* with ``snapshot`` declared ordered."""
+    return {**fragment, 'dimensions': {**fragment['dimensions'], 'snapshot': {'dtype': 'int', 'ordered': True}}}
+
+
 def _generator(name: str) -> str | None:
     """The new name of a placeholder name, and `None` for a name every class shares."""
     if name == 'unit':
@@ -1006,6 +1011,16 @@ class TestEdgeCases:
             'fill': {'north': 0.0},
             'otherwise': 'absent',
         }, 'the mapping and its column are renamed, and the label stays'
+
+    @pytest.mark.parametrize(
+        'fragments',
+        [
+            pytest.param([LIBRARY_SUPPLY, _ordered(DEMAND)], id='the-second-says-ordered'),
+            pytest.param([_ordered(LIBRARY_SUPPLY), DEMAND], id='the-first-says-ordered'),
+        ],
+    )
+    def test_a_dimension_one_fragment_declares_ordered_is_ordered_in_the_composition(self, fragments):
+        assert merge(fragments).dimensions['snapshot'].ordered, 'ordered is a claim one fragment adds to the space'
 
     def test_two_fragments_join_the_mappings_of_one_subject(self):
         """Each fragment declares the mappings it reads, and the composition has every one of them under the subject."""

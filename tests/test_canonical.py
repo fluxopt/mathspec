@@ -15,12 +15,13 @@ import pytest
 
 import mathspec as ms
 from mathspec.__main__ import main
-from mathspec._canonical import canonical_condition, canonical_text
+from mathspec._canonical import canonical_condition, canonical_text, laid_out, normalised
 from mathspec._grammar import parse
 from mathspec._syntax import (
     AndNode,
     BinaryOperatorNode,
     BooleanNode,
+    ComparisonNode,
     FunctionCallNode,
     NameNode,
     NotNode,
@@ -37,6 +38,10 @@ if TYPE_CHECKING:
 
 FIXTURE = Path(__file__).resolve().parent / 'fixtures' / 'every_program_node.yaml'
 GOLDEN_MODEL = Path(__file__).resolve().parent / 'typesetting' / 'golden' / 'model.yaml'
+
+
+def _dumped(**patch: object) -> str:
+    return ms.to_spec(varied(DISPATCH_MODEL, **patch)).to_yaml(canonical=True)
 
 
 @pytest.mark.parametrize(
@@ -60,6 +65,11 @@ GOLDEN_MODEL = Path(__file__).resolve().parent / 'typesetting' / 'golden' / 'mod
 )
 def test_an_expression_is_written_one_way(written, canonical):
     assert canonical_text(written) == canonical, 'the normal form of the expression, whole'
+
+
+def test_an_expression_of_one_term_stays_on_one_line():
+    dumped = _dumped(**{'constraints.balance.expression': 'sum(p, over=generator) == load'})
+    assert 'expression: sum(p, over=generator) == load' in dumped, 'nothing to break across lines'
 
 
 def _written_backwards(raw: object, depth: int = 3) -> object:
@@ -375,6 +385,20 @@ def test_the_layout(data, written):
 def test_every_spec_written_back_out_reads_as_itself(path):
     spec = ms.to_spec(path)
     assert ms.to_spec(spec.to_yaml()) == spec
+
+
+def _top(rng: random.Random) -> ParsedNode:
+    node = _tree(rng)
+    return ComparisonNode(rng.choice(['<=', '>=', '==']), node, _tree(rng, 2)) if rng.random() < 0.3 else node
+
+
+def test_the_form_is_a_fixed_point_on_any_tree_at_all():
+    for seed in range(2000):
+        node = _top(random.Random(seed))
+        printed = laid_out(normalised(node))
+        assert normalised(parse(printed)) == normalised(node), (
+            f'seed {seed}: `{node}` printed as `{printed}`, which reads back as another tree'
+        )
 
 
 @pytest.mark.parametrize('path', [*SPECS, FIXTURE], ids=lambda path: path.stem)

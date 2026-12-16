@@ -29,6 +29,7 @@ from tests.typesetting.fixtures import EVERY_FORMAT, LATEX, TYPST_SYMBOLS
 if TYPE_CHECKING:
     from mathspec._typesetting import FormatName
     from mathspec._typesetting.format import Format
+    from mathspec.spec import Spec
 
 DESCRIBED = varied(
     DISPATCH_MODEL,
@@ -407,6 +408,24 @@ def test_the_line_is_bare_math_with_its_quantifier(name: FormatName, fmt: Format
     assert not line.startswith(('$', '\\begin')), 'math only, for a math context the caller controls'
 
 
+NEGATED_TERM = varied(
+    PLAIN,
+    **{
+        'expressions.drawn': '-spend + total',
+        'constraints.net': {'dims': ['snapshot'], 'expression': 'spend + drawn == 0'},
+    },
+)
+"""A row that adds a named term that opens with a minus."""
+
+
+def test_a_substituted_term_that_opens_with_a_minus_prints_as_a_subtraction():
+    assert typeset_line(NEGATED_TERM, 'net', 'latex') == (
+        r'\sum_{g \in \mathcal{G}} p_{g,t} \cdot \mathrm{cost}_{g} '
+        r'- \left( \sum_{g \in \mathcal{G}} p_{g,t} \cdot \mathrm{cost}_{g} \right) '
+        r"+ \sum_{g \in \mathcal{G},\ t' \in \mathcal{T}} p_{g,t'} = 0 \qquad \forall\, t \in \mathcal{T}"
+    )
+
+
 def test_a_special_ordered_set_prints_the_line_the_document_prints_for_it():
     """The document printed a set as its own row under Subject to, and asking for it by name was refused (#848)."""
     spec = to_spec(EXAMPLES / 'sos.yaml').expand('piecewise')
@@ -540,6 +559,53 @@ def test_one_table_spells_the_entries_a_file_states_and_the_rows_they_state():
 
     assert r'\lambda' not in to_latex(spec, symbols=table, legend=False), 'no weight stands where the curve prints'
     assert r'\lambda_{b,g,t}' in to_latex(spec.expand(), symbols=table, legend=False)
+
+
+def _names(spec: Spec) -> set[str]:
+    return {*spec.parameters, *spec.variables, *spec.expressions, *spec.constraints}
+
+
+@pytest.mark.parametrize(
+    'patch',
+    [
+        pytest.param({}, id='adjacency'),
+        pytest.param({'piecewise.curve.method': 'sos2'}, id='sos2'),
+        pytest.param({'piecewise.curve.method': 'convex'}, id='convex'),
+        pytest.param(
+            {
+                'piecewise.curve.method': 'lp',
+                'piecewise.curve.links': {'p': ['p', 'bp_x'], 'op_cost': ['op_cost', 'bp_y', '>=']},
+            },
+            id='lp',
+        ),
+        pytest.param(
+            {
+                'variables.u': {'dims': ['generator'], 'domain': 'binary', 'where': 'p_max'},
+                'piecewise.curve.activity': 'u',
+            },
+            id='a-gate-that-leaves-coordinates-ungated',
+        ),
+    ],
+)
+def test_a_table_spells_the_names_the_expansion_declares_and_no_other(patch):
+    spec = to_spec(varied(CURVED, **patch))
+    written = _names(spec.expand()) - _names(spec)
+    reserved = {
+        'curve',
+        *(f'curve_{s}' for s in ('lam', 'convexity', 'convexity_ungated', 'chord', 'domain_lo', 'domain_hi')),
+        *(f'curve_{s}' for s in ('seg', 'pick', 'adjacency', 'adjacency_below', 'p', 'op_cost')),
+        *(f'curve_{s}' for s in ('complete', 'increasing')),
+    }
+    assert written <= reserved, 'the reserved names cover every name the expansion writes'
+
+    def accepted(name: str) -> bool:
+        try:
+            to_latex(spec, symbols={'notation': 'latex', 'names': {name: 'x'}}, legend=False)
+        except SchemaError:
+            return False
+        return True
+
+    assert {n for n in reserved if accepted(n)} == written
 
 
 @pytest.mark.parametrize(

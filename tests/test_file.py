@@ -163,6 +163,13 @@ class TestRefusals:
 
 
 class TestEdgeCases:
+    def test_an_entry_reads_back_as_the_form_it_was_written_in(self):
+        """What an ``assumptions:`` entry may state, and what the load refuses."""
+        spec = small_spec(assumptions={'plain': 'c > 0', 'masked': {'holds': 'c > 0', 'where': 'flag'}})
+        assert spec.to_dict()['assumptions'] == {'plain': 'c > 0', 'masked': {'holds': 'c > 0', 'where': 'flag'}}, (
+            'neither form gains a key the file did not write'
+        )
+
     def test_an_empty_list_survives_the_round_trip(self):
         model = small_spec(**{'variables.p.dims': []})
         assert model.to_dict()['variables']['p']['dims'] == [], 'the empty frame is written out, not dropped'
