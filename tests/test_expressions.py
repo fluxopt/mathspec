@@ -14,18 +14,21 @@ import re
 from collections import Counter
 from collections.abc import Iterator, Mapping
 from dataclasses import FrozenInstanceError
+from pathlib import Path
 from random import Random
 from typing import Any
 
 import pytest
 
+import mathspec.program as program_module
 from mathspec import to_spec
-from mathspec._degree import check_binary, check_expression
-from mathspec._grammar import NAME, RESERVED, _parser, parse
+from mathspec._degree import calls_dual, check_binary, check_expression
+from mathspec._grammar import NAME, RESERVED, _parser, is_lexical_name, parse
 from mathspec._operators import AMOUNTS, BUILTINS, OPERATOR_NAMES
 from mathspec._resolution import Namespace
 from mathspec._spelling import spelled
 from mathspec._syntax import (
+    MAX_DEPTH,
     AndNode,
     BinaryOperatorNode,
     BooleanNode,
@@ -33,28 +36,35 @@ from mathspec._syntax import (
     ComparisonNode,
     FunctionCallNode,
     KeywordNode,
+    NameListNode,
     NameNode,
     NotNode,
     NumberNode,
     OrNode,
     UnaryOperatorNode,
+    children,
+    depth,
     nodes,
 )
+from mathspec._typesetting import FORMATS, FormatName, to_markdown, typeset
 from mathspec.errors import LanguageError, SchemaError
-from mathspec.program import And, ParameterDefined, _conjuncts
+from mathspec.program import And, DimensionPosition, Not, Or, ParameterDefined, _conjuncts, carries_variable
 from mathspec.spec import is_name
 from tests.fixtures import (
     DISPATCH_MODEL,
     SMALL_MODEL,
     cased,
+    expression_of,
     refusal_of,
     small_expression,
     small_spec,
+    spec_of,
     varied,
     where_of,
 )
-from tests.grammar.generate import TOKEN, example_strings, nested_shapes, strings
+from tests.grammar.generate import NAMES, NUMBERS, ODD, TOKEN, example_strings, nested_shapes, strings
 from tests.grammar.oracle import Grammar, Refused, oracle
+from tests.test_named import _BY, _LABELS
 
 
 def _loads_as_a_dimension(name: str) -> bool:
@@ -191,6 +201,37 @@ POSITION_SPEC = to_spec(
         'variables': {'p': {'dims': ['snapshot']}},
     }
 )
+
+
+def _dual_ast(text: str):
+    spec = spec_of(SMALL_MODEL, **{'constraints.lim': {'dims': ['g'], 'expression': 'p <= c'}})
+    return expression_of(text, Namespace(spec), 'test')
+
+
+def _reads_as_one_name(text: str) -> bool:
+    try:
+        return parse(text) == NameNode(text)
+    except SchemaError:
+        return False
+
+
+def _fixture_expressions() -> list[str]:
+    """Every expression string the node fixture writes, cases arms included."""
+    import yaml
+
+    def strings(node: object) -> Iterator[str]:
+        if isinstance(node, dict):
+            for key, value in node.items():
+                if key in ('expression', 'otherwise') and isinstance(value, str):
+                    yield value
+                else:
+                    yield from strings(value)
+        elif isinstance(node, list):
+            for item in node:
+                yield from strings(item)
+
+    fixture = Path(__file__).resolve().parent / 'fixtures' / 'every_program_node.yaml'
+    return sorted(set(strings(yaml.safe_load(fixture.read_text()))))
 
 
 class TestContract:
@@ -369,6 +410,46 @@ class TestRefusals:
     def test_the_context_starts_the_sentence_and_an_empty_one_leaves_it_bare(self, context, opening):
         with pytest.raises(LanguageError, match=opening):
             check_binary(small_expression('p * q'), context, ceiling=1)
+
+    @pytest.mark.parametrize(
+        'fragment',
+        [pytest.param('Cannot parse', id='the-refusal'), pytest.param('Expected', id='the-grammar-s-complaint')],
+    )
+    def test_a_failure_with_no_diagnosis_still_shows_the_grammar_s_complaint(self, fragment):
+        with pytest.raises(SchemaError, match=fragment):
+            parse('a +')
+
+    @pytest.mark.parametrize(
+        'text',
+        [
+            pytest.param('sum(p, by=[a,])', id='a-trailing-comma'),
+            pytest.param('sum(p, by=[])', id='no-names-at-all'),
+            pytest.param('sum(p, by=[a b])', id='a-missing-comma'),
+            pytest.param('sum(p, by=[a)', id='an-unclosed-bracket'),
+        ],
+    )
+    def test_a_list_the_grammar_cannot_read_is_refused_at_load(self, text):
+        with pytest.raises(SchemaError, match='Cannot parse'):
+            parse(text)
+
+    def test_an_unrelated_parse_failure_says_nothing_about_positions(self):
+        with pytest.raises(SchemaError) as excinfo:
+            parse('p_max >')
+        assert 'position()' not in str(excinfo.value)
+
+    @pytest.mark.parametrize(
+        'digit',
+        [
+            pytest.param('\u0663', id='arabic-indic'),
+            pytest.param('\uff13', id='fullwidth'),
+            pytest.param('\u0969', id='devanagari'),
+        ],
+    )
+    @pytest.mark.parametrize('text', ['p <= {} * cap', 'p >= {}', 'cap > {}.5', 'cap > {}e2'])
+    def test_a_digit_of_another_script_is_not_a_number(self, text, digit):
+        """`\\d` matched every Unicode decimal digit, so an Arabic-Indic three in `p <= 3 * cap` loaded as the number 3."""
+        with pytest.raises(SchemaError):
+            parse(text.format(digit))
 
 
 class TestEdgeCases:
@@ -770,3 +851,317 @@ class TestEdgeCases:
     def test_an_operand_is_spelled_as_a_file_writes_it(self, expression: str, text: str):
         model: dict[str, Any] = varied(SMALL_MODEL, **{'expressions.e': expression})
         assert spelled(to_spec(model).program.expressions['e'].expression) == text
+
+    @pytest.mark.parametrize(
+        'text',
+        [
+            pytest.param('p * q', id='one-product'),
+            pytest.param('sum(p * q, over=g)', id='multiplied-before-reducing'),
+            pytest.param('sum(p, over=g) * q', id='one-multi-term-factor'),
+            pytest.param('(p + q) * c * p', id='a-sum-against-one-term'),
+            pytest.param('p * q / c', id='a-quadratic-over-a-parameter'),
+            pytest.param('p * r * c', id='a-broadcast-product-of-disjoint-dims'),
+            pytest.param('at(r, by=g[h]) * at(r, by=g[h])', id='two-lookups-are-one-term-each'),
+        ],
+    )
+    def test_the_objective_takes_degree_two(self, text):
+        check_expression(small_expression(text), 'test', ceiling=2)
+
+    def test_a_dual_carries_no_variable(self):
+        """A dual is data read after the solve, so it is not a variable term."""
+        assert carries_variable(_dual_ast('dual(lim)')) is False
+
+    @pytest.mark.parametrize(
+        ('text', 'found'),
+        [
+            pytest.param('dual(lim)', True, id='bare'),
+            pytest.param('dual(lim) * c', True, id='beside-affine-arithmetic'),
+            pytest.param('sum(dual(lim), over=g)', True, id='under-a-reduction'),
+            pytest.param('p * c', False, id='none'),
+        ],
+    )
+    def test_calls_dual_finds_a_dual_wherever_it_stands(self, text, found):
+        """The placement guard recurses through a reduction's argument and an operand, not only the top node."""
+        assert calls_dual(_dual_ast(text)) is found
+
+    def test_calls_dual_finds_a_dual_inside_a_cased_arm(self):
+        """`calls_dual` recurses through a region of a `Cases`, not only the top node."""
+        spec = spec_of(
+            SMALL_MODEL,
+            **{
+                'constraints.lim': {'dims': ['g'], 'expression': 'p <= c'},
+                'expressions.dcase': {
+                    'dims': ['g'],
+                    'cases': {'flagged': {'when': 'flag', 'expression': 'dual(lim)'}},
+                    'otherwise': 0,
+                },
+            },
+        )
+        ast = expression_of('dcase', Namespace(spec), 'test')
+        assert calls_dual(ast) is True
+
+    def test_a_parse_holds_no_node_of_the_program(self):
+        """A where string parses to the syntax tree's own connectives, and resolution builds the program's from them."""
+        tree = parse('a AND NOT b OR True')
+        assert tree == OrNode(AndNode(NameNode('a'), NotNode(NameNode('b'))), BooleanNode(True))
+        program_nodes = [node for node in nodes(tree) if type(node).__module__ == program_module.__name__]
+        assert not program_nodes, 'every node of a parse is a syntax node'
+
+    @pytest.mark.parametrize(
+        'text',
+        sorted(
+            {*NAMES, *NUMBERS, *ODD, '', ' ', ' x', 'x ', '(x)', 'a b', 'a-b', 'a.b', '1x', "'x'", 'f(x)', 'Inf', 'INF'}
+        ),
+    )
+    def test_a_name_is_what_the_parser_reads_as_one_name(self, text):
+        """`is_lexical_name` answers without the parser, so this holds its answer to the parser's over the fuzzer's vocabulary."""
+        assert is_lexical_name(text) == _reads_as_one_name(text), f'{text!r}: is_lexical_name and the parser part'
+
+    @pytest.mark.parametrize(
+        ('text', 'node_type', 'attrs'),
+        [
+            pytest.param('42', NumberNode, {'value': 42}, id='an-integer'),
+            pytest.param('3.14', NumberNode, {'value': pytest.approx(3.14)}, id='a-decimal'),
+            pytest.param('p_max', NameNode, {'name': 'p_max'}, id='a-name'),
+            pytest.param('a + b', BinaryOperatorNode, {'op': '+'}, id='a-binary-operator'),
+            pytest.param('-x', UnaryOperatorNode, {'op': '-'}, id='a-unary-operator'),
+            pytest.param('p <= p_max', ComparisonNode, {'op': '<='}, id='a-comparison'),
+            pytest.param('sum(p, over=g) == load', ComparisonNode, {'op': '=='}, id='a-comparison-over-a-call'),
+            pytest.param('sum(p, over=generator)', FunctionCallNode, {'name': 'sum'}, id='a-call'),
+        ],
+    )
+    def test_an_expression_parses_to_its_node(self, text, node_type, attrs):
+        node = parse(text)
+        assert isinstance(node, node_type)
+        for attr, expected in attrs.items():
+            assert getattr(node, attr) == expected
+
+    def test_a_call_carries_its_positional_and_keyword_arguments(self):
+        node = parse('sum(p * cost, over=generator)')
+        assert len(node.args) == 1, 'one positional argument; the keyword is not among them'
+        assert isinstance(node.args[0], BinaryOperatorNode), 'the argument is an expression, not just a name'
+        assert 'over' in node.kwargs
+
+    def test_a_call_copies_the_kwargs_it_is_handed(self):
+        """A caller's own dict is copied on the way in, so holding it is not a back door either."""
+        passed = {'over': NameNode('generator')}
+        built = FunctionCallNode('sum', (NameNode('p'),), passed)
+        passed['over'] = NameNode('snapshot')
+        assert built.kwargs == {'over': NameNode('generator')}, 'the dict handed in was copied, not aliased'
+        assert isinstance(hash(built), int), 'kwargs sits outside the hash, so a call hashes like every other node'
+
+    def test_a_list_of_names_is_a_kwarg_value(self):
+        """`by=[a, b]` is one value, so the operator reads one grouping and not two."""
+        node = parse('sum(p, by=[a, b])')
+        assert node.kwargs['by'] == NameListNode(('a', 'b'))
+
+    @pytest.mark.parametrize(
+        ('text', 'tree'),
+        [
+            pytest.param('p + [c]', BinaryOperatorNode('+', NameNode('p'), NameListNode(('c',))), id='a-list'),
+            pytest.param("'wrap' * 2", BinaryOperatorNode('*', KeywordNode('wrap'), NumberNode(2)), id='a-label'),
+            pytest.param('p < cap', ComparisonNode('<', NameNode('p'), NameNode('cap')), id='a-strict-comparison'),
+            pytest.param(
+                '(p <= 1) + 1',
+                BinaryOperatorNode('+', ComparisonNode('<=', NameNode('p'), NumberNode(1)), NumberNode(1)),
+                id='a-comparison-under-an-operator',
+            ),
+            pytest.param('p + 1', BinaryOperatorNode('+', NameNode('p'), NumberNode(1)), id='arithmetic-alone'),
+            pytest.param(
+                '(True) > 0',
+                ComparisonNode('>', BooleanNode(True), NumberNode(0)),
+                id='a-literal-compared',
+            ),
+            pytest.param(
+                "ends[bus0, bus1] == 'x'",
+                ComparisonNode('==', ColumnsNode('ends', ('bus0', 'bus1')), KeywordNode('x')),
+                id='two-columns-compared',
+            ),
+        ],
+    )
+    def test_the_grammar_reads_a_term_wherever_a_term_may_stand(self, text, tree):
+        """What a term may be where it stands is not the grammar's to say."""
+        assert parse(text) == tree, 'the tree says what was written'
+
+    @pytest.mark.parametrize(
+        ('text', 'tree'),
+        [
+            pytest.param(
+                '(ends[bus0]) == 1', ComparisonNode('==', ColumnsNode('ends', ('bus0',)), NumberNode(1)), id='a-column'
+            ),
+            pytest.param("g == ('wind')", ComparisonNode('==', NameNode('g'), KeywordNode('wind')), id='a-label'),
+            pytest.param('NOT (NOT a)', NotNode(NotNode(NameNode('a'))), id='a-negation'),
+        ],
+    )
+    def test_parentheses_group_any_term(self, text, tree):
+        assert parse(text) == tree, 'the parentheses leave no node'
+
+    @pytest.mark.parametrize(
+        ('text', 'value'),
+        [
+            pytest.param('1e5', 1e5, id='a-bare-exponent'),
+            pytest.param('2.5E-3', 2.5e-3, id='an-upper-case-negative-exponent'),
+            pytest.param('1e+3', 1e3, id='a-signed-exponent'),
+            pytest.param('7.e2', 700.0, id='a-trailing-point-mantissa'),
+        ],
+    )
+    def test_scientific_notation_is_a_number(self, text, value):
+        assert parse(text) == NumberNode(value)
+        assert parse(f'p > {text}').right == NumberNode(value), 'a where side is the expression grammar'
+
+    @pytest.mark.parametrize('name', ['inflow', 'influx', 'infeed', 'infrastructure', 'inf_max'])
+    def test_a_name_may_begin_with_inf(self, name):
+        """`Literal('inf')` matched a prefix, so `inflow` parsed as `inf` and failed on `low`."""
+        assert parse(f'a + {name}').right == NameNode(name)
+
+    @pytest.mark.parametrize(
+        ('text', 'node_type', 'attrs'),
+        [
+            pytest.param('True', BooleanNode, {'value': True}, id='a-literal'),
+            pytest.param('p_max', NameNode, {'name': 'p_max'}, id='a-bare-name'),
+            pytest.param('p_max > 0', ComparisonNode, {'op': '>', 'right': NumberNode(0)}, id='a-comparison'),
+            pytest.param('a AND b', AndNode, {}, id='and'),
+            pytest.param('a OR b', OrNode, {}, id='or'),
+            pytest.param('NOT a', NotNode, {}, id='not'),
+        ],
+    )
+    def test_a_where_string_parses_to_its_node(self, text, node_type, attrs):
+        """A bare name parses to an existence check; what it *names* is resolution's problem, not the parser's."""
+        node = parse(text)
+        assert isinstance(node, node_type)
+        for attr, expected in attrs.items():
+            assert getattr(node, attr) == expected
+
+    @pytest.mark.parametrize(
+        'condition',
+        [
+            Or(_flag('a'), _flag('b')),
+            Not(_flag('a')),
+            Or(And(_flag('a'), _flag('b')), _flag('c')),
+            Not(And(_flag('a'), _flag('b'))),
+        ],
+        ids=['or', 'not', 'or-of-and', 'not-of-and'],
+    )
+    def test_conjuncts_does_not_split_or_or_not(self, condition):
+        assert _conjuncts(condition) == (condition,), 'a non-AND top node is its own only conjunct'
+
+    @pytest.mark.parametrize(
+        ('text', 'columns'),
+        [
+            pytest.param('at(x, by=gen_bus[bus])', ColumnsNode('gen_bus', ('bus',)), id='one-column'),
+            pytest.param('at(x, by=slot_of[bus, tech])', ColumnsNode('slot_of', ('bus', 'tech')), id='several-columns'),
+            pytest.param('at(x, by = slot_of [ bus , tech ])', ColumnsNode('slot_of', ('bus', 'tech')), id='spaced'),
+        ],
+    )
+    def test_a_column_selection_names_one_mapping_and_its_columns(self, text, columns):
+        """The mapping is written once, before its columns, so a kwarg cannot name columns of two dimension tables."""
+        assert parse(text).kwargs['by'] == columns, 'one mapping, its columns in the order written'
+
+    @pytest.mark.parametrize(
+        'text',
+        ['p > 0.5 * q', '(a + b) <= c', '-p < 1', 'sum(p, over=g) >= k', '2 < p', 'position(t) + 1 == 0'],
+        ids=[
+            'arithmetic-on-the-right',
+            'a-bracketed-sum',
+            'a-negated-name',
+            'a-reduction',
+            'a-literal-on-the-left',
+            'position-inside-arithmetic',
+        ],
+    )
+    def test_a_side_is_any_arithmetic_to_the_grammar(self, text):
+        """The grammar hands both sides over bare; what the language admits on a side is decided in resolution, where the spec is (`TestAWhereSideIsReadInResolution`)."""
+        assert isinstance(parse(text), ComparisonNode)
+
+    def test_a_string_parses_to_one_shared_tree(self):
+        """Drop the memo and this passes on `==` alone — `is` is the claim."""
+        text = 'sum(p * cost, over=generator) == load'
+        assert parse(text) is parse(text), 'the same string parses to one tree'
+
+    def test_the_depth_the_repository_writes_is_nowhere_near_the_limit(self):
+        """The cap is only a cap if it is far above what a model says; 100 is chosen against a deepest-in-tree of 18."""
+        written = parse('sum(Generator_p * Generator_marginal_cost * snapshot_weightings_objective)')
+        assert depth(written, children) < MAX_DEPTH // 4, 'a real expression sits well inside the limit'
+        assert depth(parse(' + '.join(['x'] * 99)), children) <= MAX_DEPTH, 'and the limit itself is admitted'
+
+    @pytest.mark.parametrize('text', _fixture_expressions())
+    def test_a_parsed_tree_prints_to_text_that_parses_to_the_same_tree(self, text):
+        """The grammar's inverse, over the fixture the node fence maintains."""
+        tree = parse(text)
+        assert parse(str(tree)) == tree, f'`{text}` printed as `{tree}`, which is a different tree'
+
+    @pytest.mark.parametrize(
+        'text',
+        [
+            pytest.param('android', id='and-as-a-prefix'),
+            pytest.param('notional > 0', id='not-as-a-prefix'),
+            pytest.param('x_or_y', id='or-inside'),
+            pytest.param('true_flag', id='true-as-a-prefix'),
+        ],
+    )
+    def test_a_name_that_only_contains_a_reserved_word_is_a_name(self, text):
+        node = parse(text)
+        name = node.left if isinstance(node, ComparisonNode) else node
+        assert name == NameNode(text.split()[0]), 'a word inside a longer name is no keyword'
+
+    @pytest.mark.parametrize(
+        'text',
+        [
+            pytest.param('a OR (b OR c)', id='an-or-on-the-right-of-an-or'),
+            pytest.param('a AND (b AND c)', id='an-and-on-the-right-of-an-and'),
+            pytest.param('(a OR b) AND c', id='an-or-under-an-and'),
+            pytest.param('NOT (a > 0) OR NOT (NOT b)', id='negations'),
+            pytest.param("count(tech == 'wind' AND NOT at(a, by=r[c]), over=g) >= 2", id='a-condition-in-a-call'),
+            pytest.param('(a > 0) + 1 > (b AND c)', id='a-condition-where-a-number-goes'),
+        ],
+    )
+    def test_a_parsed_condition_prints_to_text_that_parses_to_the_same_tree(self, text):
+        tree = parse(text)
+        assert parse(str(tree)) == tree, f'`{text}` printed as `{tree}`, which is a different tree'
+
+    def test_an_unreferenced_nonlinear_entry_loads_and_is_reported(self):
+        """A nonlinear entry nothing reads is accepted, printed, and not in the math — the deliberate cost of checking degree where the math reads."""
+        model = varied(SMALL_MODEL, expressions={'lcoe': 'c / sum(p)'})
+        assert to_spec(model).program.expressions['lcoe'].in_math is False, (
+            'the unread nonlinear body loads rather than being refused, and nothing in the math reads it'
+        )
+        assert 'lcoe' in to_markdown(model), 'and the page prints it, under its own name'
+
+    @pytest.mark.parametrize(
+        ('mask', 'position', 'by'),
+        [
+            ('position(snapshot) == 0', 0, None),
+            ('position(snapshot, within=snapshot[period]) == 0', 0, 'snapshot'),
+        ],
+        ids=['first', 'first of each period'],
+    )
+    def test_it_resolves(self, mask: str, position: int, by: str | None):
+        resolved = where_of(mask, Namespace(POSITION_SPEC), 'the mask')
+        assert resolved is not None
+        node = resolved.root
+        assert isinstance(node, DimensionPosition)
+        assert node.name == 'snapshot'
+        assert node.position == position
+        assert (node.partition.name if node.partition is not None else None) == by
+
+    def test_a_number_is_read_as_the_expression_it_writes(self):
+        assert small_spec(**{'expressions.always': {'expression': 1}}).expressions['always'].expression == '1'
+
+    def test_a_name_may_open_with_an_underscore(self):
+        """`expressions.md` said a name opens with a letter while the schema and the grammar both admitted `_`, so the page refused what the language accepts."""
+        spec = to_spec(
+            varied(
+                DISPATCH_MODEL, **{'parameters._reserve': {'dims': ['generator']}, 'variables.p.where': '_reserve > 0'}
+            )
+        )
+
+        assert '_reserve' in spec.parameters, 'a leading underscore is a name, as NAME and the schema both say'
+
+    @pytest.mark.parametrize('fmt', FORMATS)
+    def test_the_legend_lists_the_reading_of_each_label(self, fmt: FormatName):
+        row = next(
+            line
+            for line in typeset(small_spec(**_LABELS, **{'parameters.c.missing': _BY}), fmt).splitlines()
+            if 'otherwise' in line
+        )
+        assert row.index('north') < row.index('south') < row.index('otherwise'), 'labels by name, otherwise last'
