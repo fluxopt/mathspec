@@ -267,7 +267,7 @@ class Multiply:
     """Product of two operands.
 
     Affine where at least one factor is variable-free; degree 2 where neither
-    is, which ``mathspec._degree`` admits in a [`QuadraticPosition`][] alone.
+    is, which the degree rules admit in a [`QuadraticPosition`][] alone.
     """
 
     left: Expression
@@ -279,7 +279,7 @@ class Multiply:
 class Power:
     """``base ** exponent``, both variable-free wherever the math reads it.
 
-    The language refuses a variable anywhere under it (``mathspec._degree``),
+    The language refuses a variable anywhere under it,
     so in the program a solver sees it is degree 0 and folds to one number per
     coordinate like any other parameter arithmetic.
     """
@@ -291,7 +291,7 @@ class Power:
 
 @dataclass(frozen=True)
 class Divide:
-    """Quotient ``numerator / divisor``, the divisor variable-free wherever the math reads it (``mathspec._degree``)."""
+    """Quotient ``numerator / divisor``, the divisor variable-free wherever the math reads it."""
 
     numerator: Expression
     divisor: Expression
@@ -1369,9 +1369,7 @@ class Program:
         rows sum over its breakpoint dimension; ask the program of
         ``spec.expand('piecewise')``.
         """
-        from mathspec._separability import separabilities
-
-        return Frozen(separabilities(self))
+        return Frozen(_separability_of(self))
 
 
 # --------------------------------------------------------------------------
@@ -1402,13 +1400,7 @@ def walk_regions(*expressions: Expression) -> Iterator[tuple[Expression, tuple[M
 def _walk_regions(
     expressions: tuple[Expression, ...], above: tuple[Mask, ...]
 ) -> Iterator[tuple[Expression, tuple[Mask, ...]]]:
-    """The recursion under [`walk_regions`][], with the regions above *expressions* carried down.
-
-    A ``Cases`` descends by its regions rather than by [`children`][], because
-    only the region pairs a value with its ``when``; every other node kind
-    descends by [`children`][], which stays the one home of what sits under
-    a node.
-    """
+    """The recursion under [`walk_regions`][]: a ``Cases`` descends by its regions, since only a region pairs a value with its ``when``."""
     for expression in expressions:
         yield expression, above
         if isinstance(expression, Cases):
@@ -1721,13 +1713,7 @@ def condition_children(condition: Condition) -> tuple[Condition, ...]:
 
 
 def _atoms(where: Condition) -> Iterator[TypedCondition]:
-    """Every node in *where* that reads an entry, connectives removed.
-
-    A boolean literal yields nothing.
-
-    Raises:
-        AssertionError: An unresolved node reached the walk.
-    """
+    """Every node in *where* that reads an entry, connectives removed; a boolean literal yields nothing."""
     if isinstance(where, TypedCondition):
         yield where
     elif isinstance(where, BooleanLiteral | Connective | ConditionReference):
@@ -1739,16 +1725,11 @@ def _atoms(where: Condition) -> Iterator[TypedCondition]:
 
 
 def _atom_dims(atom: TypedCondition) -> frozenset[str]:
-    """One leaf's dims — the rule [`Mask.dims`][] is the union of.
+    """One leaf's dims, the rule [`Mask.dims`][] is the union of.
 
-    A parameter or variable leaf carries its own dims off the entry; a
-    comparison on a dimension is read through that dimension, and a dimension table
-    through the dimensions of the columns it is read at — its key for a
-    comparison, every column for a bare existence.
-    Separate from the union because the load-time frame check reports per
-    leaf. Closed by ``assert_never``: a condition node added without a reading
-    is a type error here, at the one place that has to grow a branch, rather
-    than a wrong dim set at the first spec to use it.
+    A dimension table is read at its key for a comparison and at every column
+    for a bare existence. Closed by ``assert_never``, so a new condition node
+    without a reading is a type error here.
     """
     match atom:
         case (
@@ -1773,15 +1754,13 @@ def _atom_dims(atom: TypedCondition) -> frozenset[str]:
 
 
 def _atom_names(atom: TypedCondition) -> frozenset[str]:
-    """One leaf's entries, its dimension apart — the rule [`Mask.names_read`][] is the union of.
+    """One leaf's entries, its dimension apart, the rule [`Mask.names_read`][] is the union of.
 
-    A comparison on a dimension names no entry — a coordinate is not
-    data to feed — a dimension table pair names both dimension tables it compares, and a
-    comparison of expressions names every parameter and dimension table its sides
-    read, answered on the program's form of it since only a program mask is
-    asked. ``assert_never``-closed for the reason [`_atom_dims`][] is: a condition
-    node added without a reading is a type error at this one branch rather
-    than a name silently dropped at the first spec to use it.
+    A comparison on a dimension names no entry, since a coordinate is not data
+    to feed. A comparison of expressions names, beyond [`parameters_of`][], the
+    table an operator reads through or is partitioned by, a named offset or
+    width, and what decides a cased value's region. Closed by
+    ``assert_never``, as [`_atom_dims`][] is.
     """
     match atom:
         case (
@@ -1795,7 +1774,7 @@ def _atom_names(atom: TypedCondition) -> frozenset[str]:
         case DimensionTablePairComparison():
             return frozenset({atom.name, atom.other})
         case ExpressionComparison():
-            return _names_under(atom.left, atom.right)
+            return _expression_names(atom.left, atom.right)
         case CountComparison():
             return atom.condition.names_read
         case TranslatedCondition():
@@ -1808,17 +1787,10 @@ def _atom_names(atom: TypedCondition) -> frozenset[str]:
             assert_never(atom)
 
 
-def _names_under(*expressions: Expression) -> frozenset[str]:
-    """Every parameter and dimension table the data has to supply for *expressions* — what a mask's ``names_read`` promises.
-
-    [`parameters_of`][] alone misses the data an operator reads beside its
-    operand: the dimension table a grouping or a lookup reads through, the one a
-    translation or a window is partitioned by, the parameter a named offset or
-    width is read from, and whatever decides which region of a cased value
-    applies.
-    """
-    names: set[str] = set(parameters_of(*expressions))
-    for node in walk(*expressions):
+def _expression_names(*roots: Expression) -> frozenset[str]:
+    """The entries expressions read: their parameters, the tables they read through, offsets, widths and regions."""
+    names: set[str] = set(parameters_of(*roots))
+    for node in walk(*roots):
         if isinstance(node, Cases):
             names.update(*(region.when.names_read for region in node.regions))
         elif isinstance(node, Join):
@@ -1833,14 +1805,7 @@ def _names_under(*expressions: Expression) -> frozenset[str]:
 
 
 def _conjuncts(where: Condition) -> tuple[Condition, ...]:
-    """The flatten rule behind [`Mask.conjuncts`][] — the one home of the split.
-
-    ``a AND b AND c`` gives three, and a condition that is not an ``AND`` gives
-    itself. The walk stops at the first node that is not an ``AND``: the
-    conjuncts of ``a AND (b OR c)`` are ``a`` and ``b OR c``, and of
-    ``NOT (a AND b)`` the single ``NOT`` — neither an ``OR`` nor a ``NOT`` is a
-    claim the condition makes on its own, so neither is split.
-    """
+    """The flatten rule behind [`Mask.conjuncts`][]: the conjuncts of ``a AND (b OR c)`` are ``a`` and ``b OR c``."""
     if isinstance(where, And):
         return _conjuncts(where.left) + _conjuncts(where.right)
     return (where,)
@@ -1849,12 +1814,8 @@ def _conjuncts(where: Condition) -> tuple[Condition, ...]:
 def _fold(node: Condition) -> Condition:
     """*node* with every connective a literal or a double negation decides evaluated away.
 
-    ``X AND True`` is ``X``, ``X OR True`` is every row, ``X AND False`` is
-    none, ``NOT True`` is ``False`` and ``NOT NOT X`` is ``X``. What survives
-    is a condition over data, or the one literal the whole mask reduces to —
-    the invariant [`Mask`][] applies at construction, so it holds wherever
-    a mask is built. A [`ConditionReference`][] is left whole: its body was folded
-    when the entry was read, and refused there where it folded to a literal.
+    The invariant [`Mask`][] applies at construction. A [`ConditionReference`][]
+    is left whole: its body was folded when the entry was read.
     """
     if isinstance(node, Not):
         operand = _fold(node.operand)
@@ -1863,21 +1824,20 @@ def _fold(node: Condition) -> Condition:
         if isinstance(operand, Not):
             return operand.operand
         return Not(operand)
-    if isinstance(node, And):
-        left, right = _fold(node.left), _fold(node.right)
-        if isinstance(left, BooleanLiteral):
-            return right if left.value else left
-        if isinstance(right, BooleanLiteral):
-            return left if right.value else right
-        return And(left, right)
-    if isinstance(node, Or):
-        left, right = _fold(node.left), _fold(node.right)
-        if isinstance(left, BooleanLiteral):
-            return left if left.value else right
-        if isinstance(right, BooleanLiteral):
-            return right if right.value else left
-        return Or(left, right)
+    if isinstance(node, And | Or):
+        return _fold_connective(node)
     return node
+
+
+def _fold_connective(node: And | Or) -> Condition:
+    """An ``AND`` or an ``OR`` with a literal side decided: the literal where it decides, else the other side."""
+    left, right = _fold(node.left), _fold(node.right)
+    decides = isinstance(node, Or)
+    if isinstance(left, BooleanLiteral):
+        return left if left.value is decides else right
+    if isinstance(right, BooleanLiteral):
+        return right if right.value is decides else left
+    return And(left, right) if isinstance(node, And) else Or(left, right)
 
 
 @dataclass(frozen=True)
@@ -1897,7 +1857,7 @@ class Mask:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, 'root', _fold(self.root))
-        _ = self.atoms  # the walk is the refusal, and runs after the fold
+        _ = self.atoms
 
     @cached_property
     def atoms(self) -> tuple[TypedCondition, ...]:
@@ -1970,3 +1930,138 @@ class Advice:
 
     def __str__(self) -> str:
         return self.text
+
+
+# ---------------------------------------------------------------------------
+# the walk behind Program.separability
+# ---------------------------------------------------------------------------
+
+
+def _separability_of(program: Program) -> dict[str, Separability]:
+    """Every axis's verdict, in one walk over every block that builds rows, since every construct that ties an axis names the axis it ties.
+
+    A named expression is reached through the sides that read it. A sum over the axis couples a constraint row to the whole horizon and leaves
+    an objective separable, so ``reductions_couple`` is the block's position.
+    Each coupling carries the one change to the spec that would lift it.
+    """
+    ties = _Ties(program)
+    for name, constraint in program.constraints.items():
+        ties.block(f"constraint '{name}'", name, (constraint.lhs, constraint.rhs), constraint.where)
+    for name, variable in program.variables.items():
+        bounds = tuple(side for side in (variable.lower, variable.upper) if side is not None)
+        ties.block(f"variable '{name}'", None, bounds, variable.where)
+    if program.objective is not None:
+        ties.block('the objective', None, (program.objective.expression,), None, reductions_couple=False)
+    for name, entry in program.sos.items():
+        ties.report(
+            'coupled', entry.along, f"set '{name}'", f'is a set along {entry.along} (cut only between whole sets)'
+        )
+    return {dimension: ties.verdict(dimension) for dimension in program.dimensions}
+
+
+class _Ties:
+    """What the walk has found to tie each axis so far, keyed by the block that ties it."""
+
+    def __init__(self, program: Program) -> None:
+        self.program = program
+        self.ahead = dict.fromkeys(program.dimensions, 0)
+        self.reasons: dict[str, dict[str, dict[str, list[str]]]] = {
+            kind: {dimension: {} for dimension in program.dimensions} for kind in ('coupled', 'restarts')
+        }
+        self.undecided: dict[str, dict[Reach, None]] = {dimension: {} for dimension in program.dimensions}
+        self.rows: dict[str, str] = {}
+
+    def report(self, kind: str, dimension: str, label: str, reason: str) -> None:
+        self.reasons[kind][dimension].setdefault(label, []).append(reason)
+
+    def waits_on(
+        self, dimension: str, label: str, name: str, kind: Literal['offset', 'partition', 'coordinate']
+    ) -> None:
+        self.undecided[dimension][Reach(label, name, kind)] = None
+
+    def block(
+        self,
+        label: str,
+        row: str | None,
+        nodes: tuple[Expression, ...],
+        mask: Mask | None,
+        *,
+        reductions_couple: bool = True,
+    ) -> None:
+        """One group of expressions judged together, labelled as the lowering's own messages label it.
+
+        *row* is the constraint whose rows the block builds, or ``None``: a
+        coupling reported against a block without a row is never a linking row.
+        """
+        if row is not None:
+            self.rows[label] = row
+        masks: list[Mask | None] = [mask]
+        for node in walk(*nodes):
+            if isinstance(node, Cases):
+                masks.extend(region.when for region in node.regions)
+            elif isinstance(node, Sum):
+                self.sum(node, label, reductions_couple=reductions_couple)
+            elif isinstance(node, Join) and not node.columns.axes:
+                self.lookup(node.columns, label)
+            elif isinstance(node, (Translate, WindowSum)):
+                self.step(node, label)
+        for candidate in masks:
+            for atom in candidate.atoms if candidate is not None else ():
+                if isinstance(atom, DimensionPosition):
+                    self.report('restarts', atom.name, label, f'counts a position along {atom.name}')
+
+    def lookup(self, columns: JoinColumns, label: str) -> None:
+        """A coordinate read through a dimension table waits on the table and the columns whose labels decide it."""
+        read = [role for role in (*columns.joined, *columns.grouped) if role in columns.table.values]
+        through = f'{columns.name}[{", ".join(read)}]' if read else columns.name
+        for dimension in columns.dropped_dims:
+            self.waits_on(dimension, label, through, 'coordinate')
+
+    def sum(self, node: Sum, label: str, *, reductions_couple: bool) -> None:
+        for axis in node.over:
+            if axis.column is not None:
+                assert isinstance(node.operand, Join), 'a join axis is opened by the join the sum stands over'
+                grouped = ', '.join(node.operand.columns.added_dims)
+                reason = f'groups {axis.dimension} into {grouped} (window that dimension instead, or cut only at the group edges)'
+                self.report('coupled', axis.dimension, label, reason)
+            elif reductions_couple:
+                reason = f'sums over {axis.dimension} (use sum_back(window=n) for a rolling sum)'
+                self.report('coupled', axis.dimension, label, reason)
+
+    def step(self, node: Translate | WindowSum, label: str) -> None:
+        dimension = node.along
+        if node.wrap:
+            reason = f'wraps around {dimension} (replace the wrap with an opening state at position({dimension}) == 0)'
+            self.report('coupled', dimension, label, reason)
+            return
+        if node.partition is not None:
+            self.waits_on(dimension, label, f'{node.partition.name}[{", ".join(node.partition.grouped)}]', 'partition')
+        if isinstance(node, WindowSum):
+            return
+        if isinstance(node.offset, str):
+            self.waits_on(dimension, label, node.offset, 'offset')
+        else:
+            self.ahead[dimension] = max(self.ahead[dimension], -node.offset)
+
+    def joined(self, kind: str, dimension: str) -> dict[str, str]:
+        return {label: ', '.join(dict.fromkeys(found)) for label, found in self.reasons[kind][dimension].items()}
+
+    def verdict(self, dimension: str) -> Separability:
+        """The axis's verdict; a linking row is a constraint the axis does not index, or one a coupling names."""
+        program = self.program
+        coupled = {self.rows[label] for label in self.reasons['coupled'][dimension] if label in self.rows}
+        return Separability(
+            dimension=dimension,
+            ahead=self.ahead[dimension],
+            coupled=self.joined('coupled', dimension),
+            undecided=tuple(self.undecided[dimension]),
+            restarts=self.joined('restarts', dimension),
+            linking_rows=tuple(
+                name
+                for name, constraint in program.constraints.items()
+                if dimension not in constraint.dims or name in coupled
+            ),
+            linking_columns=tuple(
+                name for name, variable in program.variables.items() if dimension not in variable.dims
+            ),
+        )

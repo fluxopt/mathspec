@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any, get_args
 
 import pytest
 
-from mathspec._operators import BUILTIN_NAMES
+from mathspec._grammar import BUILTIN_NAMES
 from mathspec._typesetting import FORMATS, legend, to_latex, typeset, walk
 from mathspec._typesetting.format import OPERATOR_NAMES
 from mathspec._validation import to_spec
@@ -199,7 +199,7 @@ def test_the_golden_model_calls_every_operator_in_the_language():
 #: `test_line.py` pins both.
 UNREACHABLE = {
     walk: {
-        'return self.format.cases(self._arms(node, ctx)), _ATOM',
+        'return self.format.cases(self._regions(node, ctx)), _ATOM',
         'assert_never(node)',
         'assert_never(check)',
         'if block is None:',
