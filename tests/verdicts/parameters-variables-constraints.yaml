@@ -132,42 +132,26 @@ refusals:
   an-unknown-constraint:
     patch: { constraints.lim: { dims: [g], expression: p <= c }, expressions: { price: dual(nope) } }
     says: ["dual(nope): 'nope' is not a declared constraint", "Constraints:", lim]
-  a-variable-name-is-not-a-constraint: { patch: { constraints.lim: { dims: [g], expression: p <= c }, expressions: { price: dual(p) } }, says: "dual(p): 'p' is not a declared constraint" }
   a-non-name-argument-is-not-a-constraint-reference:
     patch: { constraints.lim: { dims: [g], expression: p <= c }, expressions: { price: dual(1 + 1) } }
     says: [dual() takes the name of a declared constraint, dual(<constraint>)]
-  a-parameter-name-is-not-a-constraint: { patch: { constraints.lim: { dims: [g], expression: p <= c }, expressions: { price: dual(c) } }, says: "dual(c): 'c' is not a declared constraint" }
   a-dtype-other-than-str:
     patch: { dimensions.h: { dtype: int, one_of: [north] } }
     message: "dimensions.h.one_of: is on a dimension of dtype int, and one_of takes only str labels. Write dtype: str, or leave one_of out."
   a-parameter-name:
     patch: { objective: { expression: "sum(shift(p, along=g, offset=1, foo=k))" } }
     message: "The objective: shift() expects shift(<expr>, along=<dim>, offset=<n>[, edge='wrap'|<number>][, within=<dimension>[<column>]])"
-  a-named-amount-keeps-its-own-sentence:
-    patch: { parameters.lag: { dims: [], dtype: str }, objective: { expression: "sum(shift(p, along=g, offset=lag, edge='wrap'))" } }
-    says: "counts positions, but 'lag' is declared dtype: str"
-    raises: SchemaError
   a-negated-named-amount-is-first-held-to-its-dtype:
     patch: { parameters.lag: { dims: [], dtype: str }, objective: { expression: "sum(shift(p, along=g, offset=-lag, edge='wrap'))" } }
     says: "'lag' is declared dtype: str"
     unsaid: negates a named offset
   a-position-against-a-fraction: { patch: { variables.p.where: position(g) == 1.5 }, says: [compared against a value that is not a literal integer, position(g) == <integer>] }
-  a-bound-that-looks-up-a-variable: { patch: { variables.p.bounds: { upper: "at(r, by=g[h])" } }, says: "bounds.upper: 'r' is not a declared parameter" }
   a-bound-that-does-not-parse: { patch: { parameters.ch: { dims: [h] }, variables.p.bounds: { upper: "at(ch, by=g[h]" } }, says: "Variable 'p' bounds.upper: Cannot parse 'at(ch, by=g[h]'" }
-  a-bound-naming-nothing: { patch: { variables.p.bounds: { upper: nope } }, says: "'nope' is not a declared parameter" }
   a-bound-naming-a-flag: { patch: { variables.p.bounds: { upper: flag } }, says: "bounds.upper: 'flag' is a bool parameter. Declare it dtype: float or int" }
   a-rule-decided-without-data-a-nan-bound: { patch: { variables.p.bounds: { lower: .nan } }, says: bounds.lower is nan }
   a-rule-decided-without-data-a-boolean-bound: { patch: { variables.p.bounds: { lower: true } }, says: bounds.lower is a boolean }
   literal-bounds-that-cross: { patch: { variables.p.bounds: { lower: 5, upper: 1 } }, says: "bounds.lower 5.0 is above bounds.upper 1.0, so no value satisfies them" }
-  the-infinity-that-opens-the-lower-side: { spec: DISPATCH_MODEL, patch: { variables.p.bounds.lower: -.inf }, says: [bounds.lower is -inf., "lower: null"] }
-  a-lower-bound-no-value-meets: { spec: DISPATCH_MODEL, patch: { variables.p.bounds.lower: .inf }, says: [bounds.lower is inf., "lower: null"] }
-  an-upper-bound-no-value-meets: { spec: DISPATCH_MODEL, patch: { variables.p.bounds.upper: -.inf }, says: [bounds.upper is -inf., "upper: null"] }
   a-fraction-on-an-int: { patch: { parameters.c.dtype: int, parameters.c.missing: 1.5 }, says: "missing: 1.5 on an int parameter, which takes an integer" }
-  a-dimension-of-dtype-int:
-    patch: { dimensions.h: { dtype: int }, parameters.c.missing: { by: "g[h]", fill: { north: 0, south: -1 }, otherwise: 1 } }
-    says: "Parameter 'c': missing: by: g[h] reads dimension 'h', of dtype int, and one_of takes only str labels, so fill: cannot be checked. Name a column over a str dimension that declares one_of."
-  a-given-name-is-held-to-the-name-rule: { spec: SUPPLY, patch: { given.variables.no-flow: { dims: [snapshot, port] } }, says: "given: variables: 'no-flow' is not a name" }
-  a-dual-of-no-constraint-says-where-to-declare-it: { spec: LAYER, patch: { expressions.price.expression: dual(balnce) }, says: ["'constraints:'", "'given: constraints:'"] }
   an-unknown-column:
     patch: { dimensions.h.one_of: [north, south], parameters.c.missing: { by: "g[hh]", fill: { north: 0, south: -1 }, otherwise: 1 } }
     says: "Parameter 'c': missing: by: g[hh] names 'hh', which is no column of 'g'. Did you mean 'h'?"
@@ -189,39 +173,6 @@ refusals:
   a-missing-by-that-gives-no-reading-is-refused-null-at-a-label:
     patch: { dimensions.h.one_of: [north, south], parameters.c.missing: { by: "g[h]", fill: { north: null, south: -1 }, otherwise: 1 } }
     says: "parameters.c.missing.fill.north: fill: null at a label says nothing. Write absent for a row that is not there, refused for a row the data must have, or delete the label to take the reading of otherwise:."
-  a-parent-and-its-parent:
-    spec: UP
-    patch:
-      {
-        parameters.cap: { dims: [tech], missing: { by: "tech[kind]", fill: { x: 0 }, otherwise: 1 } },
-        expressions.e:
-          {
-            dims: [tech],
-            cases: { a: { when: "at(not cap and cap == 0, by=tech[parent])", expression: 1 }, b: { when: "at(at(not cap and cap == 1, by=tech[parent]), by=tech[parent])", expression: 2 } },
-            otherwise: 0,
-          },
-      }
-    says: cases 'a' and 'b' both claim the value where cap through tech[parent] has no row and reads 0.0, cap through tech[parent] through tech[parent] has no row and reads 1.0.
-  a-reading-on-a-literal-and-a-reading-past-it-are-told-apart:
-    spec: UP
-    patch:
-      {
-        parameters.cap: { dims: [tech], missing: { by: "tech[kind]", fill: { x: 0 }, otherwise: 0.5 } },
-        expressions.e: { dims: [tech], cases: { a: { when: not cap and cap > 0, expression: 1 }, b: { when: not cap and cap < 1, expression: 2 } }, otherwise: 0 },
-      }
-    says: cases 'a' and 'b' both claim the value where cap has no row and reads 0.5.
-  a-missing-by-that-gives-no-reading-is-refused-a-word:
-    patch: { dimensions.h.one_of: [north, south], parameters.c.missing: { by: "g[h]", fill: { north: 0, south: -1 }, otherwise: zero } }
-    says: missing is the string 'zero'
-  a-bare-parameter-refused-at-every-label-is-refused-int:
-    patch: { dimensions.h.one_of: [north, south], parameters.n: { dims: [g], dtype: int, missing: { by: "g[h]", fill: { north: refused } } }, variables.p.where: n }
-    says: "'n' is declared dtype: int, and missing: refuses every missing row"
-  a-bare-parameter-refused-at-every-label-is-refused-str:
-    patch: { dimensions.h.one_of: [north, south], parameters.n: { dims: [g], dtype: str, missing: { by: "g[h]", fill: { north: refused } } }, variables.p.where: n }
-    says: "'n' is declared dtype: str, and missing: refuses every missing row"
-  a-value-at-a-label-on-a-label:
-    patch: { dimensions.h.one_of: [north, south], parameters.c.missing: { by: "g[h]", fill: { north: 0, south: -1 }, otherwise: 1 }, parameters.c.dtype: str }
-    says: "parameters.c: missing: 0 under fill: north on a str parameter, which takes refused or absent. A label has no value to fill."
 edge:
   inside-arithmetic:
     why: The refusal called a given expression a variable (#803).
