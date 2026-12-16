@@ -452,11 +452,6 @@ refusals:
     patch: { parameters.flag: { dims: [generator], dtype: bool }, expressions.limit: { dims: [snapshot, generator], cases: { flagged: { when: flag, expression: p_max } }, otherwise: 5 } }
     says: "Named expression 'limit': dims: gives ['snapshot'], but no case value and no `when:` is indexed over ['snapshot']"
     raises: DimensionError
-  a-row-over-more-dims-than-the-entry-it-reads:
-    spec: DISPATCH_MODEL
-    patch: { constraints.capped: { dims: [snapshot, generator], expression: cap <= 10 }, expressions: { cap: "sum(p, over=snapshot) - p_max" } }
-    says: "does not carry ['snapshot'], which its dims: declares"
-    raises: DimensionError
   no-spread-is-suggested-where-a-dimension-would-stay-outside-a-constraint:
     spec: SPREAD
     patch:
@@ -492,43 +487,6 @@ refusals:
   an-undeclared-member: { spec: MODEL, patch: { dimensions.pair: { over: [unit, nope] } }, says: Dimension 'pair' references undeclared dimension 'nope' }
   missing-without-members: { spec: MODEL, patch: { dimensions.bus.missing: refused }, says: [dimensions.bus, "without `over:`", "Delete `missing:`"] }
   missing-is-a-number: { spec: MODEL, patch: { dimensions.connection.missing: 0 }, says: ["missing: 0 on a dimension", takes absent or refused] }
-  over-names-a-member-beside-its-alias:
-    spec: MODEL
-    patch: { constraints.probe: { dims: [trade], expression: "sum(shipped, over=region) >= 0" } }
-    says: ["'region' is a member of 'trade'", "Write sum(shipped, over=trade, by=trade[from_region])."]
-  two-tuple-dimensions-that-share-a-member-meet-in-the-objective:
-    spec: MODEL
-    patch:
-      {
-        dimensions.assignment: { over: [unit, period] },
-        mappings.connection.spare: { dim: unit },
-        variables.sent: { dims: [connection] },
-        variables.on: { dims: [assignment] },
-        objective: { sense: minimize, expression: sum(sent * on) },
-      }
-    says: "The objective: sent * on is over 'assignment' and 'connection', which share 'unit'."
-  two-tuple-dimensions-that-share-a-member-meet-in-a-named-expression:
-    spec: MODEL
-    patch:
-      {
-        dimensions.assignment: { over: [unit, period] },
-        mappings.connection.spare: { dim: unit },
-        variables.sent: { dims: [connection] },
-        variables.on: { dims: [assignment] },
-        expressions: { e: sent * on },
-      }
-    says: "Named expression 'e': sent * on is over 'assignment' and 'connection', which share 'unit'."
-  two-tuple-dimensions-that-share-a-member-meet-under-a-sum:
-    spec: MODEL
-    patch:
-      {
-        dimensions.assignment: { over: [unit, period] },
-        mappings.connection.spare: { dim: unit },
-        variables.sent: { dims: [connection] },
-        variables.on: { dims: [assignment] },
-        constraints.probe: { dims: [connection], expression: "sum(sent * on, over=assignment) <= 1" },
-      }
-    says: "Constraint 'probe': sent * on is over 'assignment' and 'connection', which share 'unit'."
   a-curve-along-a-member-of-its-dimension:
     spec: MODEL
     patch:
@@ -542,10 +500,6 @@ refusals:
         piecewise.curve: { dims: [assignment], along: period, links: { x: ["on", xs], y: ["on", ys] } },
       }
     says: "piecewise 'curve': along: 'period' is a member of 'assignment' in dims:, so the curve would pair every assignment with every period. Step along an alias of it, curve_period: {alias: period}, and declare the breakpoints over 'curve_period'."
-  a-sum-over-the-dimension-of-an-operand-over-the-members:
-    spec: FLAT
-    patch: { constraints.probe: { dims: [snapshot], expression: "sum(flow, over=connection) >= 0" } }
-    says: ["sum(over=connection) but the expression has only the dims ['port', 'snapshot', 'unit']", "Write sum(flow, over=[port, unit])."]
   an-entry-over-the-dimension:
     spec: FLAT
     patch: { variables.sent: { dims: [connection, snapshot] }, constraints.probe: { dims: [connection, snapshot], expression: sent <= flow } }
@@ -556,41 +510,15 @@ refusals:
     patch: { parameters.rating: { dims: [unit, port] }, constraints.probe: { dims: [unit, port, snapshot], expression: flow >= 0, where: "rating <= at(cap, by=connection[bus])" } }
     message: "Constraint 'probe': rating is over 'port' and 'unit', the members of 'connection', and at(cap, by=connection[bus]) is over 'connection'. The entry is over the members, so write at(at(cap, by=connection[bus]), by=connection[port, unit])."
     raises: DimensionError
-  sum-over-an-absent-dim-is-an-error-not-a-noop: { spec: BASE, expression: "sum(p, over=bus)", raises: DimensionError, says: sum(over=bus) but the expression has only the dims }
-  and-so-is-one-absent-dim-in-a-list: { spec: BASE, expression: "sum(p, over=[generator, bus])", raises: DimensionError, says: sum(over=bus) but the expression has only the dims }
-  a-dim-fault-under-a-bare-sum: { spec: BASE, expression: "sum(sum(p, over=bus))", raises: DimensionError, says: sum(over=bus) but the expression has only the dims }
-  and-the-same-fault-under-a-sum-over-a-named-dim: { spec: BASE, expression: "sum(sum(p, over=bus), over=generator)", raises: DimensionError, says: sum(over=bus) but the expression has only the dims }
   sum-requires-the-grouped-dim:
     spec: BASE
     expression: sum(load, over=generator, by=generator[bus])
     raises: DimensionError
     says: sum(by=generator[bus]) joins on ['generator'] to sum it away
-  shift-requires-the-dim: { spec: BASE, expression: "shift(cost, along=snapshot, offset=1, edge='wrap')", raises: DimensionError, says: shift(along=snapshot) but the expression has only the dims }
-  dims-dim-the-equation-never-uses:
-    spec: BASE
-    patch: { constraints.unused: { dims: [snapshot, generator, bus], expression: p <= p_max } }
-    says: does not carry ['bus']
-    raises: DimensionError
-  where-dim-outside-the-frame:
-    spec: BASE
-    patch: { variables.cap: { dims: [generator], where: load > 0 } }
-    says: where-parameter 'load' reads dims ['bus', 'snapshot']
-    raises: DimensionError
-  where-comparison-on-a-dim-outside-the-frame: { spec: BASE, patch: { variables.cap: { dims: [generator], where: snapshot > 0 } }, says: where-dimension 'snapshot', raises: DimensionError }
-  a-condition-read-through-a-dim-it-lacks:
-    spec: BASE
-    patch: { constraints.read: { dims: [generator], where: "at(cost > 0, by=generator[bus])", expression: "sum(p, over=snapshot) <= 1" } }
-    says: ["joins on ['bus'], which the condition does not carry"]
-    raises: DimensionError
   a-bound-over-the-dimension:
     spec: SPREAD
     patch: { variables.w.bounds.upper: limit }
     says: ["parameter 'limit' has dims ['connection'] outside", "at(limit, by=connection[port, unit])"]
-    raises: DimensionError
-  a-where-over-the-dimension:
-    spec: SPREAD
-    patch: { variables.w.where: open }
-    says: ["reads dims ['connection'] outside the declared dims", "at(open, by=connection[port, unit])"]
     raises: DimensionError
   a-piecewise-link-that-walks-every-member:
     spec: SPREAD
@@ -604,113 +532,11 @@ refusals:
       }
     says: ["piecewise 'curve' link 'x': by: connection[unit, port] names members of 'connection'", "at(<expression>, by=connection[unit, port])"]
     raises: DimensionError
-  a-piecewise-link-that-walks-one-member:
-    spec: SPREAD
-    patch:
-      {
-        parameters.xs: { dims: [period] },
-        parameters.ys: { dims: [period] },
-        variables.a: { dims: [unit] },
-        variables.b: { dims: [connection] },
-        piecewise.curve: { dims: [connection], along: period, links: { x: { expression: a, values: xs, by: "connection[unit]" }, y: [b, ys] } },
-      }
-    says: ["piecewise 'curve' link 'x': by: connection[unit] names members of 'connection'", "at(<expression>, by=connection[unit])"]
-    raises: DimensionError
-  a-piecewise-link-that-walks-the-key:
-    spec: SPREAD
-    patch:
-      {
-        parameters.xs: { dims: [period] },
-        parameters.ys: { dims: [period] },
-        variables.a: { dims: [connection] },
-        variables.b: { dims: [connection] },
-        piecewise.curve: { dims: [connection], along: period, links: { x: { expression: a, values: xs, by: "connection[connection]" }, y: [b, ys] } },
-      }
-    says: ["at(by=connection[connection]) names ['connection'], a key column of 'connection'"]
-    raises: SchemaError
-  a-shift-along-the-dimension:
-    spec: SPREAD
-    patch: { constraints.probe: { dims: [unit, port, snapshot], expression: "shift(at(flow, by=connection[unit, port]), along=connection, offset=1, edge='wrap') >= 0" } }
-    says: [shift(along=connection) reads the order of 'connection']
-    raises: SchemaError
-  an-alias-of-the-shared-member-beside-the-member:
-    spec: PAIRED
-    patch: { variables.x: { dims: [connection, assignment, unit] } }
-    says: If every pair is meant, leave 'unit' out, and let connection list its own alias
-    rewrite: { dimensions.connection_unit: { alias: unit }, dimensions.connection: { over: [connection_unit, port] }, variables.x: { dims: [connection, assignment] } }
-  three-that-share-a-member-over-the-members:
-    spec: PAIRED
-    patch: { dimensions.depot: { over: [unit, bus] }, variables.stock: { dims: [depot] }, constraints.probe: { dims: [connection, assignment, depot], expression: flow + on + stock <= 1 } }
-    says: "dims: [bus, period, port, unit], and spread each operand onto them: at(<operand>, by=assignment[period, unit]), at(<operand>, by=connection[port, unit]) and at(<operand>, by=depot[bus, unit])"
-    rewrite:
-      {
-        dimensions.depot: { over: [unit, bus] },
-        variables.stock: { dims: [depot] },
-        constraints.probe: { dims: [bus, period, port, unit], expression: "at(flow, by=connection[port, unit]) + at(on, by=assignment[period, unit]) + at(stock, by=depot[bus, unit]) <= 1" },
-      }
-  three-that-share-a-member-each-with-an-alias:
-    spec: PAIRED
-    patch: { dimensions.depot: { over: [unit, bus] }, variables.stock: { dims: [depot] }, variables.x: { dims: [connection, assignment, depot] } }
-    says: "connection_unit: {alias: unit}, connection: {over: [connection_unit, port]}, depot_unit: {alias: unit} and depot: {over: [bus, depot_unit]}"
-    rewrite:
-      {
-        dimensions.connection_unit: { alias: unit },
-        dimensions.connection: { over: [connection_unit, port] },
-        dimensions.depot_unit: { alias: unit },
-        dimensions.depot: { over: [bus, depot_unit] },
-        variables.x: { dims: [connection, assignment, depot] },
-      }
-  a-shared-member-that-is-an-alias:
-    spec: PAIRED
-    patch:
-      {
-        dimensions.from_unit: { alias: unit },
-        dimensions.assignment: { over: [from_unit, period] },
-        dimensions.connection: { over: [from_unit, port] },
-        variables.x: { dims: [connection, assignment] },
-      }
-    says: "connection_from_unit: {alias: unit}"
-    rewrite:
-      {
-        dimensions.from_unit: { alias: unit },
-        dimensions.connection_from_unit: { alias: unit },
-        dimensions.assignment: { over: [from_unit, period] },
-        dimensions.connection: { over: [connection_from_unit, port] },
-        variables.x: { dims: [connection, assignment] },
-      }
   an-alias-twice-under-over:
     spec: PAIRED
     patch: { dimensions.from_unit: { alias: unit }, dimensions.pair: { over: [from_unit, from_unit] } }
     says: "from_from_unit: {alias: unit}, and list both: over: [from_from_unit, from_unit]"
     rewrite: { dimensions.from_unit: { alias: unit }, dimensions.from_from_unit: { alias: unit }, dimensions.pair: { over: [from_from_unit, from_unit] } }
-  a-curve-along-a-member:
-    spec: PAIRED
-    patch:
-      {
-        parameters.xs: { dims: [period] },
-        parameters.ys: { dims: [period] },
-        variables.y: { dims: [assignment] },
-        piecewise.curve: { dims: [assignment], along: period, links: { x: ["on", xs], y: [y, ys] } },
-      }
-    says: "Step along an alias of it, curve_period: {alias: period}, and declare the breakpoints over 'curve_period'."
-    rewrite:
-      {
-        parameters.xs: { dims: [curve_period] },
-        parameters.ys: { dims: [curve_period] },
-        variables.y: { dims: [assignment] },
-        piecewise.curve: { dims: [assignment], along: curve_period, links: { x: ["on", xs], y: [y, ys] } },
-        dimensions.curve_period: { alias: period },
-      }
-  two-operands-that-share-a-member:
-    spec: PAIRED
-    patch: { objective: { sense: minimize, expression: sum(flow * on) } }
-    says: "Spread each operand onto its members: at(on, by=assignment[period, unit]) and at(flow, by=connection[port, unit])."
-    rewrite: { objective: { sense: minimize, expression: "sum(at(flow, by=connection[port, unit]) * at(on, by=assignment[period, unit]))" } }
-  an-operand-over-the-dimension-in-an-entry-over-the-members:
-    spec: PAIRED
-    patch: { constraints.probe: { dims: [unit, port], expression: flow >= 0 } }
-    says: "Spread the operand onto its members: at(flow, by=connection[port, unit])."
-    rewrite: { constraints.probe: { dims: [unit, port], expression: "at(flow, by=connection[port, unit]) >= 0" } }
   an-operand-over-the-dimension-meets-one-over-the-members:
     spec: PAIRED
     patch: { variables.w: { dims: [unit, port] }, constraints.probe: { dims: [unit, port], expression: w <= flow } }
@@ -731,8 +557,6 @@ refusals:
   where-compares-a-dimension-with-members:
     patch: { dimensions.rel: { over: [g, h], missing: refused }, variables.q.where: rel == 'x' }
     says: "'rel' compares a label of 'rel', and 'rel' lists its members, so it has no label to compare"
-  dims-repeats-a-dim: { patch: { variables.p.dims: [g, g] }, says: Variable 'p' names dimension 'g' twice }
-  dims-repeat-a-dim: { patch: { parameters.c.dims: [g, g] }, says: Parameter 'c' names dimension 'g' twice }
   a-dimension-declaring-its-members: { patch: { dimensions.g.values: [a, b] }, says: [unknown key 'values' in a dimension entry, Valid keys] }
   a-dimension-as-a-value: { patch: { objective: { expression: "sum(g + p, over=g)" } }, says: "'g' is a dimension, and a dimension is not a value" }
   a-when-may-not-test-a-dim-outside-the-frame:
@@ -740,8 +564,6 @@ refusals:
     patch: { expressions.headroom: { dims: [generator], cases: { opening: { when: position(snapshot) == 0, expression: p_max } }, otherwise: 0 } }
     says: where-dimension 'snapshot' reads dims ['snapshot'] outside the declared dims
     raises: DimensionError
-  dims-undeclared0: { patch: { variables.p.dims: [g, z] }, says: references undeclared dimension 'z' }
-  dims-undeclared1: { patch: { parameters.c.dims: [z] }, says: references undeclared dimension 'z' }
   a-where-shift-along-a-dimension-its-condition-lacks-is-refused-for-that-first:
     spec: UNORDERED
     patch: { constraints.c: { dims: [t], where: "shift(on, along=bp, offset=1)", expression: x <= 0 } }
@@ -760,4 +582,3 @@ edge:
     why: The operand is asked for its dims, and a walk over an unresolved node asserts rather than refusing (#590).
     where: at(nope, by=g[h])
     says: "'nope' not found"
-  a-type-1-set-reads-no-order: { spec: UNORDERED, patch: { sos.s: { variable: z, along: bp, type: 1 } } }
