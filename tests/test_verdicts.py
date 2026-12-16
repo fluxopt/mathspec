@@ -36,23 +36,23 @@ is over, `rewrite` is the patch the refusal suggests, which loads, and the rest 
 searched for in it, as `pytest.raises(match=...)` searches."""
 REFUSAL = frozenset({'says', 'matches', 'unsaid', 'message', 'raises'})
 TIERS = ('contract', 'refusals', 'edge')
-"""A row's tier, as the classes of a test module name it: what the page promises, what it refuses, and its edge cases."""
+"""A row's tier, as the classes of a test module name it: what the page promises, what it refuses, and its edge cases.
+`-k Contract`, `-k Refusals` and `-k EdgeCases` select one tier across the suite, rows and tests alike."""
 
 
-def _entries() -> list[Any]:
+def _entries(tier: str) -> list[Any]:
     entries = []
     for path in sorted((ROOT / 'tests' / 'verdicts').glob('*.yaml')):
         document = read_yaml(path)
-        assert set(document) <= {'models', *TIERS}, f'{path.name} holds a section the runner does not read'
+        assert set(document) <= set(TIERS), f'{path.name} holds a section the runner does not read'
         overridden = _overridden(path.read_text(encoding='utf-8'))
         assert not overridden, (
             f'{path.name}: a `<<:` merge sets {overridden}, and the row sets it again. Write the row out.'
         )
-        for tier in TIERS:
-            for name, entry in (document.get(tier) or {}).items():
-                label = f'{path.stem}/{tier}/{name}'
-                _checked(label, entry)
-                entries.append(pytest.param(path.stem, entry, id=label))
+        for name, entry in (document.get(tier) or {}).items():
+            label = f'{path.stem}/{tier}/{name}'
+            _checked(label, entry)
+            entries.append(pytest.param(path.stem, entry, id=label))
     return entries
 
 
@@ -154,9 +154,22 @@ def verdict(module: str, entry: dict[str, Any]) -> None:
         _load(fixtures.varied(model, **entry['rewrite']), entry)
 
 
-@pytest.mark.parametrize(('module', 'entry'), _entries())
-def test_a_verdict(module: str, entry: dict[str, Any]):
-    verdict(module, entry)
+class TestContract:
+    @pytest.mark.parametrize(('module', 'entry'), _entries('contract'))
+    def test_a_verdict(self, module: str, entry: dict[str, Any]):
+        verdict(module, entry)
+
+
+class TestRefusals:
+    @pytest.mark.parametrize(('module', 'entry'), _entries('refusals'))
+    def test_a_verdict(self, module: str, entry: dict[str, Any]):
+        verdict(module, entry)
+
+
+class TestEdgeCases:
+    @pytest.mark.parametrize(('module', 'entry'), _entries('edge'))
+    def test_a_verdict(self, module: str, entry: dict[str, Any]):
+        verdict(module, entry)
 
 
 def _page(root: Path, text: str) -> None:
@@ -184,15 +197,15 @@ def test_a_row_that_claims_nothing_is_refused(tmp_path: Path, monkeypatch: pytes
     _page(tmp_path, f'refusals:\n  row: {row}\n')
     monkeypatch.setattr(sys.modules[__name__], 'ROOT', tmp_path)
     with pytest.raises(AssertionError, match='named/refusals/row'):
-        _entries()
+        _entries('refusals')
 
 
 def test_a_merge_the_row_overrides_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """`<<:` let the row's own key win without a word, so a merged `says:` could be emptied unseen."""
-    _page(tmp_path, 'models:\n  base: &base { says: the base }\nrefusals:\n  row: { <<: *base, says: other }\n')
+    _page(tmp_path, 'refusals:\n  base: &base { patch: {}, says: the base }\n  row: { <<: *base, says: other }\n')
     monkeypatch.setattr(sys.modules[__name__], 'ROOT', tmp_path)
     with pytest.raises(AssertionError, match=r"\['says'\]"):
-        _entries()
+        _entries('refusals')
 
 
 def test_a_rewrite_meets_the_expression_that_was_refused():
