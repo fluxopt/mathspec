@@ -172,7 +172,7 @@ refusals:
   a-width-that-is-an-expression: { patch: { objective: { expression: "sum(sum_back(p, along=g, window=2 * 1), over=g)" } }, says: sum_back(window=) takes a number or the name of an integer parameter }
   a-flag-on-a-number: { patch: { parameters.c.dtype: float, parameters.c.missing: true }, says: "missing: true on a float parameter, which takes a number" }
   a-number-on-a-flag: { patch: { parameters.c.dtype: bool, parameters.c.missing: 1 }, says: "missing: 1 on a bool parameter, which takes true or false" }
-  a-flag-on-a-number-2:
+  a-flag-on-a-number-under-fill:
     patch: { dimensions.h.one_of: [north, south], parameters.c.missing: { by: "g[h]", fill: { north: true, south: -1 }, otherwise: 1 } }
     says: "parameters.c: missing: true under fill: north on a float parameter, which takes a number. Write 1 or 0."
   a-label-as-a-value: { patch: { mappings.g.second: { dim: h, missing: h1 } }, says: "missing: h1 on a mapping" }

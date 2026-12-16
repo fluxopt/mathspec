@@ -388,7 +388,7 @@ objective: { sense: minimize, expression: "sum(op_cost, over=snapshot)" }
 """The curve of `examples/sos.yaml`, as a dict a test can vary."""
 
 
-PAIRS = Path(__file__).parent / 'expand'
+EXPANSIONS = Path(__file__).parent / 'expand'
 """One directory per rule: a `before.yaml`, and the `after.yaml` it expands to,
 written by hand. A name ending in `-piecewise` or `-sos` asks for that kind
 alone, and any other name asks for both."""
@@ -1290,7 +1290,7 @@ class TestEdgeCases:
             (VariableReference('pick_seg', dims=('g',)), 'g', 2)
         ], 'one window over the segment of the member and the one before it'
 
-    @pytest.mark.parametrize('case', sorted(PAIRS.iterdir()), ids=lambda case: case.name)
+    @pytest.mark.parametrize('case', sorted(EXPANSIONS.iterdir()), ids=lambda case: case.name)
     def test_a_model_expands_to_the_file_written_beside_it(self, case: Path):
         kinds = [kind for kind in ('piecewise', 'sos') if case.name.endswith(f'-{kind}')]
         expanded = to_spec(case / 'before.yaml').expand(*kinds)

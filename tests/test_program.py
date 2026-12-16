@@ -206,7 +206,7 @@ def kinds() -> tuple[set[str], set[str]]:
     return reached, declared
 
 
-BASE = raw_of("""
+UNIT_HOURS = raw_of("""
 dimensions:
   h: { dtype: int, ordered: true }
   u: { dtype: str, ordered: true }
@@ -220,7 +220,7 @@ objective: { sense: minimize, expression: sum(p * cost) }
 
 
 def _verdict(dimension: str = 'h', **patch: Any):
-    return to_spec({**BASE, **patch}).program.separability[dimension]
+    return to_spec({**UNIT_HOURS, **patch}).program.separability[dimension]
 
 
 def _rows(expression: str, *, dims: list[str] | None = None, **fields: Any) -> dict[str, Any]:
@@ -685,9 +685,9 @@ def test_resolving_a_name_nothing_waits_on_is_refused():
 
 
 def test_a_sum_over_a_lookup_is_a_sum_and_a_lookup_not_a_grouping():
-    variables = {**BASE['variables'], 'q': {'dims': ['h', 'zone'], 'bounds': {'lower': 0}}}
+    variables = {**UNIT_HOURS['variables'], 'q': {'dims': ['h', 'zone'], 'bounds': {'lower': 0}}}
     rows = _rows('sum(at(q, by=u[zone]), over=u) <= budget', dims=['h'])
-    program = to_spec({**BASE, 'variables': variables, **rows}).program
+    program = to_spec({**UNIT_HOURS, 'variables': variables, **rows}).program
     assert list(program.separability['u'].coupled.values()) == [
         'sums over u (use sum_back(window=n) for a rolling sum)'
     ], 'the sum over u is a plain sum, reported as one'
@@ -711,7 +711,7 @@ def test_a_mask_counting_a_position_is_reported_and_not_refused():
 
 def test_a_grouping_that_sums_the_axis_away_couples_it():
     program = to_spec(
-        {**BASE, 'constraints': {'z': {'dims': ['h', 'zone'], 'expression': 'sum(p, over=u, by=u[zone]) <= cap'}}}
+        {**UNIT_HOURS, 'constraints': {'z': {'dims': ['h', 'zone'], 'expression': 'sum(p, over=u, by=u[zone]) <= cap'}}}
     ).program
     verdict = program.separability['u']
     assert not verdict.windowable, 'the grouping sums u away, so a window of u is a different sum'
@@ -722,15 +722,21 @@ def test_a_grouping_that_sums_the_axis_away_couples_it():
 
 
 def test_every_declared_axis_has_a_verdict_and_nothing_else_does():
-    program = to_spec({**BASE, **_rows('p >= 0')}).program
+    program = to_spec({**UNIT_HOURS, **_rows('p >= 0')}).program
     assert sorted(program.separability) == sorted(program.dimensions), 'every declared axis is answered for'
     assert program.separability['zone'].windowable, 'an axis no construct mentions is trivially windowable'
     with pytest.raises(KeyError):
         program.separability['hh']
 
 
+@pytest.mark.parametrize('dimension', ['t', 'g', 'zone'])
+def test_every_node_a_program_can_carry_gets_a_verdict_without_raising(dimension):
+    verdict = to_spec(FIXTURE).program.separability[dimension]
+    assert isinstance(verdict.ahead, int), 'a verdict comes back for every axis of the widest model there is'
+
+
 def test_a_reduction_over_several_axes_couples_every_one_of_them():
-    program = to_spec({**BASE, 'constraints': {'all': {'dims': [], 'expression': 'sum(p) <= budget'}}}).program
+    program = to_spec({**UNIT_HOURS, 'constraints': {'all': {'dims': [], 'expression': 'sum(p) <= budget'}}}).program
     assert not program.separability['h'].windowable, 'the reduction sums h away'
     assert not program.separability['u'].windowable, 'and u, in the same node'
 

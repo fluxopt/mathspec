@@ -10,7 +10,7 @@ contract:
   a-variable-missing-outside-what-the-variable-takes-is-refused-integer:
     patch: { variables.p.where: c, variables.p.domain: integer, variables.p.missing: 1.5 }
     says: "missing: 1.5 on an integer variable, which takes an integer"
-  a-named-expression-2:
+  a-divisor-that-reads-a-missing-row-as-zero-is-refused-in-a-named-expression:
     patch: { parameters.c.missing: 0, expressions: { share: p / c } }
     says: ["contains 'c', which is declared missing: 0, so a missing row of 'c' makes the divisor 0", "Declare missing: refused, absent, or a value other than 0"]
   a-divisor-that-reads-a-missing-row-as-zero-is-refused-negated:

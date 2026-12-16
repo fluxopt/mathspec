@@ -224,7 +224,7 @@ refusals:
     spec: COMMITTED
     patch: { dimensions.period: { dtype: int }, variables.running.dims: [status_entity, snapshot, period] }
     says: "activity 'running' is over ['period'] after the lookup, which is not in dims: ['converter', 'snapshot']"
-  a-walk-naming-no-column-2:
+  an-activity-walk-naming-no-column:
     spec: COMMITTED
     patch: { piecewise.curve.activity: "at(running, by=converter)" }
     says: "piecewise 'curve' activity: at(by=converter) names the dimension and none of its columns"
@@ -232,7 +232,7 @@ refusals:
     spec: COMMITTED
     patch: { piecewise.curve.activity: "at(running, by=bp_p[converter])" }
     says: "piecewise 'curve' activity: at(by=bp_p[...]) does not name a dimension"
-  a-walk-naming-a-column-the-dimension-lacks-2:
+  an-activity-walk-naming-a-column-the-dimension-lacks:
     spec: COMMITTED
     patch: { piecewise.curve.activity: "at(running, by=converter[snapshot])" }
     says: at(by=converter[snapshot]) names ['snapshot'], which is no column of 'converter'

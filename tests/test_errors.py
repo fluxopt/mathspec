@@ -7,8 +7,7 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
-from typing import get_args
+from typing import TYPE_CHECKING, get_args
 
 import pytest
 
@@ -17,6 +16,9 @@ from mathspec._boundedness import unbounded_notes
 from mathspec._operators import BUILTIN_NAMES
 from mathspec.program import AdviceKind
 from tests.fixtures import EXAMPLES, SMALL_MODEL, raw_of, spec_of, varied
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 TARGET_ONLY = varied(
     SMALL_MODEL, variables={'p': {'dims': ['g']}}, objective={'sense': 'minimize', 'expression': 'sum(p * c)'}
@@ -81,9 +83,6 @@ REPORTED_ONLY = {'dual'}
 """`dual` is refused in any objective, and boundedness walks the objective —
 so its `Dual` leaf never reaches `_walk`, and carries no variable to hand a
 sign to in any case. Exempt, not a missing case."""
-
-
-FIXTURE = Path(__file__).resolve().parent / 'fixtures' / 'every_program_node.yaml'
 
 
 CURVED = varied(
@@ -241,11 +240,6 @@ class TestEdgeCases:
         assert [(a.kind, a.subject) for a in advice] == [('unbounded', 'v'), ('unbounded', 'w')], (
             'one piece of advice per variable, in objective order'
         )
-
-    @pytest.mark.parametrize('dimension', ['t', 'g', 'zone'])
-    def test_every_node_a_program_can_carry_gets_a_verdict_without_raising(self, dimension):
-        verdict = to_spec(FIXTURE).program.separability[dimension]
-        assert isinstance(verdict.ahead, int), 'a verdict comes back for every axis of the widest model there is'
 
     @pytest.mark.parametrize(
         'arrive',

@@ -233,7 +233,7 @@ refusals:
     spec: tests/expand/curve-lp-points/before.yaml
     patch: { dimensions.kind: { one_of: [end] }, parameters.x_bp.missing: { by: "bp[kind]", fill: { end: 0 } }, mappings.bp.kind: { dim: kind } }
     says: "parameter 'x_bp' reads a missing row as refused under otherwise:, and it is a values parameter of piecewise 'curve' under where: 'x_bp', which sets where each curve ends. Write absent, or a value of its dtype, under that key."
-  a-label-and-otherwise-2:
+  a-curve-end-refused-under-a-label-and-otherwise:
     spec: tests/expand/curve-lp-points/before.yaml
     patch: { dimensions.kind: { one_of: [end] }, parameters.x_bp.missing: { by: "bp[kind]", fill: { end: refused }, otherwise: refused }, mappings.bp.kind: { dim: kind } }
     says: "parameter 'x_bp' reads a missing row as refused under fill: end and otherwise:, and it is a values parameter of piecewise 'curve' under where: 'x_bp', which sets where each curve ends. Write absent, or a value of its dtype, under each of them."
@@ -284,7 +284,7 @@ refusals:
     raises: DimensionError
   a-boolean-is-still-not-an-expression: { patch: { expressions.always: { expression: true } }, says: valid string, raises: SchemaError }
 edge:
-  a-dimension-name-2:
+  an-uncalled-macro-template-is-refused-by-the-signature-whatever-the-value-a-dimension-name:
     why: "A macro nothing calls is checked too: #441's refusal reaches the template, by the same signature."
     patch: { macros.m: { args: [x], template: "shift(x, along=g, offset=1, foo=g)" } }
     message: "Macro 'm': shift() expects shift(<expr>, along=<dim>, offset=<n>[, edge='wrap'|<number>][, within=<dimension>[<column>]])"
@@ -300,7 +300,7 @@ edge:
     why: "A macro nothing calls is checked too: #441's refusal reaches the template, by the same signature."
     patch: { macros.m: { args: [x], template: "shift(x, along=g, offset=1, foo=3)" } }
     message: "Macro 'm': shift() expects shift(<expr>, along=<dim>, offset=<n>[, edge='wrap'|<number>][, within=<dimension>[<column>]])"
-  a-parameter-name-2:
+  an-uncalled-macro-template-is-refused-by-the-signature-whatever-the-value-a-parameter-name:
     why: "A macro nothing calls is checked too: #441's refusal reaches the template, by the same signature."
     patch: { macros.m: { args: [x], template: "shift(x, along=g, offset=1, foo=k)" } }
     message: "Macro 'm': shift() expects shift(<expr>, along=<dim>, offset=<n>[, edge='wrap'|<number>][, within=<dimension>[<column>]])"

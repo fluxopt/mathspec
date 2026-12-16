@@ -11,7 +11,6 @@ import itertools
 import operator
 import random
 from dataclasses import fields, is_dataclass, replace
-from functools import partial
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -119,7 +118,7 @@ RAMPING: dict[str, Any] = {
 }
 
 
-STORAGE_CASES = raw_of("""
+STORAGE_ATOMS = raw_of("""
 dimensions: { snapshot: { dtype: int, ordered: true }, storage: { ordered: true }, period: { dtype: int } }
 mappings: { snapshot: { period: { dim: period } } }
 parameters:
@@ -158,7 +157,7 @@ technology reads it at its parent through `parent`, so one read can sit inside a
 `is_a` is one condition a case can test at a technology and read through a mapping."""
 
 
-TECH_FLEET: dict[str, Any] = {
+TECHNOLOGIES: dict[str, Any] = {
     'dimensions': {'unit': {}, 'tech': {}},
     'conditions': {'is_a': {'condition': "kind == 'a'"}},
     'mappings': {'unit': {'tech': SOME_TECH, 'backup': SOME_TECH}, 'tech': {'parent': SOME_TECH}},
@@ -170,7 +169,7 @@ TECH_FLEET: dict[str, Any] = {
 
 @pytest.fixture(scope='module')
 def spec() -> Spec:
-    return to_spec(STORAGE_CASES)
+    return to_spec(STORAGE_ATOMS)
 
 
 def refusals(spec: Spec, cases: dict[str, str]) -> list[str]:
@@ -354,9 +353,6 @@ CASES: dict[str, str] = {'lossless': 'efficiency == 1', 'not_given': 'not effici
 
 
 WEIGHTED_SUM = {'args': ['array', 'weights'], 'kwargs': ['over'], 'template': 'sum(array * weights, over=over)'}
-
-
-dispatch_with = partial(spec_of, DISPATCH_MODEL)
 
 
 def _resolved(text, ns):
@@ -547,7 +543,7 @@ class TestContract:
             pytest.param({'kept': 'line[bus0] != line[bus1]', 'left_out': 'not line[bus0]'}, NETWORK, id='two-columns'),
             pytest.param(
                 {'later': 'snapshot[period] != 2030', 'left_out': 'not snapshot[period]'},
-                varied(STORAGE_CASES, **{'mappings.snapshot.period.missing': 'absent'}),
+                varied(STORAGE_ATOMS, **{'mappings.snapshot.period.missing': 'absent'}),
                 id='a-number',
             ),
         ],
@@ -587,7 +583,7 @@ class TestContract:
     )
     def test_reads_that_can_reach_two_labels_still_overlap(self, cases: dict[str, str], witness: str):
         """`at(<condition>, by=d[c])` reads one row of `d`, so two reads through one `by=` reach one label."""
-        [refusal] = refusals(to_spec(TECH_FLEET), cases)
+        [refusal] = refusals(to_spec(TECHNOLOGIES), cases)
         assert witness in refusal
 
     @pytest.mark.parametrize(
@@ -676,7 +672,7 @@ class TestContract:
         ],
     )
     def test_a_call_expands_to_core_ast(self, expressions, macros, call, expected):
-        ns = Namespace(dispatch_with(expressions=expressions, macros=macros))
+        ns = Namespace(spec_of(DISPATCH_MODEL, expressions=expressions, macros=macros))
         assert _bodies(_resolved(call, ns)) == _resolved(expected, ns)
 
     @pytest.mark.parametrize(
@@ -693,7 +689,7 @@ class TestContract:
     def test_a_formal_inside_a_list_binds_a_name_or_a_list_of_names(self, call, match):
         macros = {'tot': {'args': ['x'], 'kwargs': ['d'], 'template': 'sum(x, over=[d, snapshot])'}}
         with pytest.raises(LanguageError, match=match):
-            expression_of(call, Namespace(dispatch_with(macros=macros)), 'expression')
+            expression_of(call, Namespace(spec_of(DISPATCH_MODEL, macros=macros)), 'expression')
 
     def test_merge_adds_the_terms_by_name_in_the_order_given_and_keeps_them(self):
         composed = merge([FLEET, DEMAND, BALANCE])
@@ -780,7 +776,7 @@ class TestContract:
     )
     def test_a_macro_called_with_the_wrong_number_of_arguments_is_refused(self, call, match):
         with pytest.raises(LanguageError, match=match):
-            expression_of(call, Namespace(dispatch_with(macros={'ws': WEIGHTED_SUM})), 'expression')
+            expression_of(call, Namespace(spec_of(DISPATCH_MODEL, macros={'ws': WEIGHTED_SUM})), 'expression')
 
     def test_two_cases_may_not_claim_one_coordinate(self):
         cases = {
@@ -820,7 +816,7 @@ class TestContract:
     )
     def test_reads_through_one_row_are_told_apart_by_what_they_read(self, cases: dict[str, str]):
         """A unit's technology has one kind, so the two cases claim no unit together."""
-        assert refusals(to_spec(TECH_FLEET), cases) == [], 'one row of unit[tech] reaches one kind'
+        assert refusals(to_spec(TECHNOLOGIES), cases) == [], 'one row of unit[tech] reaches one kind'
 
     def test_a_pair_that_cannot_be_decided_is_refused_as_an_overlap_is(self):
         """`snapshot` declares no `values:`, so 0 and -1 are one row on a one-member axis."""
@@ -964,7 +960,7 @@ class TestRefusals:
         assert 'Write the bare name, or `not cyclic`' in refusal
 
     def test_a_missing_row_compares_as_the_value_it_reads_as(self):
-        spec = to_spec(varied(STORAGE_CASES, **{'parameters.efficiency': {'dims': ['storage'], 'missing': 1}}))
+        spec = to_spec(varied(STORAGE_ATOMS, **{'parameters.efficiency': {'dims': ['storage'], 'missing': 1}}))
         [refusal] = refusals(spec, CASES)
         assert 'efficiency has no row' in refusal, 'the witness is the missing row'
         assert 'absent' not in refusal, 'the witness does not use the name of a reading for a missing row'
@@ -1038,17 +1034,17 @@ class TestRefusals:
         with pytest.raises(
             LanguageError, match=rf'circular expression reference: {chain}\. Remove one reference\.$'
         ) as exc:
-            dispatch_with(expressions=expressions, macros=macros)
+            spec_of(DISPATCH_MODEL, expressions=expressions, macros=macros)
         assert str(exc.value).count('circular') == 1, 'the cycle is reported once, where it closes'
 
     def test_a_refusal_names_its_context_once(self):
         with pytest.raises(LanguageError) as exc:
-            dispatch_with(expressions={'a': 'a + 1'})
+            spec_of(DISPATCH_MODEL, expressions={'a': 'a + 1'})
         assert str(exc.value).count("Named expression 'a'") == 1, 'the context is prefixed once, not once per pass'
 
     def test_a_use_of_a_refused_named_expression_names_it_rather_than_repeating_its_fault(self):
         with pytest.raises(LanguageError) as exc:
-            dispatch_with(expressions={'a': 'b + 1', 'b': 'nope'})
+            spec_of(DISPATCH_MODEL, expressions={'a': 'b + 1', 'b': 'nope'})
         message = str(exc.value)
         assert message.count("'nope' not found") == 1, 'the fault is the entry that holds it'
         assert "Named expression 'a': named expression 'b' does not load" in message
@@ -1359,7 +1355,7 @@ class TestRefusals:
 
     @pytest.mark.parametrize('reading', ['refused', 'absent'])
     def test_under_a_reading_a_missing_row_compares_false(self, reading: str):
-        spec = to_spec(varied(STORAGE_CASES, **{'parameters.efficiency': {'dims': ['storage'], 'missing': reading}}))
+        spec = to_spec(varied(STORAGE_ATOMS, **{'parameters.efficiency': {'dims': ['storage'], 'missing': reading}}))
         assert refusals(spec, CASES) == [], 'a missing row with no value is in neither case'
 
     @pytest.mark.parametrize(
@@ -1378,7 +1374,9 @@ class TestRefusals:
     def test_an_unknown_operator_names_no_construct_the_language_lacks(self):
         """The refusal told the author to "use a declared escape", and the schema has no `escape:` key."""
         with pytest.raises(LanguageError) as exc:
-            dispatch_with(constraints={'c': {'dims': ['snapshot'], 'expression': 'my_python_helper(p) <= load'}})
+            spec_of(
+                DISPATCH_MODEL, constraints={'c': {'dims': ['snapshot'], 'expression': 'my_python_helper(p) <= load'}}
+            )
         assert 'escape' not in str(exc.value), 'the message points at a key the closed schema refuses'
 
 
@@ -1409,10 +1407,10 @@ class TestEdgeCases:
         notes = {(note.kind, note.subject): note.text for note in advice(RAMPING)}
         assert "condition 'stands' is read here and declared elsewhere" in notes[('given', 'stands')]
 
-    def test_the_fixtures_are_never_changed(self):
+    def test_merging_a_condition_into_its_reader_changes_neither_file(self):
         before = copy.deepcopy((CORE, RAMPING))
         merge([CORE, RAMPING])
-        assert before == (CORE, RAMPING)
+        assert before == (CORE, RAMPING), 'a composed spec is a new spec, and the definer and the reader are untouched'
 
     @pytest.mark.parametrize('seed', [1, 7])
     def test_a_pair_proved_apart_stays_apart_on_a_finer_grid(self, spec: Spec, seed: int):
@@ -1480,7 +1478,7 @@ class TestEdgeCases:
 
     @pytest.mark.parametrize('seed', [1, 7])
     def test_a_read_through_a_mapping_proved_apart_stays_apart_in_every_fleet(self, seed: int):
-        namespace = Namespace(to_spec(TECH_FLEET))
+        namespace = Namespace(to_spec(TECHNOLOGIES))
         atoms = [_mask(text, namespace, 'a probe') for text in JOINED_ATOMS]
         fleets = list(_fleets())
         everywhere = (1 << len(fleets)) - 1
@@ -1515,7 +1513,7 @@ class TestEdgeCases:
         assert spec.to_dict()['conditions'] == {'stands': STANDS}, 'a mask with no words is one where string'
 
     def test_a_named_expression_arrives_under_the_node_carrying_its_name(self):
-        ns = Namespace(dispatch_with(expressions={'gen_cost': 'p * cost'}))
+        ns = Namespace(spec_of(DISPATCH_MODEL, expressions={'gen_cost': 'p * cost'}))
         resolved = expression_of('sum(gen_cost, over=generator)', ns, 'e')
         frame = ('generator', 'snapshot')
         body = Multiply(VariableReference('p', dims=frame), ParameterReference('cost', dims=('generator',)), dims=frame)
@@ -1561,7 +1559,7 @@ class TestEdgeCases:
     def test_no_macro_is_named_after_an_operator(self, name):
         """A macro named `count` loaded, and a where string that called it read the operator (#1057)."""
         with pytest.raises(LanguageError, match=f"Macro '{name}' collides with the built-in operator '{name}'"):
-            dispatch_with(macros={name: {'args': ['x'], 'template': 'x * 2'}})
+            spec_of(DISPATCH_MODEL, macros={name: {'args': ['x'], 'template': 'x * 2'}})
 
     @pytest.mark.parametrize(
         ('name', 'where'),
@@ -1607,7 +1605,8 @@ class TestEdgeCases:
             return named(name, *args)
 
         monkeypatch.setattr(resolution, '_named', counted)
-        dispatch_with(
+        spec_of(
+            DISPATCH_MODEL,
             expressions={
                 'gen_cost': 'p * cost',
                 'total': 'sum(gen_cost, over=generator) + sum(gen_cost, over=generator)',

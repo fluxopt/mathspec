@@ -222,3 +222,14 @@ def test_a_name_that_two_models_hold_is_refused(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setattr(module, 'SMALL_MODEL', {**fixtures.SMALL_MODEL}, raising=False)
     with pytest.raises(AssertionError, match='Rename one'):
         _model('SMALL_MODEL', 'named')
+
+
+def test_a_model_is_read_the_way_the_package_reads_it(tmp_path: Path):
+    """`raw_of` read YAML 1.1, so a dimension named `no` reached a test as `False` while `to_spec` saw the string."""
+    words = ['no', 'se', 'on', 'off', 'yes', 'n', 'y']
+    text = 'dimensions:\n' + ''.join(f'  {word}: {{dtype: str}}\n' for word in words)
+    path = tmp_path / 'm.yaml'
+    path.write_text(text)
+
+    assert fixtures.raw_of(path) == read_yaml(path), 'a path is read by the same loader the product uses'
+    assert list(fixtures.raw_of(text)['dimensions']) == words, 'and so is a YAML string'

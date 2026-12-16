@@ -129,7 +129,7 @@ PORTS_ONLY = {
 """A fragment that reads `flow` over `port` alone, and loads so: it only
 declares what it reads."""
 
-FLEET = raw_of("""
+FLEET_DATA = raw_of("""
 dimensions: { snapshot: { dtype: int }, generator: { dtype: str } }
 parameters:
   gen_cost: { dims: [generator] }
@@ -465,7 +465,7 @@ class TestContract:
         assert not program.given.constraints, 'nothing is left for a host model to provide'
 
     def test_merge_folds_a_given_parameter_into_the_entry(self):
-        composed = merge([FLEET, PRICED])
+        composed = merge([FLEET_DATA, PRICED])
         assert not composed.given, 'every reading is spent once the fleet is in the composition'
         assert sorted(composed.parameters) == ['gen_cost', 'gen_on', 'gen_p_max', 'weight']
 
@@ -734,7 +734,7 @@ class TestContract:
             'given': {**PRICED['given'], 'parameters': {**PRICED['given']['parameters'], 'gen_on': misread}},
         }
         with pytest.raises(LanguageError, match=r"reads the given parameter 'gen_on' as"):
-            merge([FLEET, cost])
+            merge([FLEET_DATA, cost])
 
     @pytest.mark.parametrize(
         'patch',

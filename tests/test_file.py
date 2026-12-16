@@ -16,7 +16,7 @@ import mathspec._yaml as _yaml_module
 from mathspec import to_spec
 from mathspec._yaml import parse_yaml, read_yaml
 from mathspec.errors import SchemaError
-from tests.fixtures import DISPATCH_MODEL, OPERATOR_PROBES, raw_of, small_spec, varied
+from tests.fixtures import DISPATCH_MODEL, OPERATOR_PROBES, small_spec, varied
 
 _PROBED = {
     **DISPATCH_MODEL,
@@ -245,12 +245,6 @@ class TestEdgeCases:
             to_spec(left_out).to_yaml(canonical=True)
             == 'version: 0\ndimensions:\n  g: {}\nvariables:\n  p: {dims: [g]}\n'
         ), 'an entry that sets no field still declares it, and the version is written'
-
-    def test_the_tests_read_a_model_the_way_the_package_does(self, tmp_path):
-        path = _write(tmp_path, _BOOLISH_DIMS)
-
-        assert raw_of(path) == read_yaml(path), 'a path is read by the same loader the product uses'
-        assert list(raw_of(_BOOLISH_DIMS)['dimensions']) == _BOOLISH, 'and so is a YAML string'
 
     def test_an_empty_file_is_an_empty_model(self, tmp_path):
         assert read_yaml(_write(tmp_path, '')) == {}, 'no document is an empty mapping rather than None'
