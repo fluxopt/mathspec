@@ -768,7 +768,7 @@ refusals:
       ["p is over 'generator' and 'period', the members of 'placement', and at(limit, by=placement[zone]) is over 'placement'", "at(at(limit, by=placement[zone]), by=placement[generator, period])"]
     unsaid: "..."
     rewrite: { expressions.e: "at(at(limit, by=placement[zone]), by=placement[generator, period])" }
-  a-sum-over-the-dimension-of-an-operand-over-the-members:
+  a-sum-over-the-dimension-of-an-arithmetic-operand-over-the-members:
     spec: PLACED
     patch: { expressions.e: "sum(p + 2 * p, over=placement)" }
     says: ["The operand is over 'generator' and 'period', the members of 'placement'", "sum(p + (2 * p), over=[generator, period])"]
