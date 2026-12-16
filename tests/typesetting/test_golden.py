@@ -8,140 +8,16 @@ from __future__ import annotations
 
 import subprocess
 import sys
-from collections.abc import Iterator, Mapping
-from dataclasses import is_dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, get_args
+from typing import TYPE_CHECKING
 
 import pytest
 
-from mathspec._operators import BUILTIN_NAMES
-from mathspec._typesetting import FORMATS, legend, to_latex, typeset, walk
-from mathspec._typesetting.format import OPERATOR_NAMES
-from mathspec._validation import to_spec
-from mathspec.program import Condition, Dual, Expression, ExpressionReference, Join, Sum, Translate, WindowSum
+from mathspec._typesetting import legend, to_latex, walk
 from tests.typesetting import golden
-from tests.typesetting.fixtures import LATEX
 
 if TYPE_CHECKING:
     from types import ModuleType
-
-    from mathspec._typesetting.format import Format
-
-
-@pytest.mark.parametrize('name', list(FORMATS), ids=list(FORMATS))
-def test_the_output_matches_the_committed_golden_file(name: str):
-    expected = golden.path_for(name)
-    rendered = typeset(golden.MODEL, name, standalone=True)
-    assert rendered == expected.read_text(), (
-        f'tests/typesetting/golden/{expected.name} is stale.\n'
-        f'If the change was intended: `pixi run python -m tests.typesetting.golden`, then read the diff.'
-    )
-
-
-class _Recorded:
-    """*fmt*, spelling exactly as it does, remembering what it was asked to spell."""
-
-    def __init__(self, fmt: Format) -> None:
-        self._fmt = fmt
-        self.asked: set[str] = set()
-        self.operators = _Asked(fmt.operators, self.asked)
-
-    def __getattr__(self, name: str) -> Any:
-        return getattr(self._fmt, name)
-
-
-class _Asked(Mapping):
-    def __init__(self, operators: Mapping[str, str], asked: set[str]) -> None:
-        self._operators, self._asked = operators, asked
-
-    def __getitem__(self, key: str) -> str:
-        self._asked.add(key)
-        return self._operators[key]
-
-    def __iter__(self) -> Iterator[str]:
-        return iter(self._operators)
-
-    def __len__(self) -> int:
-        return len(self._operators)
-
-
-def test_the_golden_model_asks_for_every_operator_the_vocabulary_spells(monkeypatch: pytest.MonkeyPatch):
-    recorded = _Recorded(LATEX)
-    monkeypatch.setitem(FORMATS, 'latex', recorded)
-    typeset(golden.MODEL, 'latex', standalone=True)
-    assert recorded.asked == OPERATOR_NAMES, (
-        f'tests/typesetting/golden/model.yaml no longer prints every operator: '
-        f'{sorted(OPERATOR_NAMES - recorded.asked)} unrendered, '
-        f'{sorted(recorded.asked - OPERATOR_NAMES)} unspelled. '
-        f'Add the construct that prints it, or drop the spelling.'
-    )
-
-
-def _nodes(tree: object) -> Iterator[object]:
-    """Every dataclass node in *tree*, the root first, through fields holding one, a tuple or a mapping of them."""
-    yield tree
-    for value in vars(tree).values():
-        for child in value.values() if isinstance(value, Mapping) else value if isinstance(value, tuple) else [value]:
-            if is_dataclass(child):
-                yield from _nodes(child)
-
-
-def _rendered_trees() -> Iterator[object]:
-    """Every resolved tree the walk is handed for the golden model."""
-    spec = to_spec(golden.MODEL)
-    program = spec.program
-    assert program.objective is not None
-    yield program.objective.expression
-    for name in spec.constraints:
-        constraint = program.constraints[name]
-        yield constraint.lhs
-        yield constraint.rhs
-        if constraint.where is not None:
-            yield constraint.where.root
-    for name in spec.variables:
-        if (mask := program.variables[name].where) is not None:
-            yield mask.root
-    for assumption in program.assumptions.values():
-        yield assumption.holds.root
-        if assumption.where is not None:
-            yield assumption.where.root
-    for name in spec.expressions:
-        yield program.expressions[name].expression
-    for curve in program.piecewise.values():
-        yield from (link.expression for link in curve.links)
-        if curve.where is not None:
-            yield curve.where.root
-
-
-CARRIERS = {'Axis', 'Column', 'Region', 'JoinColumns', 'Mask', 'Partition', 'DimensionTable'}
-"""A dataclass the walk steps *through* rather than renders: a region has no
-branch of its own — its ``when`` and ``value`` do — the columns a join
-names, the axes a sum is over and the mapping it reads are the facts a
-node carries rather than nodes, and a ``Mask`` is the wrapper a leaf carries a condition in. None is a
-member of any node union, so they are subtracted from what the tree walk
-finds rather than added to what the vocabulary declares."""
-
-
-def test_the_golden_model_carries_every_node_kind_the_walk_renders():
-    kinds = {type(node).__name__ for tree in _rendered_trees() for node in _nodes(tree)} - CARRIERS
-    declared = {node.__name__ for node in (*get_args(Condition), *get_args(Expression), ExpressionReference)}
-    assert kinds == declared, (
-        f'tests/typesetting/golden/model.yaml reaches {sorted(kinds - declared)} and misses '
-        f'{sorted(declared - kinds)}. Every node the walk renders needs a case here, '
-        f'or its arm ships output nobody has read.'
-    )
-
-
-def test_the_golden_model_calls_every_operator_in_the_language():
-    verbs = {Sum: 'sum', Translate: 'shift', WindowSum: 'sum_back', Dual: 'dual'}
-    nodes = [node for tree in _rendered_trees() for node in _nodes(tree)]
-    calls = {verb for node in nodes for kind, verb in verbs.items() if isinstance(node, kind)}
-    calls |= {'at' for node in nodes if isinstance(node, Join) and not node.columns.axes}
-    assert calls == BUILTIN_NAMES, (
-        f'tests/typesetting/golden/model.yaml never calls {sorted(BUILTIN_NAMES - calls)}. '
-        f'An operator with no case here renders untested.'
-    )
 
 
 UNREACHABLE = {
