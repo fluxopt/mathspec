@@ -373,6 +373,297 @@ class TestContract:
         assert f'reads the order of {named}, which is not declared ordered' in message, message
         assert f"'{owner}: {{ordered: true}}' under dimensions:" in message, 'the refusal names the rewrite'
 
+    @pytest.mark.parametrize(
+        'kind', ['parameter', 'variable', 'constraint', 'named-expression', 'case', 'piecewise', 'given-variable']
+    )
+    @pytest.mark.parametrize(
+        ('dims', 'fragment'),
+        [
+            pytest.param(['connection', 'assignment'], "which share 'unit'", id='two-sharing-a-member'),
+            pytest.param(
+                ['connection', 'unit'], "lists 'connection' and its member 'unit'", id='one-beside-its-member'
+            ),
+        ],
+    )
+    def test_an_entry_over_overlapping_tuple_dimensions_is_refused_whatever_its_where(self, kind, dims, fragment):
+        """A tuple dimension is opaque, so an entry over two that share a member pairs tuples whose members differ."""
+        message = _refusal(**SHARED_MEMBER, **_entry(kind, dims))
+        assert fragment in message
+
+    def test_an_alias_per_side_asks_for_every_pair(self):
+        """The allocation of #1011: each side lists its own alias of `region`, so the two share no member."""
+        model = {
+            'dimensions': {
+                'region': {},
+                'plant': {},
+                'site': {},
+                'supply_region': {'alias': 'region'},
+                'demand_region': {'alias': 'region'},
+                'supply': {'over': ['supply_region', 'plant']},
+                'demand': {'over': ['demand_region', 'site']},
+            },
+            'variables': {'x': {'dims': ['supply', 'demand']}},
+        }
+        assert to_spec(model).program.variables['x'].dims == ('demand', 'supply')
+        assert [note.subject for note in advice(model) if note.kind == 'never-an-axis'] == [], (
+            'x reaches each member, and each alias the dimension it aliases'
+        )
+
+    def test_tuple_dimensions_without_a_shared_member_share_an_entry(self):
+        patch = {
+            'dimensions.scenario_year': {'over': ['region', 'period']},
+            'variables.probe': {'dims': ['connection', 'scenario_year']},
+        }
+        assert to_spec(varied(MODEL, **patch)).program.variables['probe'].dims == ('connection', 'scenario_year')
+
+    @pytest.mark.parametrize('fmt', ['markdown', 'latex', 'typst'])
+    def test_an_alias_prints_as_a_primed_index_over_the_same_set(self, fmt: str):
+        out = typeset(to_spec(TWICE), fmt)
+        assert "g'" in out, 'the alias is the index of g, primed'
+        assert 'from_g(' not in out and 'g(' not in out.replace("g'", ''), 'the identity table prints no function'
+
+    def test_an_alias_has_the_labels_dtype_and_order_of_its_dimension(self):
+        dimension = to_spec(TWICE).program.dimensions['from_g']
+        assert dimension.alias == 'g', 'the program names the dimension whose labels the alias has'
+        assert (dimension.dtype, dimension.ordered) == ('str', True), 'dtype and order come from g'
+
+    @pytest.mark.parametrize(
+        'shifted',
+        [
+            pytest.param('shift(x, along=from_g, offset=1, edge=0)', id='along'),
+            pytest.param('shift(x, along=from_g, offset=1, edge=0, within=from_g[g])', id='within-its-mapping'),
+        ],
+    )
+    def test_an_alias_is_ordered_where_its_dimension_is(self, shifted: str):
+        """`shift` along an alias steps as it does along the dimension it aliases."""
+        ramp = {'dims': ['from_g'], 'expression': f'x >= {shifted}'}
+        to_spec(varied(TWICE, **{'variables.x': {'dims': ['from_g']}, 'constraints.ramp': ramp}))
+
+    @pytest.mark.parametrize(('patch', 'dimension'), _READS_ORDER)
+    def test_the_same_construct_along_an_ordered_dimension_loads(self, patch, dimension):
+        ordered = varied(UNORDERED, **{f'dimensions.{dimension}.ordered': True})
+        to_spec(varied(ordered, **patch))
+
+    @pytest.mark.parametrize(
+        ('declared', 'read'),
+        [
+            pytest.param({'over': ['g', 'h']}, 'absent', id='left-out-is-absent'),
+            pytest.param({'over': ['g', 'h'], 'missing': 'absent'}, 'absent', id='absent'),
+            pytest.param({'over': ['g', 'h'], 'missing': 'refused'}, 'refused', id='refused'),
+        ],
+    )
+    def test_a_dimension_with_members_says_whether_every_combination_is_listed(self, declared, read):
+        table = to_spec(varied(SMALL_MODEL, **{'dimensions.pair': declared})).program.dimension_tables['pair']
+        assert table.flat is not None and table.flat.missing == read
+        assert table.missing == 'refused', 'a label of the dimension is a row of its own table'
+
+    @pytest.mark.parametrize('missing', ['absent', 'refused'])
+    def test_missing_says_whether_the_full_product_is_required(self, missing):
+        spec = to_spec(varied(MODEL, **{'dimensions.connection.missing': missing}))
+        assert spec.program.dimensions['connection'].missing == missing
+        assert spec.program.dimension_tables['connection'].missing == 'refused', (
+            'every tuple has its members, either way'
+        )
+
+    @pytest.mark.parametrize(
+        ('frame', 'expression', 'indexed'),
+        [
+            pytest.param(['g'], 'p == sum(sum(w, over=g), over=from_g, by=from_g[g])', "w_{g',g''}", id='under-g'),
+            pytest.param(['from_g', 'g'], 'x == sum(sum(w, over=g), over=from_g)', "w_{g'',g'''}", id='under-both'),
+            pytest.param(
+                ['from_g', 'g'], 'x == sum(sum(w, over=from_g), over=g)', "w_{g''',g''}", id='under-both-swapped'
+            ),
+        ],
+    )
+    def test_a_sum_inside_an_entry_over_the_alias_takes_an_index_of_its_own(
+        self, frame: list[str], expression: str, indexed: str
+    ):
+        spec = to_spec(
+            varied(
+                SMALL_MODEL,
+                **{
+                    'dimensions.from_g': {'alias': 'g'},
+                    'variables.w': {'dims': ['from_g', 'g']},
+                    'variables.x': {'dims': ['from_g', 'g']},
+                    'constraints.out': {'dims': frame, 'expression': expression},
+                },
+            )
+        )
+        assert indexed in typeset(spec, 'markdown'), 'each sum takes an index no dimension and no enclosing sum prints'
+
+    def test_a_condition_compares_the_label_an_alias_reads(self):
+        out = typeset(to_spec(varied(TWICE, **{'parameters.link.where': "from_g[g] == 'a'"})), 'markdown')
+        assert "only where $`g' = " in out, 'the condition reads the label at the primed index'
+
+    @pytest.mark.parametrize(
+        ('expression', 'dims'),
+        [
+            pytest.param('flow <= at(capacity, by=connection[unit])', ['connection', 'snapshot'], id='one-member'),
+            pytest.param(
+                'flow <= at(rating, by=connection[unit, port])', ['connection', 'snapshot'], id='every-member'
+            ),
+            pytest.param('shipped <= at(tariff, by=trade[region])', ['trade'], id='a-member-beside-its-alias'),
+            pytest.param(
+                'sum(flow, over=connection, by=connection[port]) >= 0', ['port', 'snapshot'], id='sum-to-a-member'
+            ),
+            pytest.param('sum(flow, over=connection) >= 0', ['snapshot'], id='sum-the-tuples-away'),
+        ],
+    )
+    def test_a_member_is_read_through_the_implied_table(self, expression, dims):
+        constraint = to_spec(varied(MODEL, **probe_constraint(expression, dims))).program.constraints['probe']
+        assert sorted({*constraint.lhs.dims, *constraint.rhs.dims}) == sorted(dims)
+
+    def test_a_bound_reads_a_parameter_of_a_member(self):
+        spec = to_spec(varied(MODEL, **{'variables.flow.bounds.upper': 'at(capacity, by=connection[unit])'}))
+        assert spec.program.variables['flow'].upper.dims == ('connection',)
+
+    def test_a_condition_compares_a_member_label(self):
+        spec = to_spec(varied(MODEL, **{'variables.flow.where': "connection[unit] == 'gas'"}))
+        (atom,) = spec.program.variables['flow'].where.atoms
+        assert atom == DimensionTableComparison('connection', 'unit', '==', 'gas', ('connection',))
+
+    @pytest.mark.parametrize(
+        ('expression', 'dims', 'joined', 'grouped', 'flat'),
+        [
+            pytest.param(
+                'at(tariff, by=connection[bus])',
+                ('port', 'unit'),
+                ('unit', 'bus'),
+                ('port', 'unit'),
+                True,
+                id='an-operand-over-a-member-the-call-does-not-name',
+            ),
+            pytest.param(
+                'at(tariff, by=connection[backup])',
+                ('port', 'unit'),
+                ('unit', 'backup'),
+                ('port', 'unit'),
+                True,
+                id='through-a-mapping-that-may-hold-no-label',
+            ),
+            pytest.param(
+                'at(cap, by=connection[bus])',
+                ('connection',),
+                ('bus',),
+                ('connection',),
+                False,
+                id='an-operand-over-no-member',
+            ),
+            pytest.param(
+                'at(size, by=connection[unit])', ('connection',), ('unit',), ('connection',), False, id='a-named-member'
+            ),
+            pytest.param(
+                'at(rating, by=connection[unit, port])',
+                ('connection',),
+                ('port', 'unit'),
+                ('connection',),
+                False,
+                id='every-member-named',
+            ),
+            pytest.param(
+                'at(tariff, by=connection[unit, bus])',
+                ('connection',),
+                ('bus', 'unit'),
+                ('connection',),
+                False,
+                id='the-member-named-beside-the-mapping',
+            ),
+        ],
+    )
+    def test_at_reads_the_flat_view_only_at_an_operand_over_a_member_it_does_not_name(
+        self, expression, dims, joined, grouped, flat
+    ):
+        program = to_spec(varied(LOOKUPS, **{'expressions.e': expression})).program
+        join = program.expressions['e'].expression
+        assert isinstance(join, Join)
+        table = program.dimension_tables['connection']
+        assert join.columns.table is (table.flat if flat else table)
+        assert (join.dims, join.columns.joined, join.columns.grouped) == (dims, joined, grouped)
+        assert not join.columns.spreads
+
+    def test_an_operand_over_the_dimension_is_still_read_by_the_dimension(self):
+        program = to_spec(
+            varied(
+                LOOKUPS,
+                **{'variables.sent.dims': ['connection'], 'expressions.e': 'at(sent, by=connection[unit, port])'},
+            )
+        ).program
+        join = program.expressions['e'].expression
+        assert isinstance(join, Join)
+        assert join.columns.spreads
+        assert join.columns.table is program.dimension_tables['connection']
+
+    def test_a_dimension_with_members_has_a_view_keyed_by_its_members(self):
+        program = to_spec(FLAT).program
+        keyed = program.dimension_tables['connection']
+        assert keyed.key == ('connection',), 'one dimension table per dimension, keyed by the dimension'
+        assert keyed.missing == 'refused', 'every tuple the data lists has its members'
+        assert keyed.flat is not None
+        assert keyed.flat.key == _OVER_PAIRS, 'the flat view is keyed by the members'
+        assert keyed.flat.missing == 'absent', 'a pair the data does not list is absent, as the dimension declares'
+        assert keyed.flat.partial == keyed.partial == ('backup',), 'a mapping keeps its own missing in both views'
+        assert program.dimension_table('connection', _OVER_PAIRS) is keyed.flat
+        assert program.dimension_table('connection', ('connection',)) is keyed
+
+    @pytest.mark.parametrize(
+        ('where', 'atom'),
+        [
+            pytest.param(
+                'connection[port, unit]', DimensionTableDefined('connection', _OVER_PAIRS), id='the-pair-is-listed'
+            ),
+            pytest.param(
+                'connection[unit, port]',
+                DimensionTableDefined('connection', _OVER_PAIRS),
+                id='the-members-in-another-order',
+            ),
+            pytest.param(
+                'connection[backup]',
+                DimensionTableDefined('connection', _OVER_PAIRS, 'backup'),
+                id='a-mapping-gives-a-label',
+            ),
+            pytest.param(
+                "connection[bus] == 'north'",
+                DimensionTableComparison('connection', 'bus', '==', 'north', _OVER_PAIRS),
+                id='a-mapping-compared-with-a-label',
+            ),
+            pytest.param(
+                'connection[bus] == connection[backup]',
+                DimensionTablePairComparison('connection', 'bus', 'connection', 'backup', '==', _OVER_PAIRS),
+                id='two-mappings-compared',
+            ),
+        ],
+    )
+    def test_a_where_over_the_members_reads_the_table_by_its_members(self, where, atom):
+        spec = to_spec(flat_probe('flow <= 1', PAIRS, where=where))
+        assert spec.program.constraints['probe'].where.atoms == (atom,)
+
+    @pytest.mark.parametrize(
+        'expression',
+        [
+            pytest.param('flow <= at(at(cap, by=connection[bus]), by=connection[unit, port])', id='at-then-a-spread'),
+            pytest.param(
+                'shift(flow, along=snapshot, offset=1, edge=0, within=snapshot[season]) >= 0',
+                id='within-beside-the-members',
+            ),
+        ],
+    )
+    def test_an_entry_over_the_members_loads_and_is_typeset(self, expression):
+        spec = to_spec(flat_probe(expression, PAIRS, where='connection[port, unit]'))
+        for fmt in FORMATS:
+            assert typeset(spec, fmt)
+
+    @pytest.mark.parametrize(
+        ('labels', 'refusal'),
+        [
+            pytest.param(('north', 'north'), "lists 'north' twice", id='a-duplicate'),
+            pytest.param((), 'lists no label', id='no-label'),
+        ],
+    )
+    def test_a_one_of_built_in_python_is_held_to_the_same_rules(self, labels, refusal):
+        """A tuple passed to ``DimensionSpec`` skipped the checks that a YAML list gets, so a duplicate loaded."""
+        with pytest.raises(ValidationError, match=refusal):
+            DimensionSpec(one_of=labels)
+
 
 class TestRefusals:
     @pytest.mark.parametrize(
@@ -475,23 +766,6 @@ class TestRefusals:
         assert 'missing=0' not in message, 'a divisor filled with 0 is refused'
 
     @pytest.mark.parametrize(
-        'kind', ['parameter', 'variable', 'constraint', 'named-expression', 'case', 'piecewise', 'given-variable']
-    )
-    @pytest.mark.parametrize(
-        ('dims', 'fragment'),
-        [
-            pytest.param(['connection', 'assignment'], "which share 'unit'", id='two-sharing-a-member'),
-            pytest.param(
-                ['connection', 'unit'], "lists 'connection' and its member 'unit'", id='one-beside-its-member'
-            ),
-        ],
-    )
-    def test_an_entry_over_overlapping_tuple_dimensions_is_refused_whatever_its_where(self, kind, dims, fragment):
-        """A tuple dimension is opaque, so an entry over two that share a member pairs tuples whose members differ."""
-        message = _refusal(**SHARED_MEMBER, **_entry(kind, dims))
-        assert fragment in message
-
-    @pytest.mark.parametrize(
         ('expression', 'dims'),
         [
             pytest.param('shipped >= 0', ['region'], id='two-members-over-one-dimension'),
@@ -509,18 +783,6 @@ class TestRefusals:
         message = _refusal(**probe_constraint('flow <= load', ['connection', 'snapshot']))
         assert 'Add them to dims:, or sum them out' in message
         assert 'at(' not in message, 'bus is no member of connection'
-
-    @pytest.mark.parametrize(
-        ('labels', 'refusal'),
-        [
-            pytest.param(('north', 'north'), "lists 'north' twice", id='a-duplicate'),
-            pytest.param((), 'lists no label', id='no-label'),
-        ],
-    )
-    def test_a_one_of_built_in_python_is_held_to_the_same_rules(self, labels, refusal):
-        """A tuple passed to ``DimensionSpec`` skipped the checks that a YAML list gets, so a duplicate loaded."""
-        with pytest.raises(ValidationError, match=refusal):
-            DimensionSpec(one_of=labels)
 
     @pytest.mark.parametrize(
         'dims',
@@ -580,42 +842,6 @@ class TestEdgeCases:
             wrong = [(entry, dims) for entry, dims in found if list(dims) != sorted(dims)]
             assert not wrong, f'{path.name}: these dims are not sorted by name: {wrong[:3]}'
 
-    @pytest.mark.parametrize('fmt', ['markdown', 'latex', 'typst'])
-    def test_an_alias_prints_as_a_primed_index_over_the_same_set(self, fmt: str):
-        out = typeset(to_spec(TWICE), fmt)
-        assert "g'" in out, 'the alias is the index of g, primed'
-        assert 'from_g(' not in out and 'g(' not in out.replace("g'", ''), 'the identity table prints no function'
-
-    @pytest.mark.parametrize(
-        ('frame', 'expression', 'indexed'),
-        [
-            pytest.param(['g'], 'p == sum(sum(w, over=g), over=from_g, by=from_g[g])', "w_{g',g''}", id='under-g'),
-            pytest.param(['from_g', 'g'], 'x == sum(sum(w, over=g), over=from_g)', "w_{g'',g'''}", id='under-both'),
-            pytest.param(
-                ['from_g', 'g'], 'x == sum(sum(w, over=from_g), over=g)', "w_{g''',g''}", id='under-both-swapped'
-            ),
-        ],
-    )
-    def test_a_sum_inside_an_entry_over_the_alias_takes_an_index_of_its_own(
-        self, frame: list[str], expression: str, indexed: str
-    ):
-        spec = to_spec(
-            varied(
-                SMALL_MODEL,
-                **{
-                    'dimensions.from_g': {'alias': 'g'},
-                    'variables.w': {'dims': ['from_g', 'g']},
-                    'variables.x': {'dims': ['from_g', 'g']},
-                    'constraints.out': {'dims': frame, 'expression': expression},
-                },
-            )
-        )
-        assert indexed in typeset(spec, 'markdown'), 'each sum takes an index no dimension and no enclosing sum prints'
-
-    def test_a_condition_compares_the_label_an_alias_reads(self):
-        out = typeset(to_spec(varied(TWICE, **{'parameters.link.where': "from_g[g] == 'a'"})), 'markdown')
-        assert "only where $`g' = " in out, 'the condition reads the label at the primed index'
-
     def test_a_dimension_with_members_has_a_table_of_its_name(self):
         program = to_spec(MODEL).program
         connection = program.dimensions['connection']
@@ -631,32 +857,6 @@ class TestEdgeCases:
         )
         assert program.dimensions['trade'].over == ('from_region', 'region'), 'an alias lists one dimension twice'
         assert program.dimensions['unit'].over == (), 'a plain dimension has no members'
-
-    def test_an_alias_per_side_asks_for_every_pair(self):
-        """The allocation of #1011: each side lists its own alias of `region`, so the two share no member."""
-        model = {
-            'dimensions': {
-                'region': {},
-                'plant': {},
-                'site': {},
-                'supply_region': {'alias': 'region'},
-                'demand_region': {'alias': 'region'},
-                'supply': {'over': ['supply_region', 'plant']},
-                'demand': {'over': ['demand_region', 'site']},
-            },
-            'variables': {'x': {'dims': ['supply', 'demand']}},
-        }
-        assert to_spec(model).program.variables['x'].dims == ('demand', 'supply')
-        assert [note.subject for note in advice(model) if note.kind == 'never-an-axis'] == [], (
-            'x reaches each member, and each alias the dimension it aliases'
-        )
-
-    def test_tuple_dimensions_without_a_shared_member_share_an_entry(self):
-        patch = {
-            'dimensions.scenario_year': {'over': ['region', 'period']},
-            'variables.probe': {'dims': ['connection', 'scenario_year']},
-        }
-        assert to_spec(varied(MODEL, **patch)).program.variables['probe'].dims == ('connection', 'scenario_year')
 
     def test_a_dimension_with_an_ordered_member_is_read_at_a_tuple(self):
         """Rule 9 of #1011: `active` stays a dimension with members over (unit, period), and an entry over `connection` reads it with `at`."""
@@ -681,36 +881,6 @@ class TestEdgeCases:
         assert renamed.dimensions['trade'].over == ('from_region', 'zone'), 'an alias member keeps its name'
         assert renamed.constraints['limit'].expression == 'flow <= at(capacity, by=link[plant])'
         assert rename(renamed, {'plant': 'unit', 'link': 'connection', 'zone': 'region'}) == to_spec(MODEL)
-
-    @pytest.mark.parametrize(
-        ('declared', 'read'),
-        [
-            pytest.param({'over': ['g', 'h']}, 'absent', id='left-out-is-absent'),
-            pytest.param({'over': ['g', 'h'], 'missing': 'absent'}, 'absent', id='absent'),
-            pytest.param({'over': ['g', 'h'], 'missing': 'refused'}, 'refused', id='refused'),
-        ],
-    )
-    def test_a_dimension_with_members_says_whether_every_combination_is_listed(self, declared, read):
-        table = to_spec(varied(SMALL_MODEL, **{'dimensions.pair': declared})).program.dimension_tables['pair']
-        assert table.flat is not None and table.flat.missing == read
-        assert table.missing == 'refused', 'a label of the dimension is a row of its own table'
-
-    def test_an_alias_has_the_labels_dtype_and_order_of_its_dimension(self):
-        dimension = to_spec(TWICE).program.dimensions['from_g']
-        assert dimension.alias == 'g', 'the program names the dimension whose labels the alias has'
-        assert (dimension.dtype, dimension.ordered) == ('str', True), 'dtype and order come from g'
-
-    @pytest.mark.parametrize(
-        'shifted',
-        [
-            pytest.param('shift(x, along=from_g, offset=1, edge=0)', id='along'),
-            pytest.param('shift(x, along=from_g, offset=1, edge=0, within=from_g[g])', id='within-its-mapping'),
-        ],
-    )
-    def test_an_alias_is_ordered_where_its_dimension_is(self, shifted: str):
-        """`shift` along an alias steps as it does along the dimension it aliases."""
-        ramp = {'dims': ['from_g'], 'expression': f'x >= {shifted}'}
-        to_spec(varied(TWICE, **{'variables.x': {'dims': ['from_g']}, 'constraints.ramp': ramp}))
 
     def test_an_alias_writes_back_only_its_alias(self):
         spec = to_spec(TWICE)
@@ -901,41 +1071,6 @@ class TestEdgeCases:
         swapped = varied(MODEL, **{'dimensions.connection': {'over': ['port', 'unit']}})
         assert to_spec(swapped) == to_spec(MODEL)
 
-    @pytest.mark.parametrize('missing', ['absent', 'refused'])
-    def test_missing_says_whether_the_full_product_is_required(self, missing):
-        spec = to_spec(varied(MODEL, **{'dimensions.connection.missing': missing}))
-        assert spec.program.dimensions['connection'].missing == missing
-        assert spec.program.dimension_tables['connection'].missing == 'refused', (
-            'every tuple has its members, either way'
-        )
-
-    @pytest.mark.parametrize(
-        ('expression', 'dims'),
-        [
-            pytest.param('flow <= at(capacity, by=connection[unit])', ['connection', 'snapshot'], id='one-member'),
-            pytest.param(
-                'flow <= at(rating, by=connection[unit, port])', ['connection', 'snapshot'], id='every-member'
-            ),
-            pytest.param('shipped <= at(tariff, by=trade[region])', ['trade'], id='a-member-beside-its-alias'),
-            pytest.param(
-                'sum(flow, over=connection, by=connection[port]) >= 0', ['port', 'snapshot'], id='sum-to-a-member'
-            ),
-            pytest.param('sum(flow, over=connection) >= 0', ['snapshot'], id='sum-the-tuples-away'),
-        ],
-    )
-    def test_a_member_is_read_through_the_implied_table(self, expression, dims):
-        constraint = to_spec(varied(MODEL, **probe_constraint(expression, dims))).program.constraints['probe']
-        assert sorted({*constraint.lhs.dims, *constraint.rhs.dims}) == sorted(dims)
-
-    def test_a_bound_reads_a_parameter_of_a_member(self):
-        spec = to_spec(varied(MODEL, **{'variables.flow.bounds.upper': 'at(capacity, by=connection[unit])'}))
-        assert spec.program.variables['flow'].upper.dims == ('connection',)
-
-    def test_a_condition_compares_a_member_label(self):
-        spec = to_spec(varied(MODEL, **{'variables.flow.where': "connection[unit] == 'gas'"}))
-        (atom,) = spec.program.variables['flow'].where.atoms
-        assert atom == DimensionTableComparison('connection', 'unit', '==', 'gas', ('connection',))
-
     @pytest.mark.parametrize('fmt', FORMATS)
     def test_a_member_column_compared_with_another_column_is_typeset(self, fmt):
         constraint = {
@@ -1112,142 +1247,12 @@ class TestEdgeCases:
         spec = to_spec(MODEL)
         assert to_spec(spec.to_yaml(canonical=canonical)).program == spec.program
 
-    def test_a_dimension_with_members_has_a_view_keyed_by_its_members(self):
-        program = to_spec(FLAT).program
-        keyed = program.dimension_tables['connection']
-        assert keyed.key == ('connection',), 'one dimension table per dimension, keyed by the dimension'
-        assert keyed.missing == 'refused', 'every tuple the data lists has its members'
-        assert keyed.flat is not None
-        assert keyed.flat.key == _OVER_PAIRS, 'the flat view is keyed by the members'
-        assert keyed.flat.missing == 'absent', 'a pair the data does not list is absent, as the dimension declares'
-        assert keyed.flat.partial == keyed.partial == ('backup',), 'a mapping keeps its own missing in both views'
-        assert program.dimension_table('connection', _OVER_PAIRS) is keyed.flat
-        assert program.dimension_table('connection', ('connection',)) is keyed
-
-    @pytest.mark.parametrize(
-        ('where', 'atom'),
-        [
-            pytest.param(
-                'connection[port, unit]', DimensionTableDefined('connection', _OVER_PAIRS), id='the-pair-is-listed'
-            ),
-            pytest.param(
-                'connection[unit, port]',
-                DimensionTableDefined('connection', _OVER_PAIRS),
-                id='the-members-in-another-order',
-            ),
-            pytest.param(
-                'connection[backup]',
-                DimensionTableDefined('connection', _OVER_PAIRS, 'backup'),
-                id='a-mapping-gives-a-label',
-            ),
-            pytest.param(
-                "connection[bus] == 'north'",
-                DimensionTableComparison('connection', 'bus', '==', 'north', _OVER_PAIRS),
-                id='a-mapping-compared-with-a-label',
-            ),
-            pytest.param(
-                'connection[bus] == connection[backup]',
-                DimensionTablePairComparison('connection', 'bus', 'connection', 'backup', '==', _OVER_PAIRS),
-                id='two-mappings-compared',
-            ),
-        ],
-    )
-    def test_a_where_over_the_members_reads_the_table_by_its_members(self, where, atom):
-        spec = to_spec(flat_probe('flow <= 1', PAIRS, where=where))
-        assert spec.program.constraints['probe'].where.atoms == (atom,)
-
-    @pytest.mark.parametrize(
-        'expression',
-        [
-            pytest.param('flow <= at(at(cap, by=connection[bus]), by=connection[unit, port])', id='at-then-a-spread'),
-            pytest.param(
-                'shift(flow, along=snapshot, offset=1, edge=0, within=snapshot[season]) >= 0',
-                id='within-beside-the-members',
-            ),
-        ],
-    )
-    def test_an_entry_over_the_members_loads_and_is_typeset(self, expression):
-        spec = to_spec(flat_probe(expression, PAIRS, where='connection[port, unit]'))
-        for fmt in FORMATS:
-            assert typeset(spec, fmt)
-
     @pytest.mark.parametrize('fmt', FORMATS)
     def test_a_listed_pair_prints_as_membership_of_the_dimension(self, fmt):
         text = typeset(to_spec(FLAT), fmt)
         pair = r'\left( p,\ u \right) \in \mathcal{C}'
         member = {'latex': pair, 'markdown': pair, 'typst': '(p, u) in cal(C)'}
         assert member[fmt] in text
-
-    @pytest.mark.parametrize(
-        ('expression', 'dims', 'joined', 'grouped', 'flat'),
-        [
-            pytest.param(
-                'at(tariff, by=connection[bus])',
-                ('port', 'unit'),
-                ('unit', 'bus'),
-                ('port', 'unit'),
-                True,
-                id='an-operand-over-a-member-the-call-does-not-name',
-            ),
-            pytest.param(
-                'at(tariff, by=connection[backup])',
-                ('port', 'unit'),
-                ('unit', 'backup'),
-                ('port', 'unit'),
-                True,
-                id='through-a-mapping-that-may-hold-no-label',
-            ),
-            pytest.param(
-                'at(cap, by=connection[bus])',
-                ('connection',),
-                ('bus',),
-                ('connection',),
-                False,
-                id='an-operand-over-no-member',
-            ),
-            pytest.param(
-                'at(size, by=connection[unit])', ('connection',), ('unit',), ('connection',), False, id='a-named-member'
-            ),
-            pytest.param(
-                'at(rating, by=connection[unit, port])',
-                ('connection',),
-                ('port', 'unit'),
-                ('connection',),
-                False,
-                id='every-member-named',
-            ),
-            pytest.param(
-                'at(tariff, by=connection[unit, bus])',
-                ('connection',),
-                ('bus', 'unit'),
-                ('connection',),
-                False,
-                id='the-member-named-beside-the-mapping',
-            ),
-        ],
-    )
-    def test_at_reads_the_flat_view_only_at_an_operand_over_a_member_it_does_not_name(
-        self, expression, dims, joined, grouped, flat
-    ):
-        program = to_spec(varied(LOOKUPS, **{'expressions.e': expression})).program
-        join = program.expressions['e'].expression
-        assert isinstance(join, Join)
-        table = program.dimension_tables['connection']
-        assert join.columns.table is (table.flat if flat else table)
-        assert (join.dims, join.columns.joined, join.columns.grouped) == (dims, joined, grouped)
-        assert not join.columns.spreads
-
-    def test_an_operand_over_the_dimension_is_still_read_by_the_dimension(self):
-        program = to_spec(
-            varied(
-                LOOKUPS,
-                **{'variables.sent.dims': ['connection'], 'expressions.e': 'at(sent, by=connection[unit, port])'},
-            )
-        ).program
-        join = program.expressions['e'].expression
-        assert isinstance(join, Join)
-        assert join.columns.spreads
-        assert join.columns.table is program.dimension_tables['connection']
 
     @pytest.mark.parametrize(
         'second',
@@ -1296,11 +1301,6 @@ class TestEdgeCases:
         assert mask is not None
         assert sorted(mask.dims) == ['g'], "'h' is read at g[h](g), so g is all the mask is over"
         assert mask.names_read == frozenset({'g'}), 'the dimension table is data a tool attaches, the label is not'
-
-    @pytest.mark.parametrize(('patch', 'dimension'), _READS_ORDER)
-    def test_the_same_construct_along_an_ordered_dimension_loads(self, patch, dimension):
-        ordered = varied(UNORDERED, **{f'dimensions.{dimension}.ordered': True})
-        to_spec(varied(ordered, **patch))
 
     @pytest.mark.parametrize(
         'declared',

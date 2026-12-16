@@ -6,3 +6,22 @@ contract:
   multiple-errors-collected:
     patch: { constraints: { a: { dims: [g], expression: nope <= 1 }, b: { dims: [g], expression: p + 1 } } }
     says: ["'nope' not found", the constraint has no comparison operator]
+  two-dim-faults:
+    spec: BASE
+    patch:
+      {
+        constraints.over_bus: { dims: [], expression: "sum(sum(p, over=bus), over=generator) <= 1" },
+        constraints.along_bus: { dims: [generator], expression: "shift(cost, along=snapshot, offset=1, edge='wrap') <= 1" },
+      }
+    says: [sum(over=bus), shift(along=snapshot)]
+    raises: DimensionError
+  and-a-name-nothing-declares:
+    spec: BASE
+    patch:
+      {
+        constraints.over_bus: { dims: [], expression: "sum(sum(p, over=bus), over=generator) <= 1" },
+        constraints.along_bus: { dims: [generator], expression: "shift(cost, along=snapshot, offset=1, edge='wrap') <= 1" },
+        constraints.typo: { dims: [], expression: sum(nothing) <= 1 },
+      }
+    says: [sum(over=bus), shift(along=snapshot), "'nothing'"]
+    raises: SchemaError

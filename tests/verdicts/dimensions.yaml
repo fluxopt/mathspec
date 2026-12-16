@@ -80,83 +80,10 @@ contract:
             expression: "at(sent, by=connection[port, unit], missing=0) + at(busy, by=assignment[period, unit], missing=0) <= 1",
           },
       }
-refusals:
-  an-expression-not-over-its-dims:
-    spec: DISPATCH_MODEL
-    patch: { expressions.limit: { dims: [snapshot, generator], expression: p_max } }
-    says: "Named expression 'limit': dims: gives ['snapshot'], but the expression is not indexed over ['snapshot']"
-    raises: DimensionError
-  a-cased-expression-not-over-its-dims:
-    spec: DISPATCH_MODEL
-    patch: { parameters.flag: { dims: [generator], dtype: bool }, expressions.limit: { dims: [snapshot, generator], cases: { flagged: { when: flag, expression: p_max } }, otherwise: 5 } }
-    says: "Named expression 'limit': dims: gives ['snapshot'], but no case value and no `when:` is indexed over ['snapshot']"
-    raises: DimensionError
-  a-row-over-more-dims-than-the-entry-it-reads:
-    spec: DISPATCH_MODEL
-    patch: { constraints.capped: { dims: [snapshot, generator], expression: cap <= 10 }, expressions: { cap: "sum(p, over=snapshot) - p_max" } }
-    says: "does not carry ['snapshot'], which its dims: declares"
-    raises: DimensionError
-  an-alias-with-a-dtype: { patch: { dimensions.from_g: { alias: g, dtype: int } }, says: "is an alias of 'g', and takes its dtype, labels and order from it. Delete dtype:, or set it on 'g'." }
-  an-alias-with-ordered: { patch: { dimensions.from_g: { alias: g, ordered: false } }, says: "Delete ordered:" }
-  an-alias-with-members: { patch: { dimensions.from_g: { alias: g, over: [g] } }, says: "Delete over:" }
-  an-alias-of-no-dimension: { patch: { dimensions.from_g: { alias: nope } }, says: "Dimension 'from_g': alias: 'nope' is no declared dimension." }
-  an-alias-of-itself: { patch: { dimensions.from_g: { alias: from_g } }, says: "Dimension 'from_g': alias: 'from_g' is the dimension itself." }
-  an-alias-of-an-alias: { patch: { dimensions.from_g: { alias: g }, dimensions.to_g: { alias: from_g } }, says: "Dimension 'to_g': alias: 'from_g' is an alias of 'g' itself. Write alias: g." }
-  no-spread-is-suggested-where-a-dimension-would-stay-outside-a-constraint:
-    spec: SPREAD
-    patch:
-      {
-        parameters.on: { dims: [connection, snapshot], dtype: bool },
-        parameters.lim: { dims: [connection, snapshot] },
-        variables.v: { dims: [unit, port] },
-        constraints.probe: { dims: [unit, port], expression: flow >= 0 },
-      }
-    message: "Constraint 'probe': the expression carries dims ['connection', 'snapshot'] that are not in its dims: ['port', 'unit']. Add them to dims:, or sum them out."
-    raises: DimensionError
-  a-named-expression:
-    spec: SPREAD
-    patch:
-      {
-        parameters.on: { dims: [connection, snapshot], dtype: bool },
-        parameters.lim: { dims: [connection, snapshot] },
-        variables.v: { dims: [unit, port] },
-        expressions.e: { dims: [unit, port], expression: 2 * flow },
-      }
-    message: "Named expression 'e': the body carries dims ['connection', 'snapshot'] outside the dims: ['port', 'unit']. Add them to dims:, or take them out of the body."
-    raises: DimensionError
-  no-spread-is-suggested-where-a-dimension-would-stay-outside-a-bound:
-    spec: SPREAD
-    patch: { parameters.on: { dims: [connection, snapshot], dtype: bool }, parameters.lim: { dims: [connection, snapshot] }, variables.v: { dims: [unit, port], bounds: { upper: lim } } }
-    message: "Variable 'v': bounds.upper parameter 'lim' has dims ['connection', 'snapshot'] outside the variable's dims ['port', 'unit']. Declare 'lim' over the variable's dims."
-    raises: DimensionError
-  no-spread-is-suggested-where-a-dimension-would-stay-outside-a-where:
-    spec: SPREAD
-    patch: { parameters.on: { dims: [connection, snapshot], dtype: bool }, parameters.lim: { dims: [connection, snapshot] }, variables.v: { dims: [unit, port], where: "on" } }
-    message: "Variable 'v': where-parameter 'on' reads dims ['connection', 'snapshot'] outside the declared dims ['port', 'unit']. Add them to dims:, or test a name over the declared dims."
-    raises: DimensionError
   a-tuple-dimension-as-a-member:
     spec: MODEL
     patch: { dimensions.pair: { over: [connection, bus] } }
     says: ["Dimension 'pair' lists 'connection' under 'over:', and 'connection' has members of its own", "over: ['bus', 'port', 'unit']"]
-  an-undeclared-member: { spec: MODEL, patch: { dimensions.pair: { over: [unit, nope] } }, says: Dimension 'pair' references undeclared dimension 'nope' }
-  what-a-tuple-dimension-does-not-take-is-refused-with-the-rewrite-ordered:
-    spec: MODEL
-    patch: { dimensions.connection.ordered: true }
-    says: [dimensions.connection, "`ordered: true`", orders no dimension with members, "over ['port', 'unit']", "where:"]
-  what-a-tuple-dimension-does-not-take-is-refused-with-the-rewrite-one-of:
-    spec: MODEL
-    patch: { dimensions.connection.one_of: [a] }
-    says: [dimensions.connection, "`one_of:`", the label is the tuple of its members, "one_of: of a member"]
-  what-a-tuple-dimension-does-not-take-is-refused-with-the-rewrite-dtype:
-    spec: MODEL
-    patch: { dimensions.connection.dtype: str }
-    says: [dimensions.connection, "`dtype:`", the label is the tuple of its members, "dtype: of a member"]
-  missing-without-members: { spec: MODEL, patch: { dimensions.bus.missing: refused }, says: [dimensions.bus, "without `over:`", "Delete `missing:`"] }
-  missing-is-a-number: { spec: MODEL, patch: { dimensions.connection.missing: 0 }, says: ["missing: 0 on a dimension", takes absent or refused] }
-  what-a-tuple-dimension-does-not-take-is-refused-with-the-rewrite-no-member:
-    spec: MODEL
-    patch: { dimensions.connection.over: [] }
-    says: [dimensions.connection.over, lists no member, "leave `over:` out"]
   a-dimension-twice:
     spec: MODEL
     patch: { dimensions.pair: { over: [region, region] } }
@@ -169,6 +96,26 @@ refusals:
         Dimension 'pair' references undeclared dimension 'nope'.,
         "Dimension 'pair' lists 'nope' twice under 'over:'. Declare an alias of it under dimensions:, from_nope: {alias: nope}, and list both: over: [from_nope, nope].",
       ]
+  two-dimensions-as-members-of-each-other:
+    spec: MODEL
+    patch: { dimensions.ring: { over: [loop, unit] }, dimensions.loop: { over: [ring, port] } }
+    says: [Dimension 'ring' lists 'loop', "over: ['port', 'unit']"]
+  what-a-tuple-dimension-does-not-take-is-refused-with-the-rewrite-ordered:
+    spec: MODEL
+    patch: { dimensions.connection.ordered: true }
+    says: [dimensions.connection, "`ordered: true`", orders no dimension with members, "over ['port', 'unit']", "where:"]
+  what-a-tuple-dimension-does-not-take-is-refused-with-the-rewrite-one-of:
+    spec: MODEL
+    patch: { dimensions.connection.one_of: [a] }
+    says: [dimensions.connection, "`one_of:`", the label is the tuple of its members, "one_of: of a member"]
+  what-a-tuple-dimension-does-not-take-is-refused-with-the-rewrite-dtype:
+    spec: MODEL
+    patch: { dimensions.connection.dtype: str }
+    says: [dimensions.connection, "`dtype:`", the label is the tuple of its members, "dtype: of a member"]
+  what-a-tuple-dimension-does-not-take-is-refused-with-the-rewrite-no-member:
+    spec: MODEL
+    patch: { dimensions.connection.over: [] }
+    says: [dimensions.connection.over, lists no member, "leave `over:` out"]
   what-a-tuple-dimension-does-not-take-is-refused-with-the-rewrite-shift:
     spec: MODEL
     patch: { constraints.probe: { dims: [connection, snapshot], expression: "shift(flow, along=connection, offset=1, edge='wrap') >= 0" } }
@@ -196,10 +143,43 @@ refusals:
     spec: MODEL
     patch: { variables.flow.bounds.upper: 1, sos.pick: { variable: flow, along: connection, type: 2 } }
     says: ["Sos 'pick': type: 2 along connection reads the order of 'connection'", "over ['port', 'unit']"]
-  over-names-a-member-beside-its-alias:
+  a-label-comparison: { spec: MODEL, patch: { variables.flow.where: connection == 'a' }, says: ["'connection' lists its members", no label to compare, "connection[port] == 'a'"] }
+  within-through-the-dimension:
     spec: MODEL
-    patch: { constraints.probe: { dims: [trade], expression: "sum(shipped, over=region) >= 0" } }
-    says: ["'region' is a member of 'trade'", "Write sum(shipped, over=trade, by=trade[from_region])."]
+    patch:
+      {
+        dimensions.assignment: { over: [unit, period] },
+        mappings.connection.spare: { dim: unit },
+        variables.sent: { dims: [connection] },
+        variables.on: { dims: [assignment] },
+        constraints.probe: { dims: [connection, snapshot], expression: "shift(flow, along=snapshot, offset=1, within=connection[unit]) >= 0" },
+      }
+    says: ["shift(within=connection[unit]) reads the order of 'connection'", orders no dimension with members]
+  a-lookup-at-one-member-of-an-operand-over-both:
+    spec: PLACED
+    patch: { expressions.e: "at(sold, by=placement[zone, period])" }
+    says: [is over 'placement' and its member 'generator', "at(sold, by=placement[period, zone, generator])"]
+    unsaid: "..."
+    rewrite: { expressions.e: "at(sold, by=placement[period, zone, generator])" }
+  a-sum-of-an-operand-over-one-member-only:
+    spec: PLACED
+    patch: { expressions.e: "sum(size, over=generator, by=placement[zone])" }
+    says: [the operand is over 'generator' and not over 'period', "sum(at(size, by=placement[generator]), over=placement, by=placement[zone])"]
+    unsaid: "..."
+    rewrite: { expressions.e: "sum(at(size, by=placement[generator]), over=placement, by=placement[zone])" }
+  a-lookup-that-lands-on-the-dimension-beside-the-members:
+    spec: PLACED
+    patch: { expressions.e: "p + at(limit, by=placement[zone])" }
+    says:
+      ["p is over 'generator' and 'period', the members of 'placement', and at(limit, by=placement[zone]) is over 'placement'", "at(at(limit, by=placement[zone]), by=placement[generator, period])"]
+    unsaid: "..."
+    rewrite: { expressions.e: "at(at(limit, by=placement[zone]), by=placement[generator, period])" }
+  a-sum-over-the-dimension-of-an-arithmetic-operand-over-the-members:
+    spec: PLACED
+    patch: { expressions.e: "sum(p + 2 * p, over=placement)" }
+    says: ["The operand is over 'generator' and 'period', the members of 'placement'", "sum(p + (2 * p), over=[generator, period])"]
+    unsaid: "..."
+    rewrite: { expressions.e: "sum(p + (2 * p), over=[generator, period])" }
   a-member-operand-meets-the-tuple-in-a-frame-over-the-member:
     spec: MODEL
     patch: { constraints.probe: { dims: [unit, snapshot], expression: flow <= capacity } }
@@ -241,7 +221,281 @@ refusals:
     says: ["carries dims ['unit'] that are not in its dims", "at(u, by=connection[unit])"]
   a-bound-over-a-member: { spec: MODEL, patch: { variables.flow.bounds.upper: capacity }, says: ["parameter 'capacity' has dims ['unit'] outside", "at(capacity, by=connection[unit])"] }
   a-where-over-a-member: { spec: MODEL, patch: { variables.flow.where: capacity > 0 }, says: ["reads dims ['unit'] outside the declared dims", "at(capacity, by=connection[unit])"] }
-  a-label-comparison: { spec: MODEL, patch: { variables.flow.where: connection == 'a' }, says: ["'connection' lists its members", no label to compare, "connection[port] == 'a'"] }
+  a-dimension-beside-its-member: { spec: PAIRED, patch: { variables.x: { dims: [connection, unit] } }, says: "Drop 'unit' from dims:", rewrite: { variables.x: { dims: [connection] } } }
+  dims-two-dimensions-that-share-a-member:
+    patch:
+      {
+        dimensions.region: {},
+        dimensions.plant: {},
+        dimensions.site: {},
+        dimensions.supply: { over: [region, plant] },
+        dimensions.demand: { over: [region, site] },
+        dimensions.unit: {},
+        dimensions.port: {},
+        dimensions.connection: { over: [unit, port] },
+        variables.x: { dims: [supply, demand] },
+      }
+    says: "Variable 'x' lists 'demand' and 'supply' in dims:, which share 'region'. A dimension with members is opaque, so the entry would pair every demand with every supply, whatever their region. Write the entry over the members, dims: [plant, region, site], with where: demand[region, site] AND supply[plant, region]. If every pair is meant, let supply list its own alias of the shared member: supply_region: {alias: region} and supply: {over: [plant, supply_region]}."
+  dims-of-a-constraint-two-dimensions-that-share-a-member:
+    patch:
+      {
+        dimensions.region: {},
+        dimensions.plant: {},
+        dimensions.site: {},
+        dimensions.supply: { over: [region, plant] },
+        dimensions.demand: { over: [region, site] },
+        dimensions.unit: {},
+        dimensions.port: {},
+        dimensions.connection: { over: [unit, port] },
+        constraints.c: { dims: [supply, demand], expression: 0 <= 1 },
+      }
+    says: "Constraint 'c' lists 'demand' and 'supply' in dims:, which share 'region'. A dimension with members is opaque, so the entry would pair every demand with every supply, whatever their region. Write the entry over the members, dims: [plant, region, site], and spread each operand onto them: at(<operand>, by=demand[region, site]) and at(<operand>, by=supply[plant, region]). If every pair is meant, let supply list its own alias of the shared member: supply_region: {alias: region} and supply: {over: [plant, supply_region]}."
+  dims-a-dimension-beside-its-own-member:
+    patch:
+      {
+        dimensions.region: {},
+        dimensions.plant: {},
+        dimensions.site: {},
+        dimensions.supply: { over: [region, plant] },
+        dimensions.demand: { over: [region, site] },
+        dimensions.unit: {},
+        dimensions.port: {},
+        dimensions.connection: { over: [unit, port] },
+        variables.x: { dims: [connection, unit] },
+      }
+    says: Variable 'x' lists 'connection' and its member 'unit' in dims:, so the entry would pair every connection with every unit. Drop 'unit' from dims:, and read it at each connection as connection[unit], as in at(<operand>, by=connection[unit]).
+  dims-three-dimensions-that-share-a-member:
+    patch:
+      {
+        dimensions.region: {},
+        dimensions.plant: {},
+        dimensions.site: {},
+        dimensions.supply: { over: [region, plant] },
+        dimensions.demand: { over: [region, site] },
+        dimensions.unit: {},
+        dimensions.port: {},
+        dimensions.connection: { over: [unit, port] },
+        dimensions.depot: { over: [region, unit] },
+        variables.x: { dims: [supply, demand, depot] },
+      }
+    says: "Variable 'x' lists 'demand', 'depot' and 'supply' in dims:, which share 'region'. A dimension with members is opaque, so the entry would pair every demand with every depot and every supply, whatever their region. Write the entry over the members, dims: [plant, region, site, unit], with where: demand[region, site] AND depot[region, unit] AND supply[plant, region]. If every pair is meant, let depot and supply list their own alias of the shared member: depot_region: {alias: region}, depot: {over: [depot_region, unit]}, supply_region: {alias: region} and supply: {over: [plant, supply_region]}."
+  dims-two-dimensions-that-share-an-alias:
+    patch:
+      {
+        dimensions.region: {},
+        dimensions.plant: {},
+        dimensions.site: {},
+        dimensions.supply: { over: [supply_region, plant] },
+        dimensions.demand: { over: [supply_region, site] },
+        dimensions.unit: {},
+        dimensions.port: {},
+        dimensions.connection: { over: [unit, port] },
+        dimensions.supply_region: { alias: region },
+        variables.x: { dims: [supply, demand] },
+      }
+    says: "Variable 'x' lists 'demand' and 'supply' in dims:, which share 'supply_region'. A dimension with members is opaque, so the entry would pair every demand with every supply, whatever their supply_region. Write the entry over the members, dims: [plant, site, supply_region], with where: demand[site, supply_region] AND supply[plant, supply_region]. If every pair is meant, let supply list its own alias of the shared member: supply_supply_region: {alias: region} and supply: {over: [plant, supply_supply_region]}."
+  an-expression-over-two-dimensions-that-share-a-member:
+    patch:
+      {
+        dimensions.region: {},
+        dimensions.plant: {},
+        dimensions.site: {},
+        dimensions.supply: { over: [region, plant] },
+        dimensions.demand: { over: [region, site] },
+        dimensions.unit: {},
+        dimensions.port: {},
+        dimensions.connection: { over: [unit, port] },
+        variables.s: { dims: [supply] },
+        variables.d: { dims: [demand] },
+        objective: { sense: minimize, expression: sum(s * d) },
+      }
+    says: "The objective: s * d is over 'demand' and 'supply', which share 'region'. A dimension with members is opaque, so the expression would pair every demand with every supply, whatever their region. Spread each operand onto its members: at(d, by=demand[region, site]) and at(s, by=supply[plant, region]). If every pair is meant, let supply list its own alias of the shared member: supply_region: {alias: region} and supply: {over: [plant, supply_region]}."
+  a-join-that-adds-a-member-beside-its-dimension:
+    patch:
+      {
+        dimensions.region: {},
+        dimensions.plant: {},
+        dimensions.site: {},
+        dimensions.supply: { over: [region, plant] },
+        dimensions.demand: { over: [region, site] },
+        dimensions.unit: {},
+        dimensions.port: {},
+        dimensions.connection: { over: [unit, port] },
+        mappings.site.unit: { dim: unit },
+        variables.f: { dims: [connection, site] },
+        expressions: { e: "sum(f, over=site, by=site[unit])" },
+      }
+    says: "Named expression 'e': sum(by=site[unit]) is over 'connection' and its member 'unit', so the expression would pair every connection with every unit. Sum 'connection' out of the operand first, or group by a column over another dimension."
+  an-alias-of-a-dimension-with-members:
+    patch:
+      {
+        dimensions.region: {},
+        dimensions.plant: {},
+        dimensions.site: {},
+        dimensions.supply: { over: [region, plant] },
+        dimensions.demand: { over: [region, site] },
+        dimensions.unit: {},
+        dimensions.port: {},
+        dimensions.connection: { over: [unit, port] },
+        dimensions.c2: { alias: connection },
+      }
+    says: "Dimension 'c2': alias: 'connection' is a dimension with members. Declare 'c2' with the same members instead: c2: {over: [port, unit]}."
+  dims-two-dimensions-that-share-a-member-whatever-the-where:
+    patch:
+      {
+        dimensions.region: {},
+        dimensions.plant: {},
+        dimensions.site: {},
+        dimensions.supply: { over: [region, plant] },
+        dimensions.demand: { over: [region, site] },
+        dimensions.unit: {},
+        dimensions.port: {},
+        dimensions.connection: { over: [unit, port] },
+        variables.x: { dims: [supply, demand], where: "supply[region] == demand[region]" },
+      }
+    says: "Variable 'x' lists 'demand' and 'supply' in dims:, which share 'region'. A dimension with members is opaque, so the entry would pair every demand with every supply, whatever their region. Write the entry over the members, dims: [plant, region, site], with where: demand[region, site] AND supply[plant, region]. If every pair is meant, let supply list its own alias of the shared member: supply_region: {alias: region} and supply: {over: [plant, supply_region]}."
+  an-or-whose-branches-each-test-the-set-the-other-spread-needs-is-refused:
+    why: "where: A OR B with an at spread onto each set kept only the rows of A AND B, and nothing said so (#1092)."
+    spec: TWO_SETS
+    patch:
+      {
+        constraints.exclusive:
+          { dims: [unit, port, period], where: "connection[port, unit] OR assignment[period, unit]", expression: "at(sent, by=connection[port, unit]) + at(busy, by=assignment[period, unit]) <= 1" },
+      }
+    says:
+      [
+        "where: is an OR, and a branch of it does not test 'connection[port, unit]', where at(sent, by=connection[port, unit]) is absent and the row with it. That branch adds no row there. Keep those rows at 0 with at(sent, by=connection[port, unit], missing=0), or test 'connection[port, unit]' in every branch.",
+        "a branch of it does not test 'assignment[period, unit]'",
+      ]
+  an-or-with-an-unfilled-spread-under-a-product-is-refused:
+    why: "where: A OR B with an at spread onto each set kept only the rows of A AND B, and nothing said so (#1092)."
+    spec: TWO_SETS
+    patch: { constraints.exclusive: { dims: [unit, port, period], where: "connection[port, unit] OR assignment[period, unit]", expression: "z + 2 * at(sent, by=connection[port, unit]) <= 1" } }
+    says: ["a branch of it does not test 'connection[port, unit]'"]
+  an-or-whose-spreads-are-both-summed-loads:
+    spec: TWO_SETS
+    patch:
+      {
+        constraints.exclusive:
+          {
+            dims: [unit, port, period],
+            where: "connection[port, unit] OR assignment[period, unit]",
+            expression: "sum(sent, over=connection, by=connection[port, unit]) + sum(busy, over=assignment, by=assignment[period, unit]) <= 1",
+          },
+      }
+  a-spread-under-a-where-with-no-or-loads:
+    spec: TWO_SETS
+    patch:
+      {
+        constraints.exclusive:
+          { dims: [unit, port, period], where: "connection[port, unit] AND assignment[period, unit]", expression: "at(sent, by=connection[port, unit]) + at(busy, by=assignment[period, unit]) <= 1" },
+      }
+  an-or-with-a-spread-under-a-sum-loads:
+    spec: TWO_SETS
+    patch:
+      { constraints.exclusive: { dims: [unit, port, period], where: "connection[port, unit] OR assignment[period, unit]", expression: "z + sum(at(sent, by=connection[port, unit]), over=port) <= 1" } }
+  an-or-with-a-lookup-that-spreads-nothing-loads:
+    spec: TWO_SETS
+    patch: { constraints.exclusive: { dims: [unit, port, period], where: "connection[port, unit] OR assignment[period, unit]", expression: "z + at(price, by=unit[region]) <= 1" } }
+  a-mistake-in-one-of-is-refused-no-label: { patch: { dimensions.h: { one_of: [] } }, message: "dimensions.h.one_of: lists no label. List at least one, or leave one_of out." }
+  a-mistake-in-one-of-is-refused-a-duplicate: { patch: { dimensions.h: { one_of: [north, north] } }, message: "dimensions.h.one_of: lists 'north' twice. List each label once." }
+  a-mistake-in-one-of-is-refused-a-number: { patch: { dimensions.h: { one_of: [2030, north] } }, message: "dimensions.h.one_of: takes only strings, and 2030 is not one. Quote it: '2030'." }
+  int-labels-on-an-int-dimension:
+    patch: { dimensions.h: { dtype: int, one_of: [2030, 2040] } }
+    message: "dimensions.h.one_of: is on a dimension of dtype int, and one_of takes only str labels. Write dtype: str, or leave one_of out."
+  a-label-not-in-one-of-compared-equal-is-refused:
+    why: A dimension that lists its labels under one_of refuses a condition naming another (#519).
+    patch: { dimensions.h: { one_of: [north, south] }, variables.r.where: h == 'west' }
+    says: ["'west' is not a label of 'h', which allows only ['north', 'south']", add 'west' to the one_of of 'h']
+  a-label-not-in-one-of-compared-not-equal-is-refused:
+    why: A dimension that lists its labels under one_of refuses a condition naming another (#519).
+    patch: { dimensions.h: { one_of: [north, south] }, variables.r.where: h != 'west' }
+    says: ["'west' is not a label of 'h', which allows only ['north', 'south']", add 'west' to the one_of of 'h']
+  an-unquoted-label-not-in-one-of-is-refused:
+    why: A dimension that lists its labels under one_of refuses a condition naming another (#519).
+    patch: { dimensions.h: { one_of: [north, south] }, variables.r.where: h == west }
+    says: ["'west' is not a label of 'h', which allows only ['north', 'south']", add 'west' to the one_of of 'h']
+  a-label-not-in-one-of-compared-with-a-mapping-column-is-refused:
+    why: A dimension that lists its labels under one_of refuses a condition naming another (#519).
+    patch: { dimensions.h: { one_of: [north, south] }, variables.p.where: "g[h] == 'west'" }
+    says: ["'west' is not a label of 'h', which allows only ['north', 'south']", add 'west' to the one_of of 'h']
+  a-label-not-in-one-of-unequal-to-a-mapping-column-is-refused:
+    why: A dimension that lists its labels under one_of refuses a condition naming another (#519).
+    patch: { dimensions.h: { one_of: [north, south] }, variables.p.where: "g[h] != 'west'" }
+    says: ["'west' is not a label of 'h', which allows only ['north', 'south']", add 'west' to the one_of of 'h']
+  a-label-not-in-one-of-through-an-alias-names-the-dimension-that-lists-them:
+    patch: { dimensions.h: { one_of: [north, south] }, dimensions.from_h: { alias: h }, variables.r.dims: [from_h], variables.r.where: from_h == 'west' }
+    says: ["'west' is not a label of 'from_h', an alias of 'h', which allows only", add 'west' to the one_of of 'h'.]
+  a-label-in-one-of-is-admitted-a-dimension: { patch: { dimensions.h: { one_of: [north, south] }, variables.r.where: h == 'north' } }
+  a-mapping-column: { patch: { dimensions.h: { one_of: [north, south] }, variables.p.where: "g[h] != south" } }
+  a-dimension-with-one-of-keeps-every-str-rule-a-number: { patch: { dimensions.h: { one_of: [north, south] }, variables.r.where: h == 3 }, says: matches no label }
+  a-dimension-with-one-of-keeps-every-str-rule-an-inequality: { patch: { dimensions.h: { one_of: [north, south] }, variables.r.where: h > 'north' }, says: on which > is not defined }
+  an-alias-with-a-dtype: { patch: { dimensions.from_g: { alias: g, dtype: int } }, says: "is an alias of 'g', and takes its dtype, labels and order from it. Delete dtype:, or set it on 'g'." }
+  an-alias-with-ordered: { patch: { dimensions.from_g: { alias: g, ordered: false } }, says: "Delete ordered:" }
+  an-alias-with-members: { patch: { dimensions.from_g: { alias: g, over: [g] } }, says: "Delete over:" }
+  an-alias-of-no-dimension: { patch: { dimensions.from_g: { alias: nope } }, says: "Dimension 'from_g': alias: 'nope' is no declared dimension." }
+  an-alias-of-itself: { patch: { dimensions.from_g: { alias: from_g } }, says: "Dimension 'from_g': alias: 'from_g' is the dimension itself." }
+  an-alias-of-an-alias: { patch: { dimensions.from_g: { alias: g }, dimensions.to_g: { alias: from_g } }, says: "Dimension 'to_g': alias: 'from_g' is an alias of 'g' itself. Write alias: g." }
+  an-alias-of-a-dimension-with-members-is-told-to-repeat-its-members:
+    spec: PAIRED
+    patch: { dimensions.c2: { alias: connection } }
+    says: "Declare 'c2' with the same members instead: c2: {over: [port, unit]}."
+    rewrite: { dimensions.c2: { over: [port, unit] } }
+refusals:
+  an-expression-not-over-its-dims:
+    spec: DISPATCH_MODEL
+    patch: { expressions.limit: { dims: [snapshot, generator], expression: p_max } }
+    says: "Named expression 'limit': dims: gives ['snapshot'], but the expression is not indexed over ['snapshot']"
+    raises: DimensionError
+  a-cased-expression-not-over-its-dims:
+    spec: DISPATCH_MODEL
+    patch: { parameters.flag: { dims: [generator], dtype: bool }, expressions.limit: { dims: [snapshot, generator], cases: { flagged: { when: flag, expression: p_max } }, otherwise: 5 } }
+    says: "Named expression 'limit': dims: gives ['snapshot'], but no case value and no `when:` is indexed over ['snapshot']"
+    raises: DimensionError
+  a-row-over-more-dims-than-the-entry-it-reads:
+    spec: DISPATCH_MODEL
+    patch: { constraints.capped: { dims: [snapshot, generator], expression: cap <= 10 }, expressions: { cap: "sum(p, over=snapshot) - p_max" } }
+    says: "does not carry ['snapshot'], which its dims: declares"
+    raises: DimensionError
+  no-spread-is-suggested-where-a-dimension-would-stay-outside-a-constraint:
+    spec: SPREAD
+    patch:
+      {
+        parameters.on: { dims: [connection, snapshot], dtype: bool },
+        parameters.lim: { dims: [connection, snapshot] },
+        variables.v: { dims: [unit, port] },
+        constraints.probe: { dims: [unit, port], expression: flow >= 0 },
+      }
+    message: "Constraint 'probe': the expression carries dims ['connection', 'snapshot'] that are not in its dims: ['port', 'unit']. Add them to dims:, or sum them out."
+    raises: DimensionError
+  a-named-expression:
+    spec: SPREAD
+    patch:
+      {
+        parameters.on: { dims: [connection, snapshot], dtype: bool },
+        parameters.lim: { dims: [connection, snapshot] },
+        variables.v: { dims: [unit, port] },
+        expressions.e: { dims: [unit, port], expression: 2 * flow },
+      }
+    message: "Named expression 'e': the body carries dims ['connection', 'snapshot'] outside the dims: ['port', 'unit']. Add them to dims:, or take them out of the body."
+    raises: DimensionError
+  no-spread-is-suggested-where-a-dimension-would-stay-outside-a-bound:
+    spec: SPREAD
+    patch: { parameters.on: { dims: [connection, snapshot], dtype: bool }, parameters.lim: { dims: [connection, snapshot] }, variables.v: { dims: [unit, port], bounds: { upper: lim } } }
+    message: "Variable 'v': bounds.upper parameter 'lim' has dims ['connection', 'snapshot'] outside the variable's dims ['port', 'unit']. Declare 'lim' over the variable's dims."
+    raises: DimensionError
+  no-spread-is-suggested-where-a-dimension-would-stay-outside-a-where:
+    spec: SPREAD
+    patch: { parameters.on: { dims: [connection, snapshot], dtype: bool }, parameters.lim: { dims: [connection, snapshot] }, variables.v: { dims: [unit, port], where: "on" } }
+    message: "Variable 'v': where-parameter 'on' reads dims ['connection', 'snapshot'] outside the declared dims ['port', 'unit']. Add them to dims:, or test a name over the declared dims."
+    raises: DimensionError
+  an-undeclared-member: { spec: MODEL, patch: { dimensions.pair: { over: [unit, nope] } }, says: Dimension 'pair' references undeclared dimension 'nope' }
+  missing-without-members: { spec: MODEL, patch: { dimensions.bus.missing: refused }, says: [dimensions.bus, "without `over:`", "Delete `missing:`"] }
+  missing-is-a-number: { spec: MODEL, patch: { dimensions.connection.missing: 0 }, says: ["missing: 0 on a dimension", takes absent or refused] }
+  over-names-a-member-beside-its-alias:
+    spec: MODEL
+    patch: { constraints.probe: { dims: [trade], expression: "sum(shipped, over=region) >= 0" } }
+    says: ["'region' is a member of 'trade'", "Write sum(shipped, over=trade, by=trade[from_region])."]
   two-tuple-dimensions-that-share-a-member-meet-in-the-objective:
     spec: MODEL
     patch:
@@ -275,17 +529,6 @@ refusals:
         constraints.probe: { dims: [connection], expression: "sum(sent * on, over=assignment) <= 1" },
       }
     says: "Constraint 'probe': sent * on is over 'assignment' and 'connection', which share 'unit'."
-  within-through-the-dimension:
-    spec: MODEL
-    patch:
-      {
-        dimensions.assignment: { over: [unit, period] },
-        mappings.connection.spare: { dim: unit },
-        variables.sent: { dims: [connection] },
-        variables.on: { dims: [assignment] },
-        constraints.probe: { dims: [connection, snapshot], expression: "shift(flow, along=snapshot, offset=1, within=connection[unit]) >= 0" },
-      }
-    says: ["shift(within=connection[unit]) reads the order of 'connection'", orders no dimension with members]
   a-curve-along-a-member-of-its-dimension:
     spec: MODEL
     patch:
@@ -299,10 +542,6 @@ refusals:
         piecewise.curve: { dims: [assignment], along: period, links: { x: ["on", xs], y: ["on", ys] } },
       }
     says: "piecewise 'curve': along: 'period' is a member of 'assignment' in dims:, so the curve would pair every assignment with every period. Step along an alias of it, curve_period: {alias: period}, and declare the breakpoints over 'curve_period'."
-  two-dimensions-as-members-of-each-other:
-    spec: MODEL
-    patch: { dimensions.ring: { over: [loop, unit] }, dimensions.loop: { over: [ring, port] } }
-    says: [Dimension 'ring' lists 'loop', "over: ['port', 'unit']"]
   a-sum-over-the-dimension-of-an-operand-over-the-members:
     spec: FLAT
     patch: { constraints.probe: { dims: [snapshot], expression: "sum(flow, over=connection) >= 0" } }
@@ -338,25 +577,6 @@ refusals:
     says: where-parameter 'load' reads dims ['bus', 'snapshot']
     raises: DimensionError
   where-comparison-on-a-dim-outside-the-frame: { spec: BASE, patch: { variables.cap: { dims: [generator], where: snapshot > 0 } }, says: where-dimension 'snapshot', raises: DimensionError }
-  two-dim-faults:
-    spec: BASE
-    patch:
-      {
-        constraints.over_bus: { dims: [], expression: "sum(sum(p, over=bus), over=generator) <= 1" },
-        constraints.along_bus: { dims: [generator], expression: "shift(cost, along=snapshot, offset=1, edge='wrap') <= 1" },
-      }
-    says: [sum(over=bus), shift(along=snapshot)]
-    raises: DimensionError
-  and-a-name-nothing-declares:
-    spec: BASE
-    patch:
-      {
-        constraints.over_bus: { dims: [], expression: "sum(sum(p, over=bus), over=generator) <= 1" },
-        constraints.along_bus: { dims: [generator], expression: "shift(cost, along=snapshot, offset=1, edge='wrap') <= 1" },
-        constraints.typo: { dims: [], expression: sum(nothing) <= 1 },
-      }
-    says: [sum(over=bus), shift(along=snapshot), "'nothing'"]
-    raises: SchemaError
   a-condition-read-through-a-dim-it-lacks:
     spec: BASE
     patch: { constraints.read: { dims: [generator], where: "at(cost > 0, by=generator[bus])", expression: "sum(p, over=snapshot) <= 1" } }
@@ -483,17 +703,11 @@ refusals:
         dimensions.connection: { over: [connection_from_unit, port] },
         variables.x: { dims: [connection, assignment] },
       }
-  a-dimension-beside-its-member: { spec: PAIRED, patch: { variables.x: { dims: [connection, unit] } }, says: "Drop 'unit' from dims:", rewrite: { variables.x: { dims: [connection] } } }
   an-alias-twice-under-over:
     spec: PAIRED
     patch: { dimensions.from_unit: { alias: unit }, dimensions.pair: { over: [from_unit, from_unit] } }
     says: "from_from_unit: {alias: unit}, and list both: over: [from_from_unit, from_unit]"
     rewrite: { dimensions.from_unit: { alias: unit }, dimensions.from_from_unit: { alias: unit }, dimensions.pair: { over: [from_from_unit, from_unit] } }
-  an-alias-of-a-dimension-with-members-is-told-to-repeat-its-members:
-    spec: PAIRED
-    patch: { dimensions.c2: { alias: connection } }
-    says: "Declare 'c2' with the same members instead: c2: {over: [port, unit]}."
-    rewrite: { dimensions.c2: { over: [port, unit] } }
   a-curve-along-a-member:
     spec: PAIRED
     patch:
@@ -536,12 +750,6 @@ refusals:
   an-unordered-dimension:
     patch: { dimensions.g: { dtype: str }, variables.p.where: g > 'b' }
     says: ["'g' has dtype 'str', on which > is not defined", "Compare it with == or !=, or precompute the comparison as a boolean parameter."]
-  a-label-not-in-one-of-through-an-alias-names-the-dimension-that-lists-them:
-    patch: { dimensions.h: { one_of: [north, south] }, dimensions.from_h: { alias: h }, variables.r.dims: [from_h], variables.r.where: from_h == 'west' }
-    says: ["'west' is not a label of 'from_h', an alias of 'h', which allows only", add 'west' to the one_of of 'h'.]
-  a-mistake-in-one-of-is-refused-no-label: { patch: { dimensions.h: { one_of: [] } }, message: "dimensions.h.one_of: lists no label. List at least one, or leave one_of out." }
-  a-mistake-in-one-of-is-refused-a-duplicate: { patch: { dimensions.h: { one_of: [north, north] } }, message: "dimensions.h.one_of: lists 'north' twice. List each label once." }
-  a-mistake-in-one-of-is-refused-a-number: { patch: { dimensions.h: { one_of: [2030, north] } }, message: "dimensions.h.one_of: takes only strings, and 2030 is not one. Quote it: '2030'." }
   a-side-outside-the-frame: { patch: { parameters.d: { dims: [h] }, variables.p.where: c > d * 2 }, says: "a comparison of expressions reads dims ['h'] outside the declared dims ['g']" }
   a-read-landing-outside-the-frame-names-the-mapping:
     patch: { constraints.cap: { dims: [h], where: "at(r, by=g[h])", expression: r <= 1 } }
@@ -556,124 +764,6 @@ refusals:
   dims-repeat-a-dim: { patch: { parameters.c.dims: [g, g] }, says: Parameter 'c' names dimension 'g' twice }
   a-dimension-declaring-its-members: { patch: { dimensions.g.values: [a, b] }, says: [unknown key 'values' in a dimension entry, Valid keys] }
   a-dimension-as-a-value: { patch: { objective: { expression: "sum(g + p, over=g)" } }, says: "'g' is a dimension, and a dimension is not a value" }
-  dims-two-dimensions-that-share-a-member:
-    patch:
-      {
-        dimensions.region: {},
-        dimensions.plant: {},
-        dimensions.site: {},
-        dimensions.supply: { over: [region, plant] },
-        dimensions.demand: { over: [region, site] },
-        dimensions.unit: {},
-        dimensions.port: {},
-        dimensions.connection: { over: [unit, port] },
-        variables.x: { dims: [supply, demand] },
-      }
-    says: "Variable 'x' lists 'demand' and 'supply' in dims:, which share 'region'. A dimension with members is opaque, so the entry would pair every demand with every supply, whatever their region. Write the entry over the members, dims: [plant, region, site], with where: demand[region, site] AND supply[plant, region]. If every pair is meant, let supply list its own alias of the shared member: supply_region: {alias: region} and supply: {over: [plant, supply_region]}."
-  dims-of-a-constraint-two-dimensions-that-share-a-member:
-    patch:
-      {
-        dimensions.region: {},
-        dimensions.plant: {},
-        dimensions.site: {},
-        dimensions.supply: { over: [region, plant] },
-        dimensions.demand: { over: [region, site] },
-        dimensions.unit: {},
-        dimensions.port: {},
-        dimensions.connection: { over: [unit, port] },
-        constraints.c: { dims: [supply, demand], expression: 0 <= 1 },
-      }
-    says: "Constraint 'c' lists 'demand' and 'supply' in dims:, which share 'region'. A dimension with members is opaque, so the entry would pair every demand with every supply, whatever their region. Write the entry over the members, dims: [plant, region, site], and spread each operand onto them: at(<operand>, by=demand[region, site]) and at(<operand>, by=supply[plant, region]). If every pair is meant, let supply list its own alias of the shared member: supply_region: {alias: region} and supply: {over: [plant, supply_region]}."
-  dims-a-dimension-beside-its-own-member:
-    patch:
-      {
-        dimensions.region: {},
-        dimensions.plant: {},
-        dimensions.site: {},
-        dimensions.supply: { over: [region, plant] },
-        dimensions.demand: { over: [region, site] },
-        dimensions.unit: {},
-        dimensions.port: {},
-        dimensions.connection: { over: [unit, port] },
-        variables.x: { dims: [connection, unit] },
-      }
-    says: Variable 'x' lists 'connection' and its member 'unit' in dims:, so the entry would pair every connection with every unit. Drop 'unit' from dims:, and read it at each connection as connection[unit], as in at(<operand>, by=connection[unit]).
-  dims-three-dimensions-that-share-a-member:
-    patch:
-      {
-        dimensions.region: {},
-        dimensions.plant: {},
-        dimensions.site: {},
-        dimensions.supply: { over: [region, plant] },
-        dimensions.demand: { over: [region, site] },
-        dimensions.unit: {},
-        dimensions.port: {},
-        dimensions.connection: { over: [unit, port] },
-        dimensions.depot: { over: [region, unit] },
-        variables.x: { dims: [supply, demand, depot] },
-      }
-    says: "Variable 'x' lists 'demand', 'depot' and 'supply' in dims:, which share 'region'. A dimension with members is opaque, so the entry would pair every demand with every depot and every supply, whatever their region. Write the entry over the members, dims: [plant, region, site, unit], with where: demand[region, site] AND depot[region, unit] AND supply[plant, region]. If every pair is meant, let depot and supply list their own alias of the shared member: depot_region: {alias: region}, depot: {over: [depot_region, unit]}, supply_region: {alias: region} and supply: {over: [plant, supply_region]}."
-  dims-two-dimensions-that-share-an-alias:
-    patch:
-      {
-        dimensions.region: {},
-        dimensions.plant: {},
-        dimensions.site: {},
-        dimensions.supply: { over: [supply_region, plant] },
-        dimensions.demand: { over: [supply_region, site] },
-        dimensions.unit: {},
-        dimensions.port: {},
-        dimensions.connection: { over: [unit, port] },
-        dimensions.supply_region: { alias: region },
-        variables.x: { dims: [supply, demand] },
-      }
-    says: "Variable 'x' lists 'demand' and 'supply' in dims:, which share 'supply_region'. A dimension with members is opaque, so the entry would pair every demand with every supply, whatever their supply_region. Write the entry over the members, dims: [plant, site, supply_region], with where: demand[site, supply_region] AND supply[plant, supply_region]. If every pair is meant, let supply list its own alias of the shared member: supply_supply_region: {alias: region} and supply: {over: [plant, supply_supply_region]}."
-  an-expression-over-two-dimensions-that-share-a-member:
-    patch:
-      {
-        dimensions.region: {},
-        dimensions.plant: {},
-        dimensions.site: {},
-        dimensions.supply: { over: [region, plant] },
-        dimensions.demand: { over: [region, site] },
-        dimensions.unit: {},
-        dimensions.port: {},
-        dimensions.connection: { over: [unit, port] },
-        variables.s: { dims: [supply] },
-        variables.d: { dims: [demand] },
-        objective: { sense: minimize, expression: sum(s * d) },
-      }
-    says: "The objective: s * d is over 'demand' and 'supply', which share 'region'. A dimension with members is opaque, so the expression would pair every demand with every supply, whatever their region. Spread each operand onto its members: at(d, by=demand[region, site]) and at(s, by=supply[plant, region]). If every pair is meant, let supply list its own alias of the shared member: supply_region: {alias: region} and supply: {over: [plant, supply_region]}."
-  a-join-that-adds-a-member-beside-its-dimension:
-    patch:
-      {
-        dimensions.region: {},
-        dimensions.plant: {},
-        dimensions.site: {},
-        dimensions.supply: { over: [region, plant] },
-        dimensions.demand: { over: [region, site] },
-        dimensions.unit: {},
-        dimensions.port: {},
-        dimensions.connection: { over: [unit, port] },
-        mappings.site.unit: { dim: unit },
-        variables.f: { dims: [connection, site] },
-        expressions: { e: "sum(f, over=site, by=site[unit])" },
-      }
-    says: "Named expression 'e': sum(by=site[unit]) is over 'connection' and its member 'unit', so the expression would pair every connection with every unit. Sum 'connection' out of the operand first, or group by a column over another dimension."
-  an-alias-of-a-dimension-with-members:
-    patch:
-      {
-        dimensions.region: {},
-        dimensions.plant: {},
-        dimensions.site: {},
-        dimensions.supply: { over: [region, plant] },
-        dimensions.demand: { over: [region, site] },
-        dimensions.unit: {},
-        dimensions.port: {},
-        dimensions.connection: { over: [unit, port] },
-        dimensions.c2: { alias: connection },
-      }
-    says: "Dimension 'c2': alias: 'connection' is a dimension with members. Declare 'c2' with the same members instead: c2: {over: [port, unit]}."
   a-when-may-not-test-a-dim-outside-the-frame:
     spec: CASED_BASE
     patch: { expressions.headroom: { dims: [generator], cases: { opening: { when: position(snapshot) == 0, expression: p_max } }, otherwise: 0 } }
@@ -713,52 +803,8 @@ refusals:
         parameters.c.missing: { by: "g[pair]", fill: { north: 0, south: -1 }, otherwise: 1 },
       }
     says: "Parameter 'c': missing: by: g[pair] reads dimension 'pair', whose label is a tuple of its members, and a tuple takes no one_of, so fill: cannot be checked. Name a column over a str dimension that declares one_of."
-  a-lookup-at-one-member-of-an-operand-over-both:
-    spec: PLACED
-    patch: { expressions.e: "at(sold, by=placement[zone, period])" }
-    says: [is over 'placement' and its member 'generator', "at(sold, by=placement[period, zone, generator])"]
-    unsaid: "..."
-    rewrite: { expressions.e: "at(sold, by=placement[period, zone, generator])" }
-  a-sum-of-an-operand-over-one-member-only:
-    spec: PLACED
-    patch: { expressions.e: "sum(size, over=generator, by=placement[zone])" }
-    says: [the operand is over 'generator' and not over 'period', "sum(at(size, by=placement[generator]), over=placement, by=placement[zone])"]
-    unsaid: "..."
-    rewrite: { expressions.e: "sum(at(size, by=placement[generator]), over=placement, by=placement[zone])" }
-  a-lookup-that-lands-on-the-dimension-beside-the-members:
-    spec: PLACED
-    patch: { expressions.e: "p + at(limit, by=placement[zone])" }
-    says:
-      ["p is over 'generator' and 'period', the members of 'placement', and at(limit, by=placement[zone]) is over 'placement'", "at(at(limit, by=placement[zone]), by=placement[generator, period])"]
-    unsaid: "..."
-    rewrite: { expressions.e: "at(at(limit, by=placement[zone]), by=placement[generator, period])" }
-  a-sum-over-the-dimension-of-an-arithmetic-operand-over-the-members:
-    spec: PLACED
-    patch: { expressions.e: "sum(p + 2 * p, over=placement)" }
-    says: ["The operand is over 'generator' and 'period', the members of 'placement'", "sum(p + (2 * p), over=[generator, period])"]
-    unsaid: "..."
-    rewrite: { expressions.e: "sum(p + (2 * p), over=[generator, period])" }
-  int-labels-on-an-int-dimension:
-    patch: { dimensions.h: { dtype: int, one_of: [2030, 2040] } }
-    message: "dimensions.h.one_of: is on a dimension of dtype int, and one_of takes only str labels. Write dtype: str, or leave one_of out."
-  a-dimension-with-one-of-keeps-every-str-rule-a-number: { patch: { dimensions.h: { one_of: [north, south] }, variables.r.where: h == 3 }, says: matches no label }
-  a-dimension-with-one-of-keeps-every-str-rule-an-inequality: { patch: { dimensions.h: { one_of: [north, south] }, variables.r.where: h > 'north' }, says: on which > is not defined }
   dims-undeclared0: { patch: { variables.p.dims: [g, z] }, says: references undeclared dimension 'z' }
   dims-undeclared1: { patch: { parameters.c.dims: [z] }, says: references undeclared dimension 'z' }
-  dims-two-dimensions-that-share-a-member-whatever-the-where:
-    patch:
-      {
-        dimensions.region: {},
-        dimensions.plant: {},
-        dimensions.site: {},
-        dimensions.supply: { over: [region, plant] },
-        dimensions.demand: { over: [region, site] },
-        dimensions.unit: {},
-        dimensions.port: {},
-        dimensions.connection: { over: [unit, port] },
-        variables.x: { dims: [supply, demand], where: "supply[region] == demand[region]" },
-      }
-    says: "Variable 'x' lists 'demand' and 'supply' in dims:, which share 'region'. A dimension with members is opaque, so the entry would pair every demand with every supply, whatever their region. Write the entry over the members, dims: [plant, region, site], with where: demand[region, site] AND supply[plant, region]. If every pair is meant, let supply list its own alias of the shared member: supply_region: {alias: region} and supply: {over: [plant, supply_region]}."
   a-where-shift-along-a-dimension-its-condition-lacks-is-refused-for-that-first:
     spec: UNORDERED
     patch: { constraints.c: { dims: [t], where: "shift(on, along=bp, offset=1)", expression: x <= 0 } }
@@ -777,69 +823,4 @@ edge:
     why: The operand is asked for its dims, and a walk over an unresolved node asserts rather than refusing (#590).
     where: at(nope, by=g[h])
     says: "'nope' not found"
-  an-or-whose-branches-each-test-the-set-the-other-spread-needs-is-refused:
-    why: "where: A OR B with an at spread onto each set kept only the rows of A AND B, and nothing said so (#1092)."
-    spec: TWO_SETS
-    patch:
-      {
-        constraints.exclusive:
-          { dims: [unit, port, period], where: "connection[port, unit] OR assignment[period, unit]", expression: "at(sent, by=connection[port, unit]) + at(busy, by=assignment[period, unit]) <= 1" },
-      }
-    says:
-      [
-        "where: is an OR, and a branch of it does not test 'connection[port, unit]', where at(sent, by=connection[port, unit]) is absent and the row with it. That branch adds no row there. Keep those rows at 0 with at(sent, by=connection[port, unit], missing=0), or test 'connection[port, unit]' in every branch.",
-        "a branch of it does not test 'assignment[period, unit]'",
-      ]
-  an-or-with-an-unfilled-spread-under-a-product-is-refused:
-    why: "where: A OR B with an at spread onto each set kept only the rows of A AND B, and nothing said so (#1092)."
-    spec: TWO_SETS
-    patch: { constraints.exclusive: { dims: [unit, port, period], where: "connection[port, unit] OR assignment[period, unit]", expression: "z + 2 * at(sent, by=connection[port, unit]) <= 1" } }
-    says: ["a branch of it does not test 'connection[port, unit]'"]
-  an-or-whose-spreads-are-both-summed-loads:
-    spec: TWO_SETS
-    patch:
-      {
-        constraints.exclusive:
-          {
-            dims: [unit, port, period],
-            where: "connection[port, unit] OR assignment[period, unit]",
-            expression: "sum(sent, over=connection, by=connection[port, unit]) + sum(busy, over=assignment, by=assignment[period, unit]) <= 1",
-          },
-      }
-  a-spread-under-a-where-with-no-or-loads:
-    spec: TWO_SETS
-    patch:
-      {
-        constraints.exclusive:
-          { dims: [unit, port, period], where: "connection[port, unit] AND assignment[period, unit]", expression: "at(sent, by=connection[port, unit]) + at(busy, by=assignment[period, unit]) <= 1" },
-      }
-  an-or-with-a-spread-under-a-sum-loads:
-    spec: TWO_SETS
-    patch:
-      { constraints.exclusive: { dims: [unit, port, period], where: "connection[port, unit] OR assignment[period, unit]", expression: "z + sum(at(sent, by=connection[port, unit]), over=port) <= 1" } }
-  an-or-with-a-lookup-that-spreads-nothing-loads:
-    spec: TWO_SETS
-    patch: { constraints.exclusive: { dims: [unit, port, period], where: "connection[port, unit] OR assignment[period, unit]", expression: "z + at(price, by=unit[region]) <= 1" } }
-  a-label-not-in-one-of-compared-equal-is-refused:
-    why: A dimension that lists its labels under one_of refuses a condition naming another (#519).
-    patch: { dimensions.h: { one_of: [north, south] }, variables.r.where: h == 'west' }
-    says: ["'west' is not a label of 'h', which allows only ['north', 'south']", add 'west' to the one_of of 'h']
-  a-label-not-in-one-of-compared-not-equal-is-refused:
-    why: A dimension that lists its labels under one_of refuses a condition naming another (#519).
-    patch: { dimensions.h: { one_of: [north, south] }, variables.r.where: h != 'west' }
-    says: ["'west' is not a label of 'h', which allows only ['north', 'south']", add 'west' to the one_of of 'h']
-  an-unquoted-label-not-in-one-of-is-refused:
-    why: A dimension that lists its labels under one_of refuses a condition naming another (#519).
-    patch: { dimensions.h: { one_of: [north, south] }, variables.r.where: h == west }
-    says: ["'west' is not a label of 'h', which allows only ['north', 'south']", add 'west' to the one_of of 'h']
-  a-label-not-in-one-of-compared-with-a-mapping-column-is-refused:
-    why: A dimension that lists its labels under one_of refuses a condition naming another (#519).
-    patch: { dimensions.h: { one_of: [north, south] }, variables.p.where: "g[h] == 'west'" }
-    says: ["'west' is not a label of 'h', which allows only ['north', 'south']", add 'west' to the one_of of 'h']
-  a-label-not-in-one-of-unequal-to-a-mapping-column-is-refused:
-    why: A dimension that lists its labels under one_of refuses a condition naming another (#519).
-    patch: { dimensions.h: { one_of: [north, south] }, variables.p.where: "g[h] != 'west'" }
-    says: ["'west' is not a label of 'h', which allows only ['north', 'south']", add 'west' to the one_of of 'h']
-  a-label-in-one-of-is-admitted-a-dimension: { patch: { dimensions.h: { one_of: [north, south] }, variables.r.where: h == 'north' } }
-  a-mapping-column: { patch: { dimensions.h: { one_of: [north, south] }, variables.p.where: "g[h] != south" } }
   a-type-1-set-reads-no-order: { spec: UNORDERED, patch: { sos.s: { variable: z, along: bp, type: 1 } } }
