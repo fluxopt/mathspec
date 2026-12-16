@@ -57,7 +57,13 @@ verdicts:
     patch: { parameters.pick_seg: { dims: [snapshot] }, sos.pick: { variable: p, along: snapshot, type: 1 } }
     says: writes variable 'pick_seg', which this file already declares under 'parameters:'
     raises: SchemaError
+  a-method-this-project-does-not-have-is-refused-unknown: { spec: NONCONVEX_YAML, patch: { piecewise.cost_curve.method: disjunctive }, says: unknown piecewise method, raises: SchemaError }
   a-method-this-project-does-not-have-is-refused-a-list: { spec: NONCONVEX_YAML, patch: { piecewise.cost_curve.method: [sos2] }, says: unknown piecewise method, raises: SchemaError }
+  a-power-of-a-variable:
+    spec: NONCONVEX_YAML
+    patch: { piecewise.cost_curve.links: { x: [p ** 2, bp_x], op_cost: [op_cost, bp_y] } }
+    says: [has a variable in its base or exponent, piecewise 'cost_curve' link 'x']
+    raises: SchemaError
   a-product-of-variables:
     spec: NONCONVEX_YAML
     patch: { piecewise.cost_curve.links: { x: [p * p, bp_x], op_cost: [op_cost, bp_y] } }
@@ -82,6 +88,7 @@ verdicts:
     spec: MASKED
     patch: { dimensions.region: { dtype: str }, parameters.onshore: { dims: [region], dtype: bool }, piecewise.cost_curve.where: onshore }
     says: cannot add coordinates
+  a-where-the-block-cannot-read-is-refused-naming-nothing: { spec: MASKED, patch: { piecewise.cost_curve.where: nowhere }, says: nowhere }
   a-where-over-a-dim-a-link-walks-into-is-not-sent-to-dims:
     spec: WALKED
     patch: { parameters.on_flow: { dims: [flow], dtype: bool }, piecewise.coupling.where: on_flow }
@@ -89,6 +96,9 @@ verdicts:
     unsaid: "to dims:"
   a-block-without-dims: { spec: WALKED, patch: { piecewise.coupling.dims: null }, says: with one curve per coordinate }
   a-walk-naming-no-column: { spec: WALKED, patch: { piecewise.coupling.links.power.by: flow }, says: is not a dimension with its columns in brackets }
+  an-empty-column-list: { spec: WALKED, patch: { piecewise.coupling.links.power.by: "flow[]" }, says: is not a dimension with its columns in brackets }
+  a-walk-closing-the-call-early: { spec: WALKED, patch: { piecewise.coupling.links.power.by: "flow[generator]) * (2" }, says: is not a dimension with its columns in brackets }
+  a-walk-adding-a-term: { spec: WALKED, patch: { piecewise.coupling.links.power.by: "flow[generator]) + (power" }, says: is not a dimension with its columns in brackets }
   a-walk-naming-a-column-the-dimension-lacks:
     spec: WALKED
     patch: { piecewise.coupling.links.power.by: "flow[snapshot]" }
@@ -105,6 +115,7 @@ verdicts:
     spec: WALKED
     patch: { mappings.bp.generator: { dim: generator }, piecewise.coupling.links.power.by: "bp[generator]" }
     says: "link 'power': by: bp adds no dimension"
+  every-row-bounded: { spec: WALKED, patch: { piecewise.coupling.links.power.sign: <=, piecewise.coupling.links.fuel: [fuel, bp_fuel, ">="] }, says: nothing pins the point the curve is read at }
   a-walk-landing-off-the-key:
     spec: BESIDE
     patch: { piecewise.coupling: { along: bp, dims: [flow, snapshot], links: { power: [power, bp_power], fuel: { expression: fuel, values: bp_fuel, by: "flow[flow]" } } } }
@@ -176,6 +187,19 @@ verdicts:
     spec: COMMITTED
     patch: { piecewise.curve.activity: "at(running, by=converter[status_entity]) * 2" }
     says: "activity: 'at(running, by=converter[status_entity]) * 2' is neither a variable nor one read through a mapping. Write activity: <variable>, or activity: at(<variable>, by=<subject>[<mapping>])."
+  a-gate-read-through-a-mapping-is-held-to-the-rules-of-at-a-complement:
+    spec: COMMITTED
+    patch: { piecewise.curve.activity: 1 - running }
+    says: "Write activity: <variable>, or activity: at(<variable>, by=<subject>[<mapping>])."
+  a-lookup-of-a-sum:
+    spec: COMMITTED
+    patch: { piecewise.curve.activity: "at(running + running, by=converter[status_entity])" }
+    says: "Write activity: <variable>, or activity: at(<variable>, by=<subject>[<mapping>])."
+  a-lookup-without-by: { spec: COMMITTED, patch: { piecewise.curve.activity: at(running) }, says: "Write activity: <variable>, or activity: at(<variable>, by=<subject>[<mapping>])." }
+  a-gate-read-through-a-mapping-is-held-to-the-rules-of-at-a-shift:
+    spec: COMMITTED
+    patch: { piecewise.curve.activity: "shift(running, along=snapshot, offset=1)" }
+    says: "Write activity: <variable>, or activity: at(<variable>, by=<subject>[<mapping>])."
   a-gate-read-through-a-mapping-is-held-to-the-rules-of-at-unparsed:
     spec: COMMITTED
     patch: { piecewise.curve.activity: "at(running, by=converter[status_entity]" }
@@ -202,6 +226,10 @@ verdicts:
     spec: NONCONVEX_YAML
     patch: { piecewise.cost_curve.links: { p: [p, bp_x], op_cost: [op_cost, bp_y, ">=", extra] } }
     says: each link is [expression, values] or [expression, values, sign]
+  convex-needs-exactly-two-links:
+    spec: NONCONVEX_YAML
+    patch: { piecewise.cost_curve.method: convex, piecewise.cost_curve.links: { p: [p, bp_x], op_cost: [op_cost, bp_y], p2: [p, bp_x] } }
+    says: exactly two links
   convex-cannot-be-gated: { spec: GATED, patch: { piecewise.cost_curve.method: convex }, says: "activity: does not work with method: convex" }
   undeclared-parameter: { spec: NONCONVEX_YAML, patch: { piecewise.cost_curve.links: { p: [p, bp_x], op_cost: [op_cost, nope] } }, says: undeclared parameter 'nope' }
   lp-with-both-links-pinned: { spec: LP, patch: { piecewise.cost_curve.links: { p: [p, bp_x], op_cost: [op_cost, bp_y] } }, says: needs exactly one link with a '<=' or '>=' sign }
@@ -273,3 +301,5 @@ verdicts:
     message: piecewise 'cost_curve' references undeclared dimension 'nope'. Declare it under 'dimensions:'.
     raises: SchemaError
   a-gate-looked-up-through-a-mapping-is-refused: { spec: GATED, patch: { piecewise.cost_curve.activity: "at(u_unit, by=generator[unit])" }, says: is not a declared variable, raises: SchemaError }
+  a-shifted-gate-is-refused: { spec: GATED, patch: { piecewise.cost_curve.activity: "shift(u, along=snapshot, offset=1)" }, says: is neither a variable nor one read, raises: SchemaError }
+  an-arithmetic-gate-is-refused: { spec: GATED, patch: { piecewise.cost_curve.activity: u * 2 }, says: is neither a variable nor one read, raises: SchemaError }

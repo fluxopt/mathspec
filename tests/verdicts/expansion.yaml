@@ -4,11 +4,15 @@
 
 verdicts:
   an-expression-cycle-is-circular: { spec: DISPATCH_MODEL, patch: { expressions: { a: b + 1, b: a + 1 } }, says: "circular expression reference: a -> b -> a" }
+  an-expression-holding-a-comparison: { spec: DISPATCH_MODEL, patch: { expressions: { bad: p == load } }, says: holds a comparison }
   an-expression-named-like-a-parameter: { spec: DISPATCH_MODEL, patch: { expressions: { load: p * cost } }, says: collides with the parameter of the same name }
   an-expression-reading-an-unknown-name: { spec: DISPATCH_MODEL, patch: { expressions: { broken: "sum(nope, over=generator)" } }, says: Named expression 'broken' }
   a-bad-macro-call-is-listed-beside-other-faults:
     patch: { variables.p.where: "dbl(c, k) > 1 AND nope > 0", macros.dbl: { args: [x], template: x * 2 } }
     says: ["Variable 'p': macro 'dbl' expects 1 positional argument(s)", "'nope' not found"]
+  a-macro-named-like-a-parameter: { spec: DISPATCH_MODEL, patch: { macros.load: { args: [a], template: a } }, says: collides with the parameter of the same name }
+  a-macro-named-like-an-expression: { spec: DISPATCH_MODEL, patch: { expressions: { thing: p * cost }, macros.thing: { args: [a], template: a } }, says: collides with the named expression }
+  a-macro-named-like-an-operator: { spec: DISPATCH_MODEL, patch: { macros.sum: { args: [a], template: a } }, says: collides with the built-in operator 'sum' }
   a-dimension-named-like-an-operator: { spec: DISPATCH_MODEL, patch: { dimensions.sum: { dtype: int } }, says: collides with the built-in operator 'sum' }
   a-dimension-named-like-a-where-operator:
     spec: DISPATCH_MODEL
@@ -35,6 +39,10 @@ verdicts:
   a-comparison-in-a-template: { spec: DISPATCH_MODEL, patch: { macros: { bad: { args: [a, b], template: a == b } } }, says: holds a comparison }
   a-typo-in-a-template-nothing-calls: { spec: DISPATCH_MODEL, patch: { macros: { unused: { args: [x], template: x * cots } } }, says: [Macro 'unused', "'cots' not found"] }
   a-typo-in-an-amount: { spec: DISPATCH_MODEL, patch: { macros: { lag: { args: [x], template: "shift(x, along=snapshot, offset=nope)" } } }, says: [Macro 'lag', "'nope' not found"] }
+  a-typo-in-a-mapping-kwarg:
+    spec: DISPATCH_MODEL
+    patch: { macros: { grouped: { args: [x], template: "sum(x, over=g, by=nope[h])" } } }
+    says: [Macro 'grouped', "sum(by=nope[...]) does not name a dimension"]
   a-typo-in-a-mapping-beside-formal-columns:
     spec: DISPATCH_MODEL
     patch: { macros: { grouped: { args: [x, a, b], template: "sum(x, over=a, by=nope[b])" } } }
@@ -43,3 +51,15 @@ verdicts:
     spec: DISPATCH_MODEL
     patch: { macros: { reduced: { args: [x], template: "sum(x, over=nope)" } } }
     says: [Macro 'reduced', sum(over=nope) does not name a declared dimension or a formal argument of this macro]
+  a-list-of-names-for-columns:
+    spec: DISPATCH_MODEL
+    patch: { macros: { grouped: { args: [x], template: "sum(x, over=g, by=[nope, also])" } } }
+    says: [Macro 'grouped', "sum(by=...) takes columns of one dimension. Write dimension[column]"]
+  a-fractional-offset:
+    spec: DISPATCH_MODEL
+    patch: { macros: { lag: { args: [x], template: "shift(x, along=snapshot, offset=0.5)" } } }
+    says: [Macro 'lag', shift(offset=...) must be a whole number]
+  a-frame-with-no-body-names-where-a-sum-is-read:
+    spec: BALANCE
+    patch: { given: {}, expressions: { injection: { dims: [snapshot, bus] } } }
+    says: ["has neither `expression:` nor `cases:`", "'given: expressions:'", "`adds_to:`"]

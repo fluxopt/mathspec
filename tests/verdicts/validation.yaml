@@ -47,11 +47,17 @@ verdicts:
   a-malformed-where-string: { patch: { constraints.cap: { dims: [g], where: c >, expression: p <= c } }, says: Cannot parse 'c >' }
   an-unknown-name-in-a-where-used-to-evaluate-to-false: { patch: { constraints.cap: { dims: [g], where: not_a_param > 0, expression: p <= c } }, says: "'not_a_param' not found" }
   a-mistyped-name-in-a-where-lists-the-dimensions: { patch: { constraints.cap: { dims: [g], where: lkk, expression: p <= c } }, says: ["'lkk' not found", "Dimensions: ['g', 'h']"] }
+  a-fault-in-a-macro-or-an-entry-hides-no-other-fault-a-macro:
+    patch: { macros.m: { args: [x], template: x + nope }, constraints.c: { dims: [g], expression: p <= also_nope } }
+    says: ["'nope' not found", "Constraint 'c': 'also_nope' not found"]
   a-named-expression: { patch: { expressions: { e: nope }, constraints.c: { dims: [g], expression: p <= also_nope } }, says: ["'nope' not found", "Constraint 'c': 'also_nope' not found"] }
   a-refused-call-is-not-read-by-the-call-around-it:
     patch: { objective: { expression: "sum(sum(p, over=g[g]))" } }
     says: sum(over=g[g]) names columns in brackets, and over= takes bare names. Write over=g
     unsaid: already a scalar
+  a-nonlinear-entry-is-refused-where-the-math-reads-it-constraint:
+    patch: { expressions: { bad: c / sum(p) }, constraints.cap: { dims: [g], expression: p <= bad } }
+    says: [Constraint 'cap', "the divisor contains variables, which is not affine"]
   a-nonlinear-entry-is-refused-where-the-math-reads-it-objective:
     patch: { expressions: { bad: c / sum(p) }, objective: { expression: sum(bad) } }
     says: [The objective, "the divisor contains variables, which is not affine"]
@@ -76,6 +82,7 @@ verdicts:
     patch: { objective: { expression: "shift(p, along=[snapshot, generator], offset=1)" } }
     says: shift(along=...) is not a name. Write the name of a declared dimension
   a-dimension-named-twice: { patch: { objective: { expression: "sum(p, over=[generator, snapshot, generator])" } }, says: "sum(over=[generator, snapshot, generator]) names 'generator' twice" }
+  a-quoted-mapping: { patch: { objective: { expression: "sum(p, over=g, by='g[h]')" } }, says: sum(by=...) takes columns of one dimension }
   an-ordered-dimension: { patch: { variables.p.where: g < 'b' }, says: ["'g' has dtype 'str', on which < is not defined", Select members by their place with position(g) < n] }
   an-unordered-dimension:
     patch: { dimensions.g: { dtype: str }, variables.p.where: g > 'b' }
@@ -102,8 +109,23 @@ verdicts:
   a-dtype-other-than-str:
     patch: { dimensions.h: { dtype: int, one_of: [north] } }
     message: "dimensions.h.one_of: is on a dimension of dtype int, and one_of takes only str labels. Write dtype: str, or leave one_of out."
+  a-dimension-name:
+    patch: { objective: { expression: "sum(shift(p, along=g, offset=1, foo=g))" } }
+    message: "The objective: shift() expects shift(<expr>, along=<dim>, offset=<n>[, edge='wrap'|<number>][, within=<dimension>[<column>]])"
+  the-refusal-is-the-signature-whatever-the-value-a-list:
+    patch: { objective: { expression: "sum(shift(p, along=g, offset=1, foo=[g, h]))" } }
+    message: "The objective: shift() expects shift(<expr>, along=<dim>, offset=<n>[, edge='wrap'|<number>][, within=<dimension>[<column>]])"
+  the-refusal-is-the-signature-whatever-the-value-an-expression:
+    patch: { objective: { expression: "sum(shift(p, along=g, offset=1, foo=2 * c))" } }
+    message: "The objective: shift() expects shift(<expr>, along=<dim>, offset=<n>[, edge='wrap'|<number>][, within=<dimension>[<column>]])"
+  the-refusal-is-the-signature-whatever-the-value-a-number:
+    patch: { objective: { expression: "sum(shift(p, along=g, offset=1, foo=3))" } }
+    message: "The objective: shift() expects shift(<expr>, along=<dim>, offset=<n>[, edge='wrap'|<number>][, within=<dimension>[<column>]])"
   a-parameter-name:
     patch: { objective: { expression: "sum(shift(p, along=g, offset=1, foo=k))" } }
+    message: "The objective: shift() expects shift(<expr>, along=<dim>, offset=<n>[, edge='wrap'|<number>][, within=<dimension>[<column>]])"
+  a-typo-of-a-real-keyword-is-the-signature-not-advice-about-its-value:
+    patch: { objective: { expression: "sum(shift(p, along=g, offset=1, egde='wrap'))" } }
     message: "The objective: shift() expects shift(<expr>, along=<dim>, offset=<n>[, edge='wrap'|<number>][, within=<dimension>[<column>]])"
   a-dimension-name-2:
     why: "A macro nothing calls is checked too: #441's refusal reaches the template, by the same signature."
@@ -130,6 +152,10 @@ verdicts:
     patch: { parameters.lag: { dims: [], dtype: str }, objective: { expression: "sum(shift(p, along=g, offset=lag, edge='wrap'))" } }
     says: "counts positions, but 'lag' is declared dtype: str"
     raises: SchemaError
+  a-negated-named-amount-is-first-held-to-its-dtype:
+    patch: { parameters.lag: { dims: [], dtype: str }, objective: { expression: "sum(shift(p, along=g, offset=-lag, edge='wrap'))" } }
+    says: "'lag' is declared dtype: str"
+    unsaid: negates a named offset
   an-unknown-version-is-refused-not-interpreted: { patch: { version: 1 }, says: [declares version 1, "understands [0]", Upgrade mathspec] }
   a-position-against-a-fraction: { patch: { variables.p.where: position(g) == 1.5 }, says: [compared against a value that is not a literal integer, position(g) == <integer>] }
   a-position-with-two-dimensions: { patch: { variables.p.where: "position(g, h) == 0" }, says: "this position() call is not of the form position(<dim>[, within=<dimension>[<column>]])" }
@@ -179,6 +205,9 @@ verdicts:
   two-comparisons-joined:
     patch: { constraints.cap: { dims: [g], expression: p <= c and q <= k } }
     says: ["the constraint joins conditions with AND, OR or NOT", Write each comparison as a constraint of its own]
+  a-constraint-refuses-a-term-that-is-no-number-a-literal:
+    patch: { constraints.cap: { dims: [g], expression: p <= true } }
+    says: ["'True' is one of AND, OR, NOT, True and False", and not a number]
   a-where-refuses-a-term-that-is-no-condition-arithmetic: { where: c + 1, says: ["'c + 1' is a number, and a condition is true or false", '"c + 1 > 0"'] }
   a-number-under-not: { where: NOT 3, says: "'3' is a number" }
   a-where-refuses-a-term-that-is-no-condition-a-label: { where: "'north'", says: ["'north' is a quoted label", as in tech == 'north'] }
@@ -364,6 +393,9 @@ verdicts:
   a-bound-that-looks-up-a-variable: { patch: { variables.p.bounds: { upper: "at(r, by=g[h])" } }, says: "bounds.upper: 'r' is not a declared parameter" }
   a-bound-that-looks-up-through-no-mapping:
     patch: { parameters.ch: { dims: [h] }, variables.p.bounds: { upper: "at(ch, by=nope[h])" } }
+    says: "Variable 'p' bounds.upper: at(by=nope[...]) does not name a dimension"
+  a-binary-bound-that-looks-up-through-no-mapping:
+    patch: { parameters.ch: { dims: [h] }, variables.p.domain: binary, variables.p.bounds: { upper: "at(ch, by=nope[h])" } }
     says: "Variable 'p' bounds.upper: at(by=nope[...]) does not name a dimension"
   a-bound-that-does-not-parse: { patch: { parameters.ch: { dims: [h] }, variables.p.bounds: { upper: "at(ch, by=g[h]" } }, says: "Variable 'p' bounds.upper: Cannot parse 'at(ch, by=g[h]'" }
   a-looked-up-bound-over-a-mapping-key-the-variable-lacks:
@@ -583,6 +615,7 @@ verdicts:
   a-variable-in-the-where: { patch: { assumptions.sound: { holds: c > 0, where: p } }, says: [Assumption 'sound', "variable 'p' appears in 'where:'"] }
   a-where-that-is-always-false: { patch: { assumptions.sound: { holds: c > 0, where: "false" } }, says: [Assumption 'sound', folds to false, checked on no row] }
   a-where-that-is-always-true: { patch: { assumptions.sound: { holds: c > 0, where: flag OR true } }, says: [Assumption 'sound', folds to true, narrows nothing] }
+  a-label-parameter-on-a-side: { patch: { assumptions: { sound: c > tag } }, says: [Assumption 'sound', "'tag' is declared dtype: str, and an expression reads only float and int"] }
   folds-to-every-row:
     spec: *cased-base
     patch: { expressions.headroom: { dims: [snapshot, generator], cases: { opening: { when: position(snapshot) == 0 OR True, expression: p_max } }, otherwise: 0 } }
@@ -687,6 +720,7 @@ verdicts:
   a-flag-on-a-number: { patch: { parameters.c.dtype: float, parameters.c.missing: true }, says: "missing: true on a float parameter, which takes a number" }
   a-fraction-on-an-int: { patch: { parameters.c.dtype: int, parameters.c.missing: 1.5 }, says: "missing: 1.5 on an int parameter, which takes an integer" }
   a-number-on-a-flag: { patch: { parameters.c.dtype: bool, parameters.c.missing: 1 }, says: "missing: 1 on a bool parameter, which takes true or false" }
+  a-number-on-a-label: { patch: { parameters.c.dtype: str, parameters.c.missing: 1 }, says: A label has no value to fill }
   a-values-table-under-a-ragged-where-is-not-refused-left-out-x_bp:
     spec: tests/expand/curve-lp-points/before.yaml
     patch: { parameters.x_bp: { dims: [bp] } }
@@ -694,6 +728,10 @@ verdicts:
   a-values-table-under-a-ragged-where-is-not-refused-left-out-y_bp:
     spec: tests/expand/curve-lp-points/before.yaml
     patch: { parameters.y_bp: { dims: [bp] } }
+    says: ["'y_bp' is refused where a row is missing, and it is a values parameter of", "Declare missing: absent, or a value of its dtype"]
+  refused-written-y_bp:
+    spec: tests/expand/curve-lp-points/before.yaml
+    patch: { parameters.y_bp.missing: refused }
     says: ["'y_bp' is refused where a row is missing, and it is a values parameter of", "Declare missing: absent, or a value of its dtype"]
   a-bare-parameter-refused-at-every-label-is-refused-str:
     patch: { dimensions.h.one_of: [north, south], parameters.n: { dims: [g], dtype: str, missing: { by: "g[h]", fill: { north: refused } } }, variables.p.where: n }
@@ -1029,14 +1067,39 @@ verdicts:
     patch: { parameters.c.missing: 0, expressions.e: { dims: [g], cases: { "on": { when: c > 0, expression: c } }, otherwise: "1" }, constraints.cap: { dims: [g], expression: p / e <= 1 } }
   a-divisor-under-a-masked-numerator-loads: { patch: { parameters.c.missing: 0, variables.y: { dims: [g], where: c > 0 }, constraints.cap: { dims: [], expression: "sum(y / c, over=g) <= 1" } } }
   a-divisor-beside-a-masked-factor-loads: { patch: { parameters.c.missing: 0, variables.y: { dims: [g], where: c > 0 }, constraints.cap: { dims: [], expression: "sum(k / c * y, over=g) <= 1" } } }
+  a-shift-filled-with-zero-in-a-divisor-is-refused:
+    patch: { constraints.cap: { dims: [g], expression: "p / (shift(c, along=g, offset=1, edge=0)) <= 1" } }
+    says: ["the divisor is 0 where shift(along=g, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
+  a-shift-ahead-filled-with-zero-in-a-divisor-is-refused:
+    patch: { constraints.cap: { dims: [g], expression: "p / (shift(c, along=g, offset=-1, edge=0)) <= 1" } }
+    says: ["the divisor is 0 where shift(along=g, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
   a-zero-filled-shift-times-a-factor-in-a-divisor-is-refused:
     patch: { constraints.cap: { dims: [g], expression: "p / (2 * shift(c, along=g, offset=1, edge=0)) <= 1" } }
+    says: ["the divisor is 0 where shift(along=g, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
+  a-negated-zero-filled-shift-in-a-divisor-is-refused:
+    patch: { constraints.cap: { dims: [g], expression: "p / (-shift(c, along=g, offset=1, edge=0)) <= 1" } }
     says: ["the divisor is 0 where shift(along=g, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
   a-zero-filled-shift-over-a-number-in-a-divisor-is-refused:
     patch: { constraints.cap: { dims: [g], expression: "p / (shift(c, along=g, offset=1, edge=0) / 2) <= 1" } }
     says: ["the divisor is 0 where shift(along=g, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
   a-zero-filled-shift-squared-in-a-divisor-is-refused:
     patch: { constraints.cap: { dims: [g], expression: "p / (shift(c, along=g, offset=1, edge=0) ** 2) <= 1" } }
+    says: ["the divisor is 0 where shift(along=g, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
+  a-summed-zero-filled-shift-in-a-divisor-is-refused:
+    patch: { constraints.cap: { dims: [g], expression: "p / (sum(shift(c, along=g, offset=1, edge=0), over=g)) <= 1" } }
+    says: ["the divisor is 0 where shift(along=g, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
+  a-zero-filled-shift-shifted-again-in-a-divisor-is-refused:
+    patch: { constraints.cap: { dims: [g], expression: "p / (shift(shift(c, along=g, offset=1, edge=0), along=g, offset=1, edge=1)) <= 1" } }
+    says: ["the divisor is 0 where shift(along=g, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
+  a-sum-of-zero-filled-shifts-in-a-divisor-is-refused:
+    patch: { constraints.cap: { dims: [g], expression: "p / (shift(c, along=g, offset=1, edge=0) + shift(c, along=g, offset=1, edge=0)) <= 1" } }
+    says: ["the divisor is 0 where shift(along=g, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
+  a-zero-filled-shift-through-a-named-expression-in-a-divisor-is-refused:
+    patch: { expressions.e: "shift(c, along=g, offset=1, edge=0)", constraints.cap: { dims: [g], expression: p / (e) <= 1 } }
+    says: ["the divisor is 0 where shift(along=g, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
+  a-zero-filled-shift-in-a-case-in-a-divisor-is-refused:
+    patch:
+      { expressions.e: { dims: [g], cases: { "on": { when: flag, expression: "shift(c, along=g, offset=1, edge=0)" } }, otherwise: "1" }, constraints.cap: { dims: [g], expression: p / (e) <= 1 } }
     says: ["the divisor is 0 where shift(along=g, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
   a-zero-filled-shift-looked-up-in-a-divisor-is-refused:
     patch: { parameters.d: { dims: [h] }, constraints.cap: { dims: [g], expression: "p / (at(shift(d, along=h, offset=1, edge=0), by=g[h])) <= 1" } }
@@ -1126,6 +1189,11 @@ verdicts:
     why: "A dim kwarg that names nothing was a silent no-op: sum(p, over=snapshto) used to load."
     spec: *kwarg
     patch: { constraints.c.expression: "sum(p, over=snapshto) == load" }
+    says: ["correct the spelling", "sum(over=snapshto)"]
+  a-sum-over-a-list-with-a-misspelled-dimension-is-refused:
+    why: "A dim kwarg that names nothing was a silent no-op: sum(p, over=snapshto) used to load."
+    spec: *kwarg
+    patch: { constraints.c.expression: "sum(p, over=[generator, snapshto]) == 1" }
     says: ["correct the spelling", "sum(over=snapshto)"]
   a-sum-by-a-dimension-rather-than-a-column-is-refused:
     why: "A dim kwarg that names nothing was a silent no-op: sum(p, over=snapshto) used to load."
