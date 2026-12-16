@@ -13,7 +13,7 @@ of it is about syntax, so none is duplicated per format.
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from typing import TYPE_CHECKING, assert_never
+from typing import TYPE_CHECKING
 
 from mathspec._typesetting.format import Line, OperatorName, number
 from mathspec._typesetting.legend import TranslationPolicy, policy_of
@@ -21,40 +21,31 @@ from mathspec.errors import SchemaError, did_you_mean
 from mathspec.program import (
     Add,
     And,
-    BooleanLiteral,
     Cases,
+    Column,
+    Comparison,
     ComparisonOperator,
-    Condition,
-    ConditionReference,
     Constant,
-    CountComparison,
-    DimensionComparison,
-    DimensionPosition,
-    DimensionTableComparison,
-    DimensionTableDefined,
-    DimensionTablePairComparison,
+    Count,
+    Defined,
     Divide,
     Dual,
     Expression,
-    ExpressionComparison,
     ExpressionReference,
     Join,
     JoinColumns,
-    JoinedCondition,
+    Label,
     Mask,
     Multiply,
     Negate,
     Not,
     Or,
-    ParameterComparison,
-    ParameterDefined,
     ParameterReference,
     Partition,
+    Position,
     Power,
     Sum,
     Translate,
-    TranslatedCondition,
-    VariableDefined,
     VariableReference,
     WindowSum,
     carries_variable,
@@ -69,20 +60,8 @@ if TYPE_CHECKING:
     from mathspec._typesetting.symbols import Symbols
     from mathspec.program import DimensionTable, Link, Piecewise, Program
 
-_PRECEDENCE: dict[BinaryOperator, int] = {'+': 1, '-': 1, '*': 2, '/': 2, '**': 3}
-_ATOM = 5
-
-_CONDITION_PRECEDENCE = {'or': 0, 'and': 1, 'comparison': 2, 'not': 3}
-
-AlignedComparison = (
-    ParameterComparison
-    | ExpressionComparison
-    | CountComparison
-    | DimensionComparison
-    | DimensionPosition
-    | DimensionTableComparison
-    | DimensionTablePairComparison
-)
+_PRECEDENCE = {'or': 0, 'and': 1, 'comparison': 2, 'not': 3, '+': 4, '-': 4, '*': 5, '/': 5, '**': 6}
+_ATOM = 8
 
 _COMPARISONS: dict[ComparisonOperator, OperatorName] = {
     '==': 'equal',
@@ -192,16 +171,11 @@ def _signed_operand(operand: Expression, op: BinaryOperator) -> tuple[Expression
 
 def _unsigned(node: Expression) -> Expression | None:
     """*node* without its leading minus — on the node, or on the first factor of a product it heads — else ``None``."""
-    if isinstance(node, Negate):
-        return node.operand
-    if isinstance(node, Multiply | Divide):
-        first, second = (node.left, node.right) if isinstance(node, Multiply) else (node.numerator, node.divisor)
-        if (head := _unsigned(first)) is not None:
-            return (
-                Multiply(head, second, dims=node.dims)
-                if isinstance(node, Multiply)
-                else Divide(head, second, dims=node.dims)
-            )
+    match node:
+        case Negate(operand=operand):
+            return operand
+        case Multiply(left=first) | Divide(numerator=first) if (head := _unsigned(first)) is not None:
+            return replace(node, left=head) if isinstance(node, Multiply) else replace(node, numerator=head)
     return None
 
 
@@ -224,7 +198,15 @@ class Walk:
         given = program.given
         self._frames = {
             name: entry.dims
-            for group in (self._parameters, program.variables, given.variables, given.expressions, program.expressions)
+            for group in (
+                self._parameters,
+                program.variables,
+                given.variables,
+                given.conditions,
+                given.expressions,
+                program.expressions,
+                program.conditions,
+            )
             for name, entry in group.items()
         }
 
@@ -276,56 +258,52 @@ class Walk:
         """Several reads as one group label: the read alone where there is one, a bracketed tuple otherwise."""
         return reads[0] if len(reads) == 1 else self.format.parenthesise(self.format.joined(reads, ''))
 
-    # -- arithmetic --------------------------------------------------------
+    # -- expressions -------------------------------------------------------
 
     def _expression(self, node: Expression, ctx: _Context, *, need: int = 0) -> str:
-        text, precedence = self._arithmetic(node, ctx)
+        text, precedence = self._render(node, ctx)
         return self.format.parenthesise(text) if precedence < need else text
 
-    def _arithmetic(self, node: Expression, ctx: _Context) -> tuple[str, int]:
+    def _render(self, node: Expression, ctx: _Context) -> tuple[str, int]:
         """Render *node*, returning the text and the precedence it binds at."""
-        if isinstance(node, ExpressionReference) and (body := self._substitute(node)) is not node:
-            return self._arithmetic(body, ctx)
-
-        if isinstance(node, ExpressionReference | ParameterReference | VariableReference):
-            return ctx.indexed(self.symbols.name[node.name], list(self._frames[node.name])), _ATOM
-
-        if isinstance(node, Constant):
-            return number(node.value, self.format), _ATOM if node.value >= 0 else 1
-
-        if isinstance(node, Negate):
-            text, precedence = self._arithmetic(node.operand, ctx)
-            operand = self.format.parenthesise(text) if precedence < 2 else text
-            return f'{self._op("minus")}{operand}', 2
-
-        if isinstance(node, Add | Multiply | Divide | Power):
-            return self._binary(node, ctx)
-
-        if isinstance(node, Sum):
-            return self._sum(node, ctx)
-
-        if isinstance(node, Join):
-            return self._join(node, ctx)
-
-        if isinstance(node, Translate):
-            fill = '' if node.fill is None else number(node.fill, self.format)
-            step = _Step(node.offset, policy_of(node), fill, self._group(node.partition))
-            return self._arithmetic(node.operand, ctx.translated(node.along, step))
-
-        if isinstance(node, WindowSum):
-            return self._window_sum(node, ctx)
-
-        if isinstance(node, Cases):
-            return self.format.cases(self._regions(node, ctx)), _ATOM
-
-        if isinstance(node, Dual):
-            return self._dual(node, ctx)
-
-        assert_never(node)
+        match node := self._substitute(node):
+            case ExpressionReference(name=name) | ParameterReference(name=name) | VariableReference(name=name):
+                return ctx.indexed(self.symbols.name[name], list(self._frames[name])), _ATOM
+            case Constant(value=bool() as value):
+                assert value is False, 'an always-true mask is folded away or refused before anything prints it'
+                return self._op('false'), _ATOM
+            case Constant(value=int() | float() as value):
+                return number(value, self.format), _ATOM if value >= 0 else _PRECEDENCE['+']
+            case Negate(operand=operand):
+                return f'{self._op("minus")}{self._expression(operand, ctx, need=_PRECEDENCE["*"])}', _PRECEDENCE['*']
+            case Add() | Multiply() | Divide() | Power():
+                return self._binary(node, ctx)
+            case Sum():
+                return self._sum(node, ctx)
+            case Join():
+                return self._join(node, ctx)
+            case Translate():
+                fill = '' if node.fill is None else number(node.fill, self.format)
+                step = _Step(node.offset, policy_of(node), fill, self._group(node.partition))
+                return self._render(node.operand, ctx.translated(node.along, step))
+            case WindowSum():
+                return self._window_sum(node, ctx)
+            case Cases():
+                return self.format.cases(self._regions(node, ctx)), _ATOM
+            case Dual():
+                return self._dual(node, ctx)
+            case Defined():
+                return self._defined(node, ctx), _PRECEDENCE['comparison']
+            case Comparison():
+                return ' '.join(self.sides(node, ctx)), _PRECEDENCE['comparison']
+            case Not() | And() | Or():
+                return self._connective(node, ctx)
+        msg = f'{node!r} is read only inside a comparison or a definedness test'
+        raise AssertionError(msg)
 
     def _join(self, node: Join, ctx: _Context) -> tuple[str, int]:
         """``at``: the operand re-indexed at its leaves, and ``missing=`` as cases, the read or the fill."""
-        read = self._arithmetic(node.operand, self._lookup(node.columns, ctx))
+        read = self._render(node.operand, self._lookup(node.columns, ctx))
         if node.fill is None:
             return read
         defined = self.format.prose(' exists' if carries_variable(node.operand) else ' is defined')
@@ -368,9 +346,7 @@ class Walk:
         precedence = _PRECEDENCE[op]
         operand = self._substitute(node.right)
         if op == '+' and isinstance(operand, Add):
-            head = {*node.left.dims, *operand.left.dims}
-            joined = Add(node.left, operand.left, dims=tuple(d for d in node.dims if d in head))
-            return self._binary(Add(joined, operand.right, dims=node.dims), ctx)
+            return self._binary(Add(Add(node.left, operand.left), operand.right), ctx)
         left = self._expression(node.left, ctx, need=precedence)
         operand, op = _signed_operand(operand, op)
         negated_factor = op == '*' and isinstance(operand, Negate)
@@ -392,8 +368,14 @@ class Walk:
         """*node*, a plain named expression replaced by its body where inlining prints the body.
 
         [`_binary`][] folds the sign of the result, so a substituted term prints as its body written out.
+        A named condition is never substituted.
         """
-        while self.inline_expressions and isinstance(node, ExpressionReference) and not isinstance(node.body, Cases):
+        while (
+            self.inline_expressions
+            and isinstance(node, ExpressionReference)
+            and node.dtype != 'bool'
+            and not isinstance(node.body, Cases)
+        ):
             node = node.body
         return node
 
@@ -458,46 +440,47 @@ class Walk:
         at = {r: self.symbols.index[partition.dim(r)] for r in (partition.along, *partition.joined)}
         return self._tuple([self._table_read(partition.name, partition.table, at, r) for r in partition.grouped])
 
-    def _narrowed(self, dims: list[str], mask: Mask | None) -> tuple[list[DimensionTableDefined], list[Condition]]:
+    def _narrowed(self, dims: list[str], mask: Mask | None) -> tuple[list[Defined], list[Expression]]:
         """The dimensions with members that *mask* narrows *dims* to, and the conjuncts of *mask* left as conditions.
 
         A dimension ranges where the test of its tuples, read in its flat view, is a
         conjunct of the ``AND`` spine and *dims* has its members, and it shares no
         member with one before it.
         """
-        sets: list[DimensionTableDefined] = []
-        rest: list[Condition] = []
+        sets: list[Defined] = []
+        rest: list[Expression] = []
         bound: set[str] = set()
         for conjunct in mask.conjuncts if mask is not None else ():
             narrows = (
-                isinstance(conjunct, DimensionTableDefined)
-                and conjunct.column is None
-                and (table := self.program.dimension_tables[conjunct.name]).flat is not None
+                (name := _tuples_tested(conjunct)) is not None
+                and (table := self.program.dimension_tables[name]).flat is not None
                 and table.view(conjunct.dims) is table.flat
                 and set(conjunct.dims) <= set(dims)
             )
-            if narrows and isinstance(conjunct, DimensionTableDefined) and not bound & set(conjunct.dims):
+            if narrows and isinstance(conjunct, Defined) and not bound & set(conjunct.dims):
                 sets.append(conjunct)
                 bound |= set(conjunct.dims)
             else:
                 rest.append(conjunct)
         return sets, rest
 
-    def _binders(self, dims: list[str], sets: Sequence[DimensionTableDefined]) -> list[str | DimensionTableDefined]:
+    def _binders(self, dims: list[str], sets: Sequence[Defined]) -> list[str | Defined]:
         """What binds each index of *dims* once, in the order of *dims*: a dimension with members at its first member, else the index's own dimension."""
         first = {min(node.dims, key=dims.index): node for node in sets}
         bound = {d for node in sets for d in node.dims}
         return [first.get(d, d) for d in dims if d in first or d not in bound]
 
-    def _ranges(self, dims: list[str], sets: Sequence[DimensionTableDefined], index: Mapping[str, str]) -> str:
+    def _ranges(self, dims: list[str], sets: Sequence[Defined], index: Mapping[str, str]) -> str:
         """The range of a quantifier or a sum: ``(p, u) ∈ C`` for a dimension with members, ``t ∈ T`` for the rest."""
         ranges = []
         for binder in self._binders(dims, sets):
             if isinstance(binder, str):
                 ranges.append(self._member_of(binder, index[binder]))
                 continue
-            table = self.program.dimension_table(binder.name, binder.dims)
-            ranges.append(self._table_row(binder.name, table, {k: index[table.dim(k)] for k in table.key}))
+            name = _tuples_tested(binder)
+            assert name is not None, 'only a test of the tuples of a dimension binds'
+            table = self.program.dimension_table(name, binder.dims)
+            ranges.append(self._table_row(name, table, {k: index[table.dim(k)] for k in table.key}))
         return self.format.joined(ranges, '')
 
     def variable_ranges(self) -> dict[str, list[str]]:
@@ -506,7 +489,7 @@ class Walk:
         for name, entry in self.program.variables.items():
             dims = list(entry.dims)
             if sets := self._narrowed(dims, entry.where)[0]:
-                ranges[name] = [b if isinstance(b, str) else b.name for b in self._binders(dims, sets)]
+                ranges[name] = [b if isinstance(b, str) else _tuples_tested(b) or '' for b in self._binders(dims, sets)]
         return ranges
 
     def _member_of(self, dim: str, index: str | None = None) -> str:
@@ -515,114 +498,78 @@ class Walk:
     def _sum_body(self, node: Expression, ctx: _Context) -> str:
         """What sits to the right of a sum: an additive body is bracketed, since a sum binds up to the next ``+`` or ``-``."""
         additive = isinstance(node, Negate | Add)
-        return self._expression(node, ctx, need=2 if additive else 0)
+        return self._expression(node, ctx, need=_PRECEDENCE['*'] if additive else 0)
 
     # -- conditions --------------------------------------------------------
 
-    def _condition(self, node: Condition, ctx: _Context, *, need: int = 0) -> str:
-        text, precedence = self._boolean(node, ctx)
-        return self.format.parenthesise(text) if precedence < need else text
-
-    def _boolean(self, node: Condition, ctx: _Context) -> tuple[str, int]:
-        """Render a condition, returning the text and the precedence it binds at."""
-        comparison = _CONDITION_PRECEDENCE['comparison']
-        if isinstance(node, BooleanLiteral):
-            assert not node.value, 'an always-true mask is folded away or refused before anything prints it'
-            return self._op('false'), _ATOM
-
-        if isinstance(node, ConditionReference):
-            return ctx.indexed(self.symbols.name[node.name], list(self.program.conditions[node.name].dims)), _ATOM
-
-        if isinstance(node, ParameterDefined | VariableDefined):
-            return self._defined(node, ctx)
-
-        if isinstance(node, AlignedComparison):
-            left, right = self.sides(node, ctx)
-            return f'{left} {right}', comparison
-
-        if isinstance(node, TranslatedCondition):
-            moved = ctx.translated(node.along, _Step(node.offset, 'plain'))
-            return self._boolean(node.operand.root, moved)
-
-        if isinstance(node, JoinedCondition):
-            return self._boolean(node.operand.root, self._lookup(node.columns, ctx))
-
-        if isinstance(node, DimensionTableDefined):
-            table = self.program.dimension_table(node.name, node.dims)
-            return self._table_row(node.name, table, self._frame_key(table, ctx), node.column), comparison
-
-        if isinstance(node, Not | And | Or):
-            return self._connective(node, ctx)
-
-        assert_never(node)
-
-    def _defined(self, node: ParameterDefined | VariableDefined, ctx: _Context) -> tuple[str, int]:
-        """A parameter that is defined or a variable that exists; a boolean or a given condition is its symbol alone."""
-        indexed = ctx.indexed(self.symbols.name[node.name], list(node.dims))
-        if isinstance(node, VariableDefined):
-            return f'{indexed} {self.format.prose(" exists")}', _CONDITION_PRECEDENCE['comparison']
-        if node.name in self.program.given.conditions or self._parameters[node.name].dtype == 'bool':
-            return indexed, _ATOM
-        return f'{indexed} {self.format.prose(" is defined")}', _CONDITION_PRECEDENCE['comparison']
+    def _defined(self, node: Defined, ctx: _Context) -> str:
+        """A parameter that is defined, a variable that exists, or a row of a dimension table that is there."""
+        read = node.operand
+        if not isinstance(read, Label):
+            verb = ' exists' if isinstance(read, VariableReference) else ' is defined'
+            return f'{ctx.indexed(self.symbols.name[read.name], list(read.dims))} {self.format.prose(verb)}'
+        assert read.column is not None, "a frame's own label is always there, so nothing tests it"
+        shape = self.program.dimension_table(read.column.table, read.dims)
+        column = None if read.tests_tuples else read.column.name
+        return self._table_row(read.column.table, shape, self._frame_key(shape, ctx), column)
 
     def _connective(self, node: Not | And | Or, ctx: _Context) -> tuple[str, int]:
         """``NOT``, ``AND`` or ``OR``, each operand bracketed only where it binds looser."""
         if isinstance(node, Not):
-            need = _CONDITION_PRECEDENCE['not']
-            return f'{self._op("not")} {self._condition(node.operand, ctx, need=need)}', need
+            need = _PRECEDENCE['not']
+            return f'{self._op("not")} {self._expression(node.operand, ctx, need=need)}', need
         word: OperatorName = 'and' if isinstance(node, And) else 'or'
-        need = _CONDITION_PRECEDENCE[word]
-        sides = [self._condition(node.left, ctx, need=need), self._condition(node.right, ctx, need=need)]
+        need = _PRECEDENCE[word]
+        sides = [self._expression(node.left, ctx, need=need), self._expression(node.right, ctx, need=need)]
         return self.format.joined(sides, self._op(word)), need
 
-    def sides(self, node: AlignedComparison, ctx: _Context) -> tuple[str, str]:
+    def sides(self, node: Comparison, ctx: _Context) -> tuple[str, str]:
         """One comparison as its two sides, the comparison sign leading the right, so the line aligns on it.
 
         A negative position counts back from the size of the set it is a position
         in, the group's where grouped.
         """
-        if isinstance(node, ParameterComparison):
-            left, right = ctx.indexed(self.symbols.name[node.name], list(node.dims)), self._literal(node.value)
-        elif isinstance(node, ExpressionComparison):
-            left, right = self._expression(node.left, ctx), self._expression(node.right, ctx)
-        elif isinstance(node, DimensionComparison):
-            left, right = ctx.subscript(node.name), self._literal(node.value)
-        elif isinstance(node, DimensionPosition):
-            grouping = (
-                None
-                if node.partition is None
-                else self._tuple(
-                    [
-                        self._table_read(
-                            node.partition.name, node.partition.table, self._frame_key(node.partition.table, ctx), c
-                        )
-                        for c in node.partition.grouped
-                    ]
-                )
-            )
-            left = self._position(ctx.subscript(node.name), grouping)
-            if node.position >= 0:
-                right = number(node.position, self.format)
-            else:
-                size = self.symbols.set[node.name]
-                if grouping is not None:
-                    size = self.format.subscript(size, [grouping])
-                right = f'{self.format.cardinality(size)} {self._op("minus")} {number(-node.position, self.format)}'
-        elif isinstance(node, DimensionTableComparison):
-            left, right = self._value_read(node.name, node.column, node.dims, ctx), self._literal(node.value)
-        elif isinstance(node, DimensionTablePairComparison):
-            left = self._value_read(node.name, node.column, node.dims, ctx)
-            right = self._value_read(node.other, node.other_column, node.dims, ctx)
-        elif isinstance(node, CountComparison):
-            reduced, inner = ctx.reducing(node.over)
-            dummies = dict(zip(node.over, reduced, strict=True))
-            counted = self.format.set_of(
-                self._ranges(list(node.over), [], dummies), self._condition(node.condition.root, inner)
-            )
-            left, right = self.format.cardinality(counted), number(node.value, self.format)
-        else:
-            assert_never(node)
+        match node:
+            case Comparison(left=ParameterReference(name=name, dims=dims), right=Constant(value=value)):
+                left, right = ctx.indexed(self.symbols.name[name], list(dims)), self._literal(value)
+            case Comparison(left=Label(column=None, dimension=name), right=Constant(value=value)):
+                left, right = ctx.subscript(name), self._literal(value)
+            case Comparison(left=Label(column=Column() as column, dims=dims), right=Constant(value=value)):
+                left, right = self._value_read(column.table, column.name, dims, ctx), self._literal(value)
+            case Comparison(left=Label(column=Column() as column, dims=dims), right=Label(column=Column() as other)):
+                left = self._value_read(column.table, column.name, dims, ctx)
+                right = self._value_read(other.table, other.name, node.right.dims, ctx)
+            case Comparison(left=Position() as position, right=Constant(value=int() | float() as at)):
+                left, right = self._position_sides(position, int(at), ctx)
+            case Comparison(left=Count(operand=operand, over=over), right=Constant(value=int() | float() as value)):
+                reduced, inner = ctx.reducing(over)
+                dummies = dict(zip(over, reduced, strict=True))
+                counted = self.format.set_of(self._ranges(list(over), [], dummies), self._expression(operand, inner))
+                left, right = self.format.cardinality(counted), number(value, self.format)
+            case _:
+                left, right = self._expression(node.left, ctx), self._expression(node.right, ctx)
         return left, f'{self._op(_COMPARISONS[node.op])} {right}'
+
+    def _position_sides(self, node: Position, at: int, ctx: _Context) -> tuple[str, str]:
+        """``position(dim)`` and the position it is compared with, a negative one counted back from the size."""
+        partition = node.partition
+        grouping = (
+            None
+            if partition is None
+            else self._tuple(
+                [
+                    self._table_read(partition.name, partition.table, self._frame_key(partition.table, ctx), c)
+                    for c in partition.grouped
+                ]
+            )
+        )
+        left = self._position(ctx.subscript(node.dimension), grouping)
+        if at >= 0:
+            return left, number(at, self.format)
+        size = self.symbols.set[node.dimension]
+        if grouping is not None:
+            size = self.format.subscript(size, [grouping])
+        return left, f'{self.format.cardinality(size)} {self._op("minus")} {number(-at, self.format)}'
 
     def _literal(self, value: float | str | datetime.date) -> str:
         return number(value, self.format) if isinstance(value, int | float) else self.format.quoted(str(value))
@@ -638,12 +585,12 @@ class Walk:
         """The quantifier over *dims* under *mask*: each dimension *mask* narrows to as a range, the rest after the colon."""
         sets, rest = self._narrowed(dims, mask)
         if not sets:
-            return self._for_all(dims, '' if mask is None else self._condition(mask.root, ctx))
-        need = _CONDITION_PRECEDENCE['and']
-        condition = self.format.joined([self._condition(c, ctx, need=need) for c in rest], self._op('and'))
+            return self._for_all(dims, '' if mask is None else self._expression(mask.root, ctx))
+        need = _PRECEDENCE['and']
+        condition = self.format.joined([self._expression(c, ctx, need=need) for c in rest], self._op('and'))
         return self._for_all(dims, condition, sets)
 
-    def _for_all(self, dims: list[str], condition: str, sets: Sequence[DimensionTableDefined] = ()) -> str:
+    def _for_all(self, dims: list[str], condition: str, sets: Sequence[Defined] = ()) -> str:
         if not dims and not condition:
             return ''
         over = self._ranges(dims, sets, self.symbols.index)
@@ -663,7 +610,7 @@ class Walk:
         all rows to a solver, and the assumptions in the order a program carries them.
         """
         return [
-            ('Conditions', [self.condition(name) for name in self.program.conditions]),
+            ('Conditions', [self.definition(name) for name in self.program.conditions]),
             ('Variable domains', [self._variable(name) for name in self.program.variables]),
             ('Definitions', [self.definition(name) for name in self.defined()]),
             (
@@ -702,7 +649,7 @@ class Walk:
     def parameter_masks(self) -> dict[str, str]:
         """Each masked parameter's mask, printed over the parameter's own indices for its legend row."""
         return {
-            name: self._condition(entry.where.root, _Context(self, bound=tuple(entry.dims)))
+            name: self._expression(entry.where.root, _Context(self, bound=tuple(entry.dims)))
             for name, entry in self.program.parameters.items()
             if entry.where is not None
         }
@@ -723,31 +670,18 @@ class Walk:
         ]
 
     def definition(self, name: str) -> Line:
-        """The line defining one named expression, ``symbol = body`` over its frame."""
-        entry = self.program.expressions[name]
-        frame = list(entry.dims)
-        ctx = _Context(self, bound=tuple(frame))
-        if isinstance(entry.expression, Cases):
-            rendered = self.format.cases(self._regions(entry.expression, ctx))
+        """The line defining one named expression, ``symbol = body``, or one named condition, ``symbol ⟺ condition``, over its frame."""
+        if (condition := self.program.conditions.get(name)) is not None:
+            frame, relation, body = condition.dims, 'iff', condition.condition
         else:
-            rendered = self._expression(entry.expression, ctx)
-        return Line(
-            label=name,
-            left=ctx.indexed(self.symbols.name[name], frame),
-            right=f'{self._op("equal")} {rendered}',
-            condition=self._for_all(frame, ''),
-        )
-
-    def condition(self, name: str) -> Line:
-        """The line defining one named condition, ``symbol ⟺ condition`` over its frame."""
-        entry = self.program.conditions[name]
-        frame = list(entry.dims)
+            entry = self.program.expressions[name]
+            frame, relation, body = entry.dims, 'equal', entry.expression
         ctx = _Context(self, bound=tuple(frame))
         return Line(
             label=name,
-            left=ctx.indexed(self.symbols.name[name], frame),
-            right=f'{self._op("iff")} {self._condition(entry.condition.root, ctx)}',
-            condition=self._for_all(frame, ''),
+            left=ctx.indexed(self.symbols.name[name], list(frame)),
+            right=f'{self._op(relation)} {self._expression(body, ctx)}',
+            condition=self._for_all(list(frame), ''),
         )
 
     def line(self, name: str) -> Line:
@@ -759,7 +693,7 @@ class Walk:
         program = self.program
         kinds = {
             'named expression': (program.expressions, self.definition),
-            'condition': (program.conditions, self.condition),
+            'condition': (program.conditions, self.definition),
             'constraint': (program.constraints, self._constraint),
             'special ordered set': (program.sos, self._sos),
             'curve': (program.piecewise, self._piecewise),
@@ -785,7 +719,7 @@ class Walk:
         arms = [
             (
                 self._expression(region.value, ctx),
-                f'{self.format.prose("if ")} {self._condition(region.when.root, ctx, need=_CONDITION_PRECEDENCE["and"])}',
+                f'{self.format.prose("if ")} {self._expression(region.when.root, ctx, need=_PRECEDENCE["and"])}',
             )
             for region in stated
         ]
@@ -802,12 +736,12 @@ class Walk:
             left, right = symbol, f'{self._op("in")} {self._op("binary_set")}'
         else:
             if lower is not None and upper is not None:
-                left = f'{self._bound(ctx, lower)} {self._op("le")} {symbol}'
-                right = f'{self._op("le")} {self._bound(ctx, upper)}'
+                left = f'{self._expression(lower, ctx)} {self._op("le")} {symbol}'
+                right = f'{self._op("le")} {self._expression(upper, ctx)}'
             elif upper is not None:
-                left, right = symbol, f'{self._op("le")} {self._bound(ctx, upper)}'
+                left, right = symbol, f'{self._op("le")} {self._expression(upper, ctx)}'
             elif lower is not None:
-                left, right = symbol, f'{self._op("ge")} {self._bound(ctx, lower)}'
+                left, right = symbol, f'{self._op("ge")} {self._expression(lower, ctx)}'
             else:
                 domain = self._op('integers' if entry.domain == 'integer' else 'reals')
                 left, right = symbol, f'{self._op("in")} {domain}'
@@ -836,10 +770,10 @@ class Walk:
         holds, where = assumption.holds, assumption.where
         frame = sorted({*holds.dims, *(where.dims if where is not None else ())})
         ctx = _Context(self, bound=tuple(frame))
-        if isinstance(holds.root, AlignedComparison):
+        if isinstance(holds.root, Comparison):
             left, right = self.sides(holds.root, ctx)
         else:
-            left, right = self._condition(holds.root, ctx), ''
+            left, right = self._expression(holds.root, ctx), ''
         return Line(label=name, left=left, right=right, condition=self._for_all_where(frame, where, ctx))
 
     def _piecewise(self, name: str) -> Line:
@@ -905,7 +839,7 @@ class Walk:
         operator = self._op('hull' if entry.method == 'convex' else 'curve')
         breakpoints = self._member_of(entry.along)
         if admitted is not None:
-            breakpoints = f'{breakpoints} {self._op("such_that")} {self._condition(admitted.root, ctx)}'
+            breakpoints = f'{breakpoints} {self._op("such_that")} {self._expression(admitted.root, ctx)}'
         through = self.format.subscript(operator, [breakpoints])
         locus = self.format.apply(through, self.format.joined(values, ''))
         gate = self._gate(entry, ctx)
@@ -916,7 +850,7 @@ class Walk:
             return f'{gate} {cdot} {locus}'
         over = self.symbols.set[entry.along]
         if admitted is not None:
-            over = self.format.set_of(self._member_of(entry.along), self._condition(admitted.root, ctx))
+            over = self.format.set_of(self._member_of(entry.along), self._expression(admitted.root, ctx))
         first = ctx.looked_up(entry.along, f'{self._op("min")} {over}')
         start = self._tuple([self._link(link, first)[1] for link in entry.links])
         clipped = self.format.apply(self._op('min'), self.format.joined([gate, '1'], ''))
@@ -939,11 +873,15 @@ class Walk:
         symbol = self._expression(gate.read, ctx)
         if gate.exists is None:
             return symbol
-        where = self._condition(gate.exists.root, ctx, need=_CONDITION_PRECEDENCE['and'])
+        where = self._expression(gate.exists.root, ctx, need=_PRECEDENCE['and'])
         return self.format.cases(
             [(symbol, f'{self.format.prose("if ")} {where}'), ('1', self.format.prose('otherwise'))]
         )
 
-    def _bound(self, ctx: _Context, value: Expression) -> str:
-        """A bound as the file wrote it: a number, or a parameter or a lookup of one, read at the variable's index."""
-        return number(value.value, self.format) if isinstance(value, Constant) else self._expression(value, ctx)
+
+def _tuples_tested(node: Expression) -> str | None:
+    """The dimension whose tuples *node* tests, or ``None`` where it tests something else."""
+    match node:
+        case Defined(operand=Label(column=Column(table=table)) as label) if label.tests_tuples:
+            return table
+    return None

@@ -16,24 +16,23 @@ from typing import TYPE_CHECKING, Literal
 
 from mathspec._typesetting.format import LegendItem, number
 from mathspec.program import (
-    CountComparison,
-    DimensionComparison,
-    DimensionPosition,
-    ExpressionComparison,
-    JoinedCondition,
+    Cases,
+    Comparison,
+    Constant,
+    Label,
     MissingBy,
+    Position,
     Translate,
-    TranslatedCondition,
     WindowSum,
-    walk_regions,
+    walk,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping
+    from collections.abc import Iterable, Iterator, Mapping
 
     from mathspec._typesetting.format import Format, OperatorName
     from mathspec._typesetting.symbols import Symbols
-    from mathspec.program import Expression, Mask, ParameterMissing, ParameterReading, Program
+    from mathspec.program import Expression, ParameterMissing, ParameterReading, Program
 
 TranslationPolicy = Literal['plain', 'wrap', 'edge']
 
@@ -74,51 +73,38 @@ def read_notes(program: Program) -> Notes:
     grouped = False
     positions: set[PositionForm] = set()
     numeric: set[str] = set()
-
-    def expressions(*roots: Expression) -> None:
-        nonlocal grouped
-        for node, regions in walk_regions(*roots):
-            if isinstance(node, WindowSum) or (isinstance(node, Translate) and node.offset != 0):
+    for node in _printed(program):
+        match node:
+            case Translate(offset=0):
+                pass
+            case Translate() | WindowSum():
                 policies.add(policy_of(node))
                 grouped = grouped or node.partition is not None
-            for region in regions:
-                masks(region)
-
-    seen: set[int] = set()
-
-    def masks(mask: Mask) -> None:
-        if id(mask) in seen:
-            return
-        seen.add(id(mask))
-        for atom in mask.atoms:
-            if isinstance(atom, DimensionComparison) and isinstance(atom.value, int | float):
-                numeric.add(atom.name)
-            elif isinstance(atom, DimensionPosition):
-                positions.add('grouped' if atom.partition is not None else 'plain')
-                if atom.position < 0:
+            case Comparison(left=Label(column=None, dimension=name), right=Constant(value=int() | float())):
+                numeric.add(name)
+            case Comparison(left=Position(partition=partition), right=Constant(value=int() | float() as at)):
+                positions.add('grouped' if partition is not None else 'plain')
+                if at < 0:
                     positions.add('from_end')
-            elif isinstance(atom, ExpressionComparison):
-                expressions(atom.left, atom.right)
-            elif isinstance(atom, CountComparison):
-                masks(atom.condition)
-            elif isinstance(atom, TranslatedCondition | JoinedCondition):
-                masks(atom.operand)
-
-    expressions(*program.roots)
-    for entry in program.expressions.values():
-        expressions(entry.expression)
-    for curve in program.piecewise.values():
-        expressions(*(link.expression for link in curve.links))
-    for named in program.conditions.values():
-        masks(named.condition)
-    for entry in (*program.constraints.values(), *program.variables.values(), *program.parameters.values()):
-        if entry.where is not None:
-            masks(entry.where)
-    for assumption in program.assumptions.values():
-        masks(assumption.holds)
-        if assumption.where is not None:
-            masks(assumption.where)
     return Notes(frozenset(policies), grouped, frozenset(positions), frozenset(numeric))
+
+
+def _printed(program: Program) -> Iterator[Expression]:
+    """Every node of every tree the walk prints, the ``when`` of each region of a case included."""
+    masked = (*program.constraints.values(), *program.variables.values(), *program.parameters.values())
+    pending = [
+        *program.roots,
+        *(entry.expression for entry in program.expressions.values()),
+        *(link.expression for curve in program.piecewise.values() for link in curve.links),
+        *(named.condition for named in program.conditions.values()),
+        *(assumption.holds.root for assumption in program.assumptions.values()),
+        *(entry.where.root for entry in (*masked, *program.assumptions.values()) if entry.where is not None),
+    ]
+    while pending:
+        for node in walk(pending.pop()):
+            yield node
+            if isinstance(node, Cases):
+                pending.extend(region.when.root for region in node.regions)
 
 
 @dataclass(frozen=True)

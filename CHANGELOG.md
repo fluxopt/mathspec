@@ -12,6 +12,24 @@ it releases that version ([RELEASING.md](https://github.com/energy-models/mathsp
 
 ## Upcoming version
 
+- refactor(program)!: a condition is a boolean expression ([#20](https://github.com/fluxopt/mathspec/pull/20))
+  - `Expression` holds every node. `Comparison`, `Defined`, `Label`, `Position` and `Count` replace
+    `BooleanLiteral`, `ParameterDefined`, `VariableDefined`, `ParameterComparison`, `ExpressionComparison`,
+    `DimensionComparison`, `DimensionPosition`, `DimensionTableComparison`, `DimensionTablePairComparison`,
+    `DimensionTableDefined`, `CountComparison`, `TranslatedCondition`, `JoinedCondition` and `ConditionReference`,
+    which are removed with `Condition`, `TypedCondition`, `Connective` and `condition_children`. A boolean
+    literal is a `Constant`, a condition read at a neighbour or through a mapping is a `Translate` or a `Join`, and
+    a use of a named condition is an `ExpressionReference`.
+  - A `+` before a parameter in a condition reads as the parameter, so cases split on `+p > 10` and `p <= 10`
+    are told apart rather than refused.
+  - A node derives its `dims` from its operands, and only a leaf (`ParameterReference`, `VariableReference`, `Dual`,
+    `Label`) takes `dims=`. `Constant`, `Negate`, `Add`, `Multiply`, `Divide`, `Power`, `Sum`, `Join`, `Translate`,
+    `WindowSum`, `Cases` and `ExpressionReference` no longer take the `dims=` argument.
+  - `Not`, `And` and `Or` refuse an operand that is not of dtype `bool`, and `Comparison` refuses a side that reads a
+    variable's value or sides of dtypes that do not compare, so a node built by hand holds what a file loads to.
+  - `fold` and `conjuncts` ask of any condition what `Mask` folds at construction and what `Mask.conjuncts` answers.
+    `Mask` no longer takes `~`, `&` or `|`: build the `Not`, `And` or `Or` and `fold` it. `NamedCondition.condition`
+    is the folded condition itself rather than a `Mask`.
 - fix(language)!: COUNT is refused as an unknown operator ([#1121](https://github.com/energy-models/mathspec/pull/1121))
 - fix(language)!: only the digits 0 to 9 make a number ([#1122](https://github.com/energy-models/mathspec/pull/1122))
 - refactor(api)!: errors and spec export only `__all__` ([#1110](https://github.com/energy-models/mathspec/pull/1110))

@@ -18,9 +18,10 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
+from mathspec._degree import spared_by, zero_divisor_refusals
 from mathspec._dimensions import check_spec
-from mathspec._expression_resolver import parse_template, spared_by, zero_divisor_refusals
 from mathspec._grammar import columns_of
+from mathspec._macros import parse_template
 from mathspec._messages import prefixed, spelled
 from mathspec._piecewise import (
     assumptions_of,
@@ -37,26 +38,26 @@ from mathspec._resolution import (
     mask_of,
     resolve_condition_text,
     resolve_constraint_text,
-    resolve_expression,
     resolve_expression_text,
 )
+from mathspec._resolver import Resolver
 from mathspec._validation import emitted_name_errors, reference_errors
 from mathspec.errors import SchemaError, did_you_mean
 from mathspec.program import (
     Add,
     And,
     Assumption,
-    BooleanLiteral,
     Constant,
     Constraint,
+    Defined,
     Dimension,
-    DimensionTableDefined,
     Divide,
     ExpressionReference,
     Given,
     GivenParameter,
     GivenTargets,
     Join,
+    Label,
     Mask,
     MissingBy,
     Multiply,
@@ -70,7 +71,9 @@ from mathspec.program import (
     Program,
     Sos,
     Variable,
-    VariableDefined,
+    VariableReference,
+    _atoms,
+    _names,
     children,
     variables_of,
     walk,
@@ -80,7 +83,7 @@ from mathspec.spec import MissingBySpec
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
-    from mathspec.program import Condition, Expression, Gate, JoinColumns, ParameterMissing, ParameterReading, Piecewise
+    from mathspec.program import Expression, Gate, JoinColumns, ParameterMissing, ParameterReading, Piecewise
     from mathspec.spec import AssumptionSpec, Spec
 
 
@@ -181,8 +184,7 @@ def _named_conditions(spec: Spec, ns: Namespace, errors: list[str]) -> dict[str,
         named, refusals = ns.condition_entry(name)
         errors.extend(refusals)
         if named is not None:
-            body = Mask(named.body)
-            conditions[name] = NamedCondition(body, body.dims, entry.description)
+            conditions[name] = NamedCondition(named.body, named.body.dims, entry.description)
     return conditions
 
 
@@ -270,7 +272,7 @@ def _check_macros(spec: Spec, ns: Namespace, errors: list[str]) -> None:
             f"{context}: formal '{f}' collides with declared dimension '{f}'. Rename the formal."
             for f in sorted(formals & ns.dimensions)
         )
-        resolve_expression(body, ns, context, errors, formals=formals)
+        Resolver(ns, context, errors, formals=formals).value(body)
 
 
 def _variables(
@@ -282,9 +284,7 @@ def _variables(
     for name, vdef in spec.variables.items():
         context = f"Variable '{name}'"
         where = resolve_condition_text(vdef.where, ns, context, errors, name, vdef.dims)
-        if where is not None and any(
-            isinstance(atom, VariableDefined) and atom.name == name for atom in Mask(where).atoms
-        ):
+        if where is not None and name in _existence_tested(where):
             errors.append(
                 f"{context}: variable '{name}' asks whether it exists in its own `where:`, through a named "
                 f'condition, which nothing can answer — its `where:` is what decides where it exists. Test a '
@@ -294,9 +294,7 @@ def _variables(
             _bound(vdef.bounds.lower, ns, f'{context} bounds.lower', errors),
             _bound(vdef.bounds.upper, ns, f'{context} bounds.upper', errors),
         )
-        lower_bound, upper_bound = (
-            (Constant(0.0, dims=()), Constant(1.0, dims=())) if vdef.domain == 'binary' else declared[name]
-        )
+        lower_bound, upper_bound = (Constant(0.0), Constant(1.0)) if vdef.domain == 'binary' else declared[name]
         variables[name] = Variable(
             vdef.dims,
             where=mask_of(where),
@@ -358,12 +356,14 @@ def _terms(entries: Iterable[str], spec: Spec, ns: Namespace, errors: list[str])
     sums: dict[str, list[ExpressionReference]] = {}
     for target, entry in resolved.values():
         sums.setdefault(target, []).append(entry)
+    reads = {target: variables_of(*entries) for target, entries in sums.items()}
     terms = []
     for name, (target, entry) in resolved.items():
-        through = _cycle(target, entry, sums)
-        if through is None:
+        path = read_path({**reads, name: variables_of(entry)}, name, target)
+        if path is None:
             terms.append(entry)
             continue
+        through = path[1:-1]
         via = f', through {" -> ".join(repr(sum_) for sum_ in through)}' if through else ''
         errors.append(
             f"Named expression '{name}': it reads {target!r}, the sum it adds to{via}, so the sum would define "
@@ -399,21 +399,18 @@ def _term(name: str, target: str, spec: Spec, ns: Namespace, errors: list[str]) 
     return entry
 
 
-def _cycle(target: str, entry: ExpressionReference, sums: Mapping[str, list[ExpressionReference]]) -> list[str] | None:
-    """The sums *entry* reads *target* through, by the terms in *sums*, or ``None`` where it does not read it.
-
-    ``[]`` is a term that reads its own sum.
-    """
-    seen = {target}
-    stack: list[tuple[list[str], frozenset[str]]] = [([], variables_of(entry))]
-    while stack:
-        path, reads = stack.pop()
-        for read in sorted(reads):
-            if read == target:
-                return path
-            if read in sums and read not in seen:
-                seen.add(read)
-                stack.append(([*path, read], variables_of(*sums[read])))
+def read_path(reads: Mapping[str, frozenset[str]], start: str, end: str) -> list[str] | None:
+    """The names from *start* to *end* along what each name reads, both ends included, or ``None`` where none leads there."""
+    trail = {start: [start]}
+    frontier = [start]
+    while frontier:
+        at = frontier.pop()
+        for step in sorted(reads.get(at, ())):
+            if step == end:
+                return [*trail[at], end]
+            if step not in trail:
+                trail[step] = [*trail[at], step]
+                frontier.append(step)
     return None
 
 
@@ -425,7 +422,7 @@ def _zero_divisor_refusals(
     objective: Objective | None,
     curves: Mapping[str, tuple[Expression, ...]],
 ) -> list[str]:
-    """[`zero_divisor_refusals`][mathspec._expression_resolver.zero_divisor_refusals] over every expression the file declares.
+    """[`zero_divisor_refusals`][mathspec._degree.zero_divisor_refusals] over every expression the file declares.
 
     Only a variable absent outside its mask spares a divisor, so this runs
     once every variable mask is resolved.
@@ -451,7 +448,7 @@ def _bound(value: float | str | None, ns: Namespace, context: str, errors: list[
         return None
     if isinstance(value, str):
         return resolve_expression_text(value, ns, context, errors, ceiling=None)
-    return Constant(value, dims=())
+    return Constant(value)
 
 
 def _parameter_masks(spec: Spec, ns: Namespace, errors: list[str]) -> dict[str, Mask | None]:
@@ -493,7 +490,7 @@ def _assumption(name: str, entry: AssumptionSpec, ns: Namespace, errors: list[st
     context = f"Assumption '{name}'"
     found = len(errors)
     holds, where = _assumed(entry, ns, context, errors)
-    if isinstance(holds, BooleanLiteral):
+    if isinstance(holds, Constant):
         errors.append(
             f'{context}: the condition {entry.holds!r} folds to true, so it assumes nothing of the data. '
             f'Delete it, or name a parameter it constrains.'
@@ -501,7 +498,7 @@ def _assumption(name: str, entry: AssumptionSpec, ns: Namespace, errors: list[st
             else f'{context}: the condition {entry.holds!r} folds to false, so it holds on no data at all. '
             f'Delete it, or write the condition the data can satisfy.'
         )
-    if isinstance(where, BooleanLiteral):
+    if isinstance(where, Constant):
         errors.append(
             f'{context}: the `where:` condition {entry.where!r} folds to true, so it narrows nothing. Delete the '
             f'`where:`.'
@@ -510,13 +507,12 @@ def _assumption(name: str, entry: AssumptionSpec, ns: Namespace, errors: list[st
             f'on no row. Delete the entry, or write a `where:` condition the data can satisfy.'
         )
     for mask, key in ((holds, 'holds'), (where, 'where')):
-        if mask is None or isinstance(mask, BooleanLiteral):
+        if mask is None or isinstance(mask, Constant):
             continue
         errors.extend(
-            f"{context}: variable '{atom.name}' appears in '{key}:', and an assumption checks only data. "
+            f"{context}: variable '{variable}' appears in '{key}:', and an assumption checks only data. "
             f'Name a parameter, or state the rule as a constraint.'
-            for atom in Mask(mask).atoms
-            if isinstance(atom, VariableDefined)
+            for variable in _existence_tested(mask)
         )
     if len(errors) > found:
         return None
@@ -524,9 +520,18 @@ def _assumption(name: str, entry: AssumptionSpec, ns: Namespace, errors: list[st
     return Assumption(Mask(holds), mask_of(where), entry.description)
 
 
+def _existence_tested(condition: Expression) -> list[str]:
+    """The variables whose existence *condition* tests, through a named condition, in the order it tests them."""
+    return [
+        atom.operand.name
+        for atom in _atoms(condition)
+        if isinstance(atom, Defined) and isinstance(atom.operand, VariableReference)
+    ]
+
+
 def _assumed(
     entry: AssumptionSpec, ns: Namespace, context: str, errors: list[str]
-) -> tuple[Condition | None, Condition | None]:
+) -> tuple[Expression | None, Expression | None]:
     """The ``holds:`` and ``where:`` of *entry*, read in the frame of the dims they read, since it declares none.
 
     Read again in that frame only where they read a dimension with members,
@@ -535,12 +540,12 @@ def _assumed(
     tried: list[str] = []
     holds = resolve_condition_text(entry.holds, ns, context, tried)
     where = resolve_condition_text(entry.where, ns, f'{context}, where', tried)
-    masks = [Mask(read) for read in (holds, where) if read is not None]
+    reads = [read for read in (holds, where) if read is not None]
     dimensions = ns.spec.dimensions
-    if tried or not any(dimensions[name].members for mask in masks for name in mask.names_read & dimensions.keys()):
+    if tried or not any(dimensions[name].members for read in reads for name in _names(read) & dimensions.keys()):
         errors.extend(tried)
         return holds, where
-    frame = frozenset(dim for mask in masks for dim in mask.dims)
+    frame = frozenset(dim for read in reads for dim in read.dims)
     return (
         resolve_condition_text(entry.holds, ns, context, errors, frame=frame),
         resolve_condition_text(entry.where, ns, f'{context}, where', errors, frame=frame),
@@ -574,7 +579,11 @@ def _unreached_branch_refusals(context: str, mask: Mask | None, sides: Iterable[
     spreads = {join.columns.name: join for side in sides for join in _carried(side)}
     divided = {join.columns.name for side in sides for join in _divided(side)}
     tested = [
-        {atom.name for atom in _flat_operands(branch, And) if isinstance(atom, DimensionTableDefined)}
+        {
+            atom.operand.column.table
+            for atom in _flat_operands(branch, And)
+            if isinstance(atom, Defined) and isinstance(atom.operand, Label) and atom.operand.column is not None
+        }
         for branch in _flat_operands(mask.root, Or)
     ]
     return [
@@ -616,7 +625,7 @@ def _divided(e: Expression) -> list[Join]:
     return []
 
 
-def _flat_operands(c: Condition, kind: type[And | Or]) -> list[Condition]:
+def _flat_operands(c: Expression, kind: type[And | Or]) -> list[Expression]:
     """The operands of a chain of *kind*, at any nesting."""
     if isinstance(c, kind):
         return _flat_operands(c.left, kind) + _flat_operands(c.right, kind)
