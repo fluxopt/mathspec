@@ -90,6 +90,24 @@ refusals:
     spec: *kwarg
     patch: { constraints.c.expression: "sum(p, over=[generator, snapshto]) == 1" }
     says: ["correct the spelling", "sum(over=snapshto)"]
+  a-selection-in-over-beside-by:
+    patch: { dimensions.z: {}, mappings.g.z: { dim: z }, objective: { expression: "sum(sum(p, over=g[g], by=g[h]))" } }
+    says: sum(over=g[g]) names columns in brackets, and over= takes bare names. Write over=g
+  a-partition-takes-no-from:
+    patch: { objective: { expression: "sum(shift(p, along=g, offset=1, edge=0, within=g[h], over=g))" } }
+    says: shift() expects shift(<expr>, along=<dim>, offset=<n>[, edge='wrap'|<number>][, within=<dimension>[<column>]])
+  a-lookup-that-states-what-stands-there-wrongly-is-refused-another-keyword:
+    patch: { parameters.d: { dims: [h] }, constraints.cap: { dims: [g], expression: "p <= at(d, by=g[h], missing='zero')" } }
+    says: at(missing=) takes a number or the keyword 'absent'
+  a-lookup-that-states-what-stands-there-wrongly-is-refused-an-expression:
+    patch: { parameters.d: { dims: [h] }, constraints.cap: { dims: [g], expression: "p <= at(d, by=g[h], missing=1 + 1)" } }
+    says: at(missing=) takes a number or the keyword 'absent'
+  a-lookup-compared-in-a-variable-where:
+    patch: { parameters.d: { dims: [h] }, variables.p.where: "at(d, by=g[h], missing=5) > 0", constraints.cap: { dims: [g], expression: p <= 1 } }
+    says: at(missing=5) is in a condition, and a lookup in a condition does not take 'missing='. The comparison is false where the lookup reads nothing. Leave missing= out.
+  a-lookup-compared-through-a-named-expression:
+    patch: { parameters.d: { dims: [h] }, constraints.cap: { dims: [g], expression: p <= 1, where: e > 0 }, expressions: { e: "at(d, by=g[h], missing=5)" } }
+    says: at(missing=5) is in a condition, and a lookup in a condition does not take 'missing='. The comparison is false where the lookup reads nothing. Leave missing= out.
 edge:
   count-in-capitals: { why: "`COUNT(flag, over=g) >= 2` is refused as `SUM(...)` and `POSITION(...)` are (#1055).", where: "COUNT(flag, over=g) >= 2", says: Unknown operator 'COUNT' }
   count-capitalised: { why: "`COUNT(flag, over=g) >= 2` is refused as `SUM(...)` and `POSITION(...)` are (#1055).", where: "Count(flag, over=g) >= 2", says: Unknown operator 'Count' }
