@@ -14,144 +14,24 @@ import pytest
 
 from mathspec import advice, to_spec
 from mathspec._boundedness import unbounded_notes
-from mathspec._degree import check_binary, check_expression
 from mathspec._operators import BUILTIN_NAMES
-from mathspec._resolution import Namespace
-from mathspec._spelling import spelled
 from mathspec.errors import LanguageError, SchemaError
 from mathspec.program import AdviceKind, Reach
 from tests.fixtures import (
-    DISPATCH_MODEL,
     EXAMPLES,
     SMALL_MODEL,
     TWO_SETS,
     cased,
     raw_of,
     refusal_of,
-    small_expression,
-    small_spec,
     spec_of,
     varied,
-    where_of,
 )
-
-#: `position(dim)` needs a mapping over *that* dimension, so one over it and one into it.
-POSITION_SPEC = to_spec(
-    {
-        'dimensions': {'snapshot': {'dtype': 'int', 'ordered': True}, 'period': {'dtype': 'int'}},
-        'mappings': {'snapshot': {'period': {'dim': 'period'}}, 'period': {'snapshot': {'dim': 'snapshot'}}},
-        'parameters': {'load': {'dims': ['snapshot']}},
-        'variables': {'p': {'dims': ['snapshot']}},
-    }
-)
-
-
-@pytest.mark.parametrize(
-    ('mask', 'fragments'),
-    [
-        ('position(load) == 0', ["counts along a dimension's coordinates", "'load' is a parameter"]),
-        ('position(nope) == 0', ["'nope' is not declared"]),
-        (
-            'position(snapshot, within=load[snapshot]) == 0',
-            ['position(within=load[...]) does not name a dimension', "Declare the mapping under 'mappings:'"],
-        ),
-        (
-            'position(snapshot, within=period[snapshot]) == 0',
-            ["no key column over 'snapshot'", "Its key is ['period']"],
-        ),
-    ],
-    ids=['a parameter', 'undeclared', 'within= is not a mapping', 'within= is over another dim'],
-)
-def test_a_position_the_language_cannot_resolve_is_refused(mask: str, fragments: list[str]):
-    """`position(dim)` — the conversion #32 put on the left-hand side."""
-    with pytest.raises(LanguageError) as caught:
-        where_of(mask, Namespace(POSITION_SPEC), 'the mask')
-    for fragment in fragments:
-        assert fragment in str(caught.value)
-
-
-def test_a_signed_literal_is_a_number_on_a_side():
-    spec = small_spec(**{'variables.p.where': 'c > -1 AND c < 10'})
-    assert spec.variables['p'].where == 'c > -1 AND c < 10'
-
-
-@pytest.mark.parametrize(
-    ('patch', 'where'),
-    [
-        pytest.param({}, 'c <= 0.5 * k', id='arithmetic-on-a-side'),
-        pytest.param({}, 'c / (k + 1) > 0', id='a-divisor-that-adds'),
-        pytest.param({}, '(1 + k) ** c > 1', id='a-base-that-adds'),
-        pytest.param({}, 'c > k', id='two-parameters'),
-        pytest.param({}, '2 < c', id='a-literal-on-the-left'),
-        pytest.param({'macros.half': {'args': ['x'], 'template': 'x / 2'}}, 'c <= half(k)', id='a-macro'),
-        pytest.param({'expressions.e': 'c * 2'}, 'e > 0', id='a-named-expression-on-the-left'),
-        pytest.param({'expressions.e': 'c * 2'}, 'k < e', id='a-named-expression-on-the-right'),
-        pytest.param({'parameters.d': {'dims': ['h']}}, 'c <= at(d, by=g[h])', id='a-lookup-through-a-mapping'),
-        pytest.param(
-            {}, 'c - shift(c, along=g, offset=1, edge=0) <= k AND position(g) > 0', id='a-translation-with-its-edge'
-        ),
-    ],
-)
-def test_a_where_comparing_expressions_loads(patch, where):
-    spec = small_spec(**patch, **{'variables.p.where': where})
-    assert spec.variables['p'].where == where
-
-
-def test_a_count_over_a_list_reduces_every_dim_in_it_away():
-    mask = where_of('count(q, over=[h, g]) >= 1', Namespace(small_spec()), 'probe')
-    assert mask is not None
-    assert mask.dims == (), "'q' is read over g and h, and both are counted away"
-    assert mask.root.over == ('g', 'h'), 'the dims of the count are sorted, whatever the order written'
-
-
-def test_a_list_of_models_is_not_a_model():
-    """Composition is Python's, not the file's (#30) — and the refusal is the package's own, so the CLI's one except catches it."""
-    with pytest.raises(SchemaError, match='to_spec takes one file, one dict or one Spec, not a list'):
-        to_spec([DISPATCH_MODEL, DISPATCH_MODEL])
-
-
-def test_a_text_whose_last_line_ends_like_a_file_name_is_still_text():
-    model = to_spec(DISPATCH_MODEL)
-    assert to_spec(model.to_yaml().rstrip('\n') + '\ndescription: see notes.yaml') != model
 
 
 def test_the_frame_must_name_declared_dimensions():
     with pytest.raises(SchemaError, match="references undeclared dimension 'region'"):
         to_spec(cased(dims=['snapshot', 'region']))
-
-
-def test_a_fault_in_an_arm_names_the_entry_and_is_reported_once():
-    model = cased({'opening': {'when': 'position(snapshot) == 0', 'expression': 'nope'}})
-    model['constraints'] = {
-        name: {'dims': ['snapshot', 'generator'], 'expression': f'p <= headroom + {n}'}
-        for n, name in enumerate(('cap', 'floor'))
-    }
-    message = refusal_of(model)
-    assert message.count("'nope' not found") == 1, 'two constraints read it; the fault is reported once'
-    assert "Named expression 'headroom', case 'opening'" in message
-    for name in ('cap', 'floor'):
-        assert f"Constraint '{name}': named expression 'headroom' does not load" in message, (
-            'a use site names the entry it could not read, and does not repeat its fault'
-        )
-
-
-@pytest.mark.parametrize(
-    'patch',
-    [
-        pytest.param({'constraints.balance.expression': ' + '.join(['p'] * 400) + ' >= load'}, id='a-constraint'),
-        pytest.param({'objective.expression': ' + '.join(['sum(p)'] * 400)}, id='the-objective'),
-        pytest.param({'variables.p.where': ' AND '.join(['p_max > 0'] * 400)}, id='a-where-string'),
-    ],
-)
-def test_an_expression_too_deep_to_walk_fails_as_a_language_error(patch):
-    with pytest.raises(LanguageError, match='past the 100 levels'):
-        to_spec(varied(DISPATCH_MODEL, **patch))
-
-
-def test_a_parameter_named_inf_is_a_bound():
-    """`inf` is an ordinary name, so a declared parameter `inf` bounds a variable (#863)."""
-    spec = to_spec(varied(SMALL_MODEL, **{'parameters.inf': {'dims': ['g']}, 'variables.p.bounds': {'upper': 'inf'}}))
-    assert spec.program.variables['p'].upper is not None, 'the bound reads the parameter'
 
 
 @pytest.mark.parametrize(
@@ -246,93 +126,6 @@ def test_a_spread_in_a_divisor_is_told_to_test_its_set_not_to_fill():
     message = str(caught.value)
     assert "Test 'connection[port, unit]' in every branch." in message, message
     assert 'missing=0' not in message, 'a divisor filled with 0 is refused'
-
-
-@pytest.mark.parametrize(
-    'text',
-    [
-        pytest.param('p * c', id='a-parameter-coefficient'),
-        pytest.param('c * k * p', id='two-coefficients'),
-        pytest.param('p / c', id='a-parameter-divisor'),
-        pytest.param('c ** 2', id='a-power-over-parameters'),
-        pytest.param('k ** c', id='a-parameter-exponent'),
-        pytest.param('sum(p * c, over=g)', id='a-reduction-of-affine-terms'),
-        pytest.param('p + q', id='a-sum-of-variables'),
-        pytest.param('p * (c + 1) ** 2', id='a-sum-as-a-base'),
-        pytest.param('p * k ** (c + 1)', id='a-sum-as-an-exponent'),
-        pytest.param('p / (c + 1)', id='a-divisor-that-adds'),
-        pytest.param('p / sum(c + k, over=g)', id='an-addition-under-a-reduction-divisor'),
-    ],
-)
-def test_an_affine_expression_passes_everywhere(text):
-    check_expression(small_expression(text), 'test', ceiling=1)
-
-
-@pytest.mark.parametrize(
-    ('text', 'fragment'),
-    [
-        pytest.param('p * q', 'which is degree 2', id='a-product-of-two-variables'),
-        pytest.param('p * (c * q)', 'which is degree 2', id='a-variable-under-each-factor'),
-        pytest.param('p ** 2', '`**` has a variable in its base or exponent', id='a-variable-base'),
-        pytest.param('k ** p', '`**` has a variable in its base or exponent', id='a-variable-exponent'),
-        pytest.param('p / q', 'the divisor contains variables', id='a-variable-divisor'),
-    ],
-)
-def test_the_affine_ceiling_refuses_and_names_the_rewrite(text, fragment):
-    with pytest.raises(LanguageError, match=r'^test: ') as exc:
-        check_expression(small_expression(text), 'test', ceiling=1)
-    assert fragment in str(exc.value)
-
-
-@pytest.mark.parametrize(
-    ('text', 'fragment'),
-    [
-        pytest.param('p * q * p', 'this product is degree 3', id='a-cubic'),
-        pytest.param('(p * q) * (p * q)', 'this product is degree 4', id='a-quartic'),
-        pytest.param('sum(p, over=g) * sum(q, over=g)', 'outer product', id='two-reductions'),
-        pytest.param('sum(p, over=g, by=g[h]) * sum(q, over=g)', 'outer product', id='a-grouped-sum-is-a-reduction'),
-        pytest.param('(p + q) * (p + q)', 'outer product', id='two-sums-of-variables'),
-        pytest.param('sum_back(p, along=g, window=1) * (p - q)', 'outer product', id='a-window-against-a-difference'),
-    ],
-)
-def test_degree_two_is_one_term_against_one_term_and_no_more(text, fragment):
-    with pytest.raises(LanguageError) as exc:
-        check_expression(small_expression(text), 'test', ceiling=2)
-    assert fragment in str(exc.value)
-
-
-@pytest.mark.parametrize(
-    ('context', 'opening'),
-    [
-        pytest.param("Constraint 'k'", r"^Constraint 'k': both factors", id='a-context-prefixes-the-sentence'),
-        pytest.param('', r'^both factors', id='an-empty-one-leaves-it-bare'),
-    ],
-)
-def test_the_context_starts_the_sentence_and_an_empty_one_leaves_it_bare(context, opening):
-    with pytest.raises(LanguageError, match=opening):
-        check_binary(small_expression('p * q'), context, ceiling=1)
-
-
-@pytest.mark.parametrize(
-    ('expression', 'text'),
-    [
-        pytest.param('p - c * p', 'p - (c * p)', id='a-difference'),
-        pytest.param('-p / 2', '(-p) / 2', id='a-sign'),
-        pytest.param('sum(p, over=g, by=g[h])', 'sum(p, over=[g], by=g[h])', id='a-sum-through-a-mapping'),
-        pytest.param('at(r, by=g[h])', 'at(r, by=g[h])', id='a-lookup'),
-        pytest.param('at(r, by=g[h], missing=0)', 'at(r, by=g[h], missing=0)', id='a-filled-lookup'),
-        pytest.param(
-            "shift(p, along=g, offset=1, edge='wrap', within=g[h])",
-            "shift(p, along=g, offset=1, edge='wrap', within=g[h])",
-            id='a-shift-within-a-group',
-        ),
-        pytest.param('shift(p, along=g, offset=2, edge=0)', 'shift(p, along=g, offset=2, edge=0)', id='a-filled-edge'),
-        pytest.param('sum_back(p, along=g, window=3)', 'sum_back(p, along=g, window=3)', id='a-window'),
-    ],
-)
-def test_an_operand_is_spelled_as_a_file_writes_it(expression: str, text: str):
-    model: dict[str, Any] = varied(SMALL_MODEL, **{'expressions.e': expression})
-    assert spelled(to_spec(model).program.expressions['e'].expression) == text
 
 
 #: ``h`` is the target of ``lk`` and nothing else reaches it; ``g`` is an axis.

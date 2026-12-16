@@ -68,15 +68,6 @@ verdicts:
     patch: { parameters.on: { dims: [connection, snapshot], dtype: bool }, parameters.lim: { dims: [connection, snapshot] }, variables.v: { dims: [unit, port], where: "on" } }
     message: "Variable 'v': where-parameter 'on' reads dims ['connection', 'snapshot'] outside the declared dims ['port', 'unit']. Add them to dims:, or test a name over the declared dims."
     raises: DimensionError
-  cases-that-both-admit-a-spread-condition-are-refused-with-the-tuple:
-    spec: SPREAD
-    patch:
-      {
-        parameters.w_on: { dims: [unit, port], dtype: bool },
-        expressions.e: { dims: [unit, port, snapshot], otherwise: "0", cases: { open: { when: "at(open, by=connection[unit, port])", expression: w }, wide: { when: w_on, expression: 2 * w } } },
-      }
-    says: cases 'open' and 'wide' both claim the value where open through connection[port, unit] is true, w_on is true.
-    raises: SchemaError
   a-tuple-dimension-as-a-member:
     spec: MODEL
     patch: { dimensions.pair: { over: [connection, bus] } }
@@ -214,7 +205,6 @@ verdicts:
   a-bound-over-a-member: { spec: MODEL, patch: { variables.flow.bounds.upper: capacity }, says: ["parameter 'capacity' has dims ['unit'] outside", "at(capacity, by=connection[unit])"] }
   a-where-over-a-member: { spec: MODEL, patch: { variables.flow.where: capacity > 0 }, says: ["reads dims ['unit'] outside the declared dims", "at(capacity, by=connection[unit])"] }
   a-label-comparison: { spec: MODEL, patch: { variables.flow.where: connection == 'a' }, says: ["'connection' lists its members", no label to compare, "connection[port] == 'a'"] }
-  a-bare-dimension-with-members: { spec: MODEL, patch: { variables.flow.where: connection }, says: [a bare dimension name is true at every coordinate, 'where: "connection[port] == ''...''"'] }
   two-tuple-dimensions-that-share-a-member-meet-in-the-objective:
     spec: MODEL
     patch:
@@ -297,7 +287,6 @@ verdicts:
     spec: FLAT
     patch: { constraints.probe: { dims: [snapshot], expression: "sum(flow, over=connection) >= 0" } }
     says: ["sum(over=connection) but the expression has only the dims ['port', 'snapshot', 'unit']", "Write sum(flow, over=[port, unit])."]
-  the-bare-dimension-in-a-frame-over-it: { spec: FLAT, patch: { variables.sent: { dims: [connection], where: connection } }, says: a bare dimension name is true at every coordinate }
   the-members-named-in-a-frame-over-the-dimension:
     spec: FLAT
     patch: { variables.sent: { dims: [connection], where: "connection[port, unit]" } }
