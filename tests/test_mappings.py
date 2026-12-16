@@ -239,6 +239,52 @@ class TestEdgeCases:
         ('patch', 'read', 'dims'),
         [
             pytest.param(
+                {'expressions.e': {'dims': ['side', 'unit'], 'expression': 'at(on_link, by=link[unit, side])'}},
+                lambda program: program.expressions['e'].expression,
+                ('side', 'unit'),
+                id='an-alias-member-arrives-as-the-alias',
+            ),
+            pytest.param(
+                {
+                    'expressions.e': {
+                        'dims': ['from_region', 'region'],
+                        'expression': 'at(shipped, by=trade[from_region, region])',
+                    }
+                },
+                lambda program: program.expressions['e'].expression,
+                ('from_region', 'region'),
+                id='one-dimension-twice-through-an-alias',
+            ),
+            pytest.param(
+                {
+                    'expressions.e': {
+                        'dims': ['unit', 'port', 'snapshot'],
+                        'expression': 'at(flow, by=connection[unit, port])',
+                    }
+                },
+                lambda program: program.expressions['e'].expression,
+                ('port', 'snapshot', 'unit'),
+                id='a-named-expression',
+            ),
+            pytest.param(
+                {
+                    'expressions.e': {'dims': ['connection', 'snapshot'], 'expression': '2 * flow'},
+                    'expressions.f': {
+                        'dims': ['unit', 'port', 'snapshot'],
+                        'expression': 'at(e, by=connection[unit, port])',
+                    },
+                },
+                lambda program: program.expressions['f'].expression,
+                ('port', 'snapshot', 'unit'),
+                id='a-named-expression-as-the-operand',
+            ),
+            pytest.param(
+                {'variables.w.bounds.upper': 'at(limit, by=connection[unit, port])'},
+                lambda program: program.variables['w'].upper,
+                ('port', 'unit'),
+                id='a-bound',
+            ),
+            pytest.param(
                 {
                     'expressions.e': {
                         'dims': ['unit', 'port', 'snapshot'],

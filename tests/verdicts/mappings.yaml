@@ -347,36 +347,6 @@ edge:
   an-over-list-joins-on-two-key-columns-at-once: { spec: BASE, expression: "sum(p, over=[generator, snapshot], by=gen_zone[zone])", dims: [zone] }
   and-so-does-its-lookup: { spec: BASE, expression: "at(p, by=snapshot[rep])", dims: [generator, snapshot] }
   a-partition-into-its-own-dimension: { spec: BASE, expression: "shift(p, along=snapshot, offset=1, edge='wrap', within=snapshot[rep])", dims: [generator, snapshot] }
-  an-alias-member-arrives-as-the-alias:
-    why: "Rule 6 of #1011: a spread reads as a lookup does in every entry."
-    spec: SPREAD
-    patch: { expressions.e: { dims: [side, unit], expression: "at(on_link, by=link[unit, side])" } }
-    expression: at(on_link, by=link[unit, side])
-    dims: [side, unit]
-  one-dimension-twice-through-an-alias:
-    why: "Rule 6 of #1011: a spread reads as a lookup does in every entry."
-    spec: SPREAD
-    patch: { expressions.e: { dims: [from_region, region], expression: "at(shipped, by=trade[from_region, region])" } }
-    expression: at(shipped, by=trade[from_region, region])
-    dims: [from_region, region]
-  a-spread-in-a-named-expression-is-over-the-dims-it-reads:
-    why: "Rule 6 of #1011: a spread reads as a lookup does in every entry."
-    spec: SPREAD
-    patch: { expressions.e: { dims: [unit, port, snapshot], expression: "at(flow, by=connection[unit, port])" } }
-    expression: at(flow, by=connection[unit, port])
-    dims: [port, snapshot, unit]
-  a-spread-of-a-named-expression-is-over-the-dims-it-reads:
-    why: "Rule 6 of #1011: a spread reads as a lookup does in every entry."
-    spec: SPREAD
-    patch: { expressions.e: { dims: [connection, snapshot], expression: 2 * flow }, expressions.f: { dims: [unit, port, snapshot], expression: "at(e, by=connection[unit, port])" } }
-    expression: at(e, by=connection[unit, port])
-    dims: [port, snapshot, unit]
-  a-spread-in-a-bound-is-over-the-dims-it-reads:
-    why: "Rule 6 of #1011: a spread reads as a lookup does in every entry."
-    spec: SPREAD
-    patch: { variables.w.bounds.upper: "at(limit, by=connection[unit, port])" }
-    expression: at(limit, by=connection[unit, port])
-    dims: [port, unit]
   a-translated-mask: { where: "shift(flag, along=g, offset=1)" }
   a-translation-forwards: { where: "shift(flag, along=g, offset=-1)" }
   a-translation-under-a-count: { where: "count(shift(flag, along=g, offset=1), over=g) >= 1" }
