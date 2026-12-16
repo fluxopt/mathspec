@@ -11,7 +11,7 @@ import importlib
 import json
 import re
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, ClassVar, get_args
+from typing import TYPE_CHECKING, Any, get_args
 
 import pytest
 import yaml
@@ -57,17 +57,15 @@ def _refusal(model: dict[str, Any] = SMALL_MODEL, **patch: Any) -> str:
     return str(caught.value)
 
 
-class TestDimensionWithOneOf:
+@pytest.mark.parametrize(
+    'entry',
+    [pytest.param({'one_of': ['north', 'south']}, id='a-one-of'), pytest.param({'dtype': 'str'}, id='no-one-of')],
+)
+def test_the_spec_written_back_out_reads_as_itself(entry):
     """A dimension that lists its labels under ``one_of`` refuses a condition naming another (#519)."""
-
-    @pytest.mark.parametrize(
-        'entry',
-        [pytest.param({'one_of': ['north', 'south']}, id='a-one-of'), pytest.param({'dtype': 'str'}, id='no-one-of')],
-    )
-    def test_the_spec_written_back_out_reads_as_itself(self, entry):
-        spec = _spec(**{'dimensions.h': entry})
-        assert to_spec(parse_yaml(spec.to_yaml())) == spec
-        assert ('one_of' in spec.to_yaml()) == ('one_of' in entry), 'one_of is written only where the file lists one'
+    spec = _spec(**{'dimensions.h': entry})
+    assert to_spec(parse_yaml(spec.to_yaml())) == spec
+    assert ('one_of' in spec.to_yaml()) == ('one_of' in entry), 'one_of is written only where the file lists one'
 
 
 #: `position(dim)` needs a mapping over *that* dimension, so one over it and one into it.
@@ -81,247 +79,238 @@ POSITION_SPEC = to_spec(
 )
 
 
-class TestPositionResolves:
+@pytest.mark.parametrize(
+    ('mask', 'fragments'),
+    [
+        ('position(load) == 0', ["counts along a dimension's coordinates", "'load' is a parameter"]),
+        ('position(nope) == 0', ["'nope' is not declared"]),
+        (
+            'position(snapshot, within=load[snapshot]) == 0',
+            ['position(within=load[...]) does not name a dimension', "Declare the mapping under 'mappings:'"],
+        ),
+        (
+            'position(snapshot, within=period[snapshot]) == 0',
+            ["no key column over 'snapshot'", "Its key is ['period']"],
+        ),
+    ],
+    ids=['a parameter', 'undeclared', 'within= is not a mapping', 'within= is over another dim'],
+)
+def test_a_position_the_language_cannot_resolve_is_refused(mask: str, fragments: list[str]):
     """`position(dim)` — the conversion #32 put on the left-hand side."""
-
-    @pytest.mark.parametrize(
-        ('mask', 'fragments'),
-        [
-            ('position(load) == 0', ["counts along a dimension's coordinates", "'load' is a parameter"]),
-            ('position(nope) == 0', ["'nope' is not declared"]),
-            (
-                'position(snapshot, within=load[snapshot]) == 0',
-                ['position(within=load[...]) does not name a dimension', "Declare the mapping under 'mappings:'"],
-            ),
-            (
-                'position(snapshot, within=period[snapshot]) == 0',
-                ["no key column over 'snapshot'", "Its key is ['period']"],
-            ),
-        ],
-        ids=['a parameter', 'undeclared', 'within= is not a mapping', 'within= is over another dim'],
-    )
-    def test_it_refuses(self, mask: str, fragments: list[str]):
-        with pytest.raises(LanguageError) as caught:
-            where_of(mask, Namespace(POSITION_SPEC), 'the mask')
-        for fragment in fragments:
-            assert fragment in str(caught.value)
+    with pytest.raises(LanguageError) as caught:
+        where_of(mask, Namespace(POSITION_SPEC), 'the mask')
+    for fragment in fragments:
+        assert fragment in str(caught.value)
 
 
-class TestWhereSideIsReadInResolution:
-    """The grammar hands a comparison's sides over as arithmetic, and the language decides here what a side may be."""
-
-    def test_a_signed_literal_is_a_number_on_a_side(self):
-        spec = _spec(**{'variables.p.where': 'c > -1 AND c < 10'})
-        assert spec.variables['p'].where == 'c > -1 AND c < 10'
-
-    @pytest.mark.parametrize(
-        ('patch', 'where'),
-        [
-            pytest.param({}, 'c <= 0.5 * k', id='arithmetic-on-a-side'),
-            pytest.param({}, 'c / (k + 1) > 0', id='a-divisor-that-adds'),
-            pytest.param({}, '(1 + k) ** c > 1', id='a-base-that-adds'),
-            pytest.param({}, 'c > k', id='two-parameters'),
-            pytest.param({}, '2 < c', id='a-literal-on-the-left'),
-            pytest.param({'macros.half': {'args': ['x'], 'template': 'x / 2'}}, 'c <= half(k)', id='a-macro'),
-            pytest.param({'expressions.e': 'c * 2'}, 'e > 0', id='a-named-expression-on-the-left'),
-            pytest.param({'expressions.e': 'c * 2'}, 'k < e', id='a-named-expression-on-the-right'),
-            pytest.param({'parameters.d': {'dims': ['h']}}, 'c <= at(d, by=g[h])', id='a-lookup-through-a-mapping'),
-            pytest.param(
-                {}, 'c - shift(c, along=g, offset=1, edge=0) <= k AND position(g) > 0', id='a-translation-with-its-edge'
-            ),
-        ],
-    )
-    def test_a_where_comparing_expressions_loads(self, patch, where):
-        spec = _spec(**patch, **{'variables.p.where': where})
-        assert spec.variables['p'].where == where
-
-    @pytest.mark.parametrize('fmt', sorted(FORMATS))
-    def test_a_lone_case_comparing_expressions_loads(self, fmt: FormatName):
-        """A `cases:` with one case that compared expressions was refused as if it could overlap its `otherwise` (#794)."""
-        spec = to_spec(
-            varied(
-                SMALL_MODEL,
-                expressions={
-                    'e': {'dims': ['g'], 'cases': {'wide': {'when': 'c > 2 * k', 'expression': 'c'}}, 'otherwise': 0}
-                },
-            )
-        )
-        assert to_spec(spec.to_yaml()).program == spec.program, 'the when string reads back to the same mask'
-        printed = typeset_line(spec, 'e', fmt).replace('\\_', '_')
-        assert '> 2' in printed and 'otherwise' in printed, f'{fmt} prints the comparison and its otherwise'
+def test_a_signed_literal_is_a_number_on_a_side():
+    spec = _spec(**{'variables.p.where': 'c > -1 AND c < 10'})
+    assert spec.variables['p'].where == 'c > -1 AND c < 10'
 
 
-class TestTermIsHeldToItsPlaceInResolution:
-    """The grammar reads a term wherever a term may stand, and what a place does not take is refused here."""
+@pytest.mark.parametrize(
+    ('patch', 'where'),
+    [
+        pytest.param({}, 'c <= 0.5 * k', id='arithmetic-on-a-side'),
+        pytest.param({}, 'c / (k + 1) > 0', id='a-divisor-that-adds'),
+        pytest.param({}, '(1 + k) ** c > 1', id='a-base-that-adds'),
+        pytest.param({}, 'c > k', id='two-parameters'),
+        pytest.param({}, '2 < c', id='a-literal-on-the-left'),
+        pytest.param({'macros.half': {'args': ['x'], 'template': 'x / 2'}}, 'c <= half(k)', id='a-macro'),
+        pytest.param({'expressions.e': 'c * 2'}, 'e > 0', id='a-named-expression-on-the-left'),
+        pytest.param({'expressions.e': 'c * 2'}, 'k < e', id='a-named-expression-on-the-right'),
+        pytest.param({'parameters.d': {'dims': ['h']}}, 'c <= at(d, by=g[h])', id='a-lookup-through-a-mapping'),
+        pytest.param(
+            {}, 'c - shift(c, along=g, offset=1, edge=0) <= k AND position(g) > 0', id='a-translation-with-its-edge'
+        ),
+    ],
+)
+def test_a_where_comparing_expressions_loads(patch, where):
+    spec = _spec(**patch, **{'variables.p.where': where})
+    assert spec.variables['p'].where == where
 
-    @pytest.mark.parametrize(
-        ('where', 'plain'),
-        [
-            pytest.param("tag == ('north')", "tag == 'north'", id='parentheses-around-a-label'),
-            pytest.param("(g[h]) == 'north'", "g[h] == 'north'", id='parentheses-around-a-column'),
-            pytest.param(
-                'shift(along=g, offset=1, flag)', 'shift(flag, along=g, offset=1)', id='a-keyword-before-the-condition'
-            ),
-        ],
-    )
-    def test_a_spelling_the_grammar_reads_is_the_condition_it_spells(self, where, plain):
-        ns = Namespace(_spec())
-        assert where_of(where, ns, 'probe') == where_of(plain, ns, 'probe'), 'the same mask as the plain spelling'
 
-
-class TestConditionIsAnOperand:
-    """``count``, ``shift`` and ``at`` over a condition — the three calls that read one rather than arithmetic."""
-
-    @pytest.mark.parametrize(
-        ('where', 'dims', 'reads', 'shown'),
-        [
-            pytest.param(
-                'at(has_curve, by=cost_of[curve])',
-                ['cost_of'],
-                {'has_curve', 'cost_of'},
-                {'has_curve', 'curve'},
-                id='the-key-that-arrives-is-a-dimension-with-members',
-            ),
-            pytest.param(
-                'at(has_cost, by=curve[flow, effect])',
-                ['curve'],
-                {'has_cost', 'curve'},
-                {'has_cost', 'flow', 'effect'},
-                id='the-read-names-several-columns',
-            ),
-        ],
-    )
-    def test_a_read_names_several_columns_as_an_expression_does(self, where, dims, reads, shown):
-        """A where string reads several columns of one dimension table, as an expression does (#781)."""
-        spec = to_spec(
-            {
-                'dimensions': {name: {'dtype': 'str'} for name in ('curve', 'effect', 'flow')}
-                | {'cost_of': {'over': ['flow', 'effect'], 'missing': 'refused'}},
-                'mappings': {
-                    'cost_of': {'curve': {'dim': 'curve'}},
-                    'curve': {'flow': {'dim': 'flow'}, 'effect': {'dim': 'effect'}},
-                },
-                'parameters': {
-                    'has_curve': {'dims': ['curve'], 'dtype': 'bool'},
-                    'has_cost': {'dims': ['flow', 'effect'], 'dtype': 'bool'},
-                },
-                'variables': {'x': {'dims': dims}},
-                'constraints': {'k': {'dims': dims, 'where': where, 'expression': 'x >= 0'}},
-                'objective': {'sense': 'minimize', 'expression': 'sum(x)'},
-            }
-        )
-        mask = spec.program.constraints['k'].where
-        assert mask is not None
-        assert sorted(mask.dims) == dims, 'the read lands on the columns the other end names'
-        assert mask.names_read == reads, 'a tool attaches the dimension table as well as the operand'
-        assert to_spec(spec.to_yaml()).program == spec.program, 'the where string reads back to the same mask'
-        for fmt in ('markdown', 'latex', 'typst'):
-            printed = typeset_line(spec, 'k', fmt).replace('\\_', '_')
-            assert all(name in printed for name in shown), (
-                f'{fmt} prints the operand and the mapping it is read through'
-            )
-
-    @staticmethod
-    def _read_beside(other: str) -> dict[str, Any]:
-        """A case on `at(r, by=g[h])` beside a case on *other*, over `g`."""
-        return {
-            'expressions': {
-                'pick': {
-                    'dims': ['g'],
-                    'cases': {
-                        'mapped': {'when': 'at(r, by=g[h])', 'expression': '1'},
-                        'other': {'when': other, 'expression': '2'},
-                    },
-                    'otherwise': '0',
-                }
+@pytest.mark.parametrize('fmt', sorted(FORMATS))
+def test_a_lone_case_comparing_expressions_loads(fmt: FormatName):
+    """A `cases:` with one case that compared expressions was refused as if it could overlap its `otherwise` (#794)."""
+    spec = to_spec(
+        varied(
+            SMALL_MODEL,
+            expressions={
+                'e': {'dims': ['g'], 'cases': {'wide': {'when': 'c > 2 * k', 'expression': 'c'}}, 'otherwise': 0}
             },
-            'constraints': {'cap': {'dims': ['g'], 'expression': 'p <= pick'}},
-        }
-
-    def test_a_read_through_a_mapping_and_its_negation_load_in_a_case_when(self):
-        assert _spec(**self._read_beside('not at(r, by=g[h])')).expressions['pick'].cases, 'the two cases load'
-
-    def test_a_count_over_a_list_reduces_every_dim_in_it_away(self):
-        mask = where_of('count(q, over=[h, g]) >= 1', Namespace(_spec()), 'probe')
-        assert mask is not None
-        assert mask.dims == (), "'q' is read over g and h, and both are counted away"
-        assert mask.root.over == ('g', 'h'), 'the dims of the count are sorted, whatever the order written'
-
-
-class TestRulesDecidedWithoutData:
-    """Every refusal the schema or the resolver makes with no data attached, one row each."""
-
-    @pytest.mark.parametrize(
-        ('operand', 'call', 'patch'),
-        [
-            pytest.param('q', 'sum(q, over=h, by=g[g])', {}, id='over-names-only-columns'),
-            pytest.param(
-                'qt',
-                'sum(qt, over=[h, t], by=g[g])',
-                {'dimensions.t': {}, 'variables.qt': {'dims': ['g', 'h', 't']}},
-                id='over-names-a-dimension-beside-the-columns',
-            ),
-        ],
-    )
-    def test_the_rewrite_a_sum_grouped_by_the_whole_key_names_is_one_the_language_takes(self, operand, call, patch):
-        message = _refusal(**{'constraints.k': {'dims': ['g'], 'expression': f'{call} >= 0'}}, **patch)
-        named = re.search(r'Write (.*?), or group', message)
-        assert named is not None, f'the refusal holds out no call to write instead: {message}'
-        rewrite = named.group(1).replace('...', operand)
-        _spec(**{'constraints.k': {'dims': ['g'], 'expression': f'{rewrite} >= 0'}}, **patch)
-
-
-class TestAssumptions:
-    """What an ``assumptions:`` entry may state, and what the load refuses."""
-
-    def test_an_entry_reads_back_as_the_form_it_was_written_in(self):
-        spec = _spec(assumptions={'plain': 'c > 0', 'masked': {'holds': 'c > 0', 'where': 'flag'}})
-        assert spec.to_dict()['assumptions'] == {'plain': 'c > 0', 'masked': {'holds': 'c > 0', 'where': 'flag'}}, (
-            'neither form gains a key the file did not write'
         )
+    )
+    assert to_spec(spec.to_yaml()).program == spec.program, 'the when string reads back to the same mask'
+    printed = typeset_line(spec, 'e', fmt).replace('\\_', '_')
+    assert '> 2' in printed and 'otherwise' in printed, f'{fmt} prints the comparison and its otherwise'
 
 
-class TestTheFrontDoor:
-    def test_a_list_of_models_is_not_a_model(self):
-        """Composition is Python's, not the file's (#30) — and the refusal is the package's own, so the CLI's one except catches it."""
-        with pytest.raises(SchemaError, match='to_spec takes one file, one dict or one Spec, not a list'):
-            to_spec([DISPATCH_MODEL, DISPATCH_MODEL])
+@pytest.mark.parametrize(
+    ('where', 'plain'),
+    [
+        pytest.param("tag == ('north')", "tag == 'north'", id='parentheses-around-a-label'),
+        pytest.param("(g[h]) == 'north'", "g[h] == 'north'", id='parentheses-around-a-column'),
+        pytest.param(
+            'shift(along=g, offset=1, flag)', 'shift(flag, along=g, offset=1)', id='a-keyword-before-the-condition'
+        ),
+    ],
+)
+def test_a_spelling_the_grammar_reads_is_the_condition_it_spells(where, plain):
+    """The grammar reads a term wherever a term may stand, and what a place does not take is refused here."""
+    ns = Namespace(_spec())
+    assert where_of(where, ns, 'probe') == where_of(plain, ns, 'probe'), 'the same mask as the plain spelling'
 
-    def test_a_text_whose_last_line_ends_like_a_file_name_is_still_text(self):
-        model = to_spec(DISPATCH_MODEL)
-        assert to_spec(model.to_yaml().rstrip('\n') + '\ndescription: see notes.yaml') != model
 
-    def test_a_one_line_text_is_told_to_end_with_a_newline(self):
-        with pytest.raises(FileNotFoundError, match='End YAML text with a newline'):
-            to_spec('{dimensions: {t: {dtype: int}}}')
+@pytest.mark.parametrize(
+    ('where', 'dims', 'reads', 'shown'),
+    [
+        pytest.param(
+            'at(has_curve, by=cost_of[curve])',
+            ['cost_of'],
+            {'has_curve', 'cost_of'},
+            {'has_curve', 'curve'},
+            id='the-key-that-arrives-is-a-dimension-with-members',
+        ),
+        pytest.param(
+            'at(has_cost, by=curve[flow, effect])',
+            ['curve'],
+            {'has_cost', 'curve'},
+            {'has_cost', 'flow', 'effect'},
+            id='the-read-names-several-columns',
+        ),
+    ],
+)
+def test_a_read_names_several_columns_as_an_expression_does(where, dims, reads, shown):
+    """A where string reads several columns of one dimension table, as an expression does (#781)."""
+    spec = to_spec(
+        {
+            'dimensions': {name: {'dtype': 'str'} for name in ('curve', 'effect', 'flow')}
+            | {'cost_of': {'over': ['flow', 'effect'], 'missing': 'refused'}},
+            'mappings': {
+                'cost_of': {'curve': {'dim': 'curve'}},
+                'curve': {'flow': {'dim': 'flow'}, 'effect': {'dim': 'effect'}},
+            },
+            'parameters': {
+                'has_curve': {'dims': ['curve'], 'dtype': 'bool'},
+                'has_cost': {'dims': ['flow', 'effect'], 'dtype': 'bool'},
+            },
+            'variables': {'x': {'dims': dims}},
+            'constraints': {'k': {'dims': dims, 'where': where, 'expression': 'x >= 0'}},
+            'objective': {'sense': 'minimize', 'expression': 'sum(x)'},
+        }
+    )
+    mask = spec.program.constraints['k'].where
+    assert mask is not None
+    assert sorted(mask.dims) == dims, 'the read lands on the columns the other end names'
+    assert mask.names_read == reads, 'a tool attaches the dimension table as well as the operand'
+    assert to_spec(spec.to_yaml()).program == spec.program, 'the where string reads back to the same mask'
+    for fmt in ('markdown', 'latex', 'typst'):
+        printed = typeset_line(spec, 'k', fmt).replace('\\_', '_')
+        assert all(name in printed for name in shown), f'{fmt} prints the operand and the mapping it is read through'
 
-    def test_a_text_that_is_not_a_model_says_how_a_string_was_read(self):
-        with pytest.raises(SchemaError, match=r'YAML text: the file holds a .*, not a mapping of sections'):
-            to_spec('- dimensions\n- variables\n')
 
-    def test_an_empty_list_survives_the_round_trip(self):
-        model = _spec(**{'variables.p.dims': []})
-        assert model.to_dict()['variables']['p']['dims'] == [], 'the empty frame is written out, not dropped'
-        assert to_spec(model.to_dict()).variables['p'].dims == (), 'and reads back as the scalar it declares'
-
-    def test_a_spec_writes_the_fields_its_file_wrote_and_its_version(self):
-        parameters = {'c': {'dims': ['g'], 'missing': 'refused'}, 'w': {'dims': ['g'], 'where': 'c > 0'}}
-        written = to_spec(
-            {
-                'dimensions': {'g': {}, 't': {'dtype': 'int', 'ordered': False}},
-                'parameters': parameters,
-                'variables': {
-                    'p': {'dims': ['g'], 'domain': 'continuous', 'missing': 'absent'},
-                    'q': {'dims': ['g'], 'where': None},
+def _read_beside(other: str) -> dict[str, Any]:
+    """A case on `at(r, by=g[h])` beside a case on *other*, over `g`."""
+    return {
+        'expressions': {
+            'pick': {
+                'dims': ['g'],
+                'cases': {
+                    'mapped': {'when': 'at(r, by=g[h])', 'expression': '1'},
+                    'other': {'when': other, 'expression': '2'},
                 },
+                'otherwise': '0',
             }
-        ).to_dict()
-        assert written == {
-            'version': 0,
+        },
+        'constraints': {'cap': {'dims': ['g'], 'expression': 'p <= pick'}},
+    }
+
+
+def test_a_read_through_a_mapping_and_its_negation_load_in_a_case_when():
+    assert _spec(**_read_beside('not at(r, by=g[h])')).expressions['pick'].cases, 'the two cases load'
+
+
+def test_a_count_over_a_list_reduces_every_dim_in_it_away():
+    mask = where_of('count(q, over=[h, g]) >= 1', Namespace(_spec()), 'probe')
+    assert mask is not None
+    assert mask.dims == (), "'q' is read over g and h, and both are counted away"
+    assert mask.root.over == ('g', 'h'), 'the dims of the count are sorted, whatever the order written'
+
+
+@pytest.mark.parametrize(
+    ('operand', 'call', 'patch'),
+    [
+        pytest.param('q', 'sum(q, over=h, by=g[g])', {}, id='over-names-only-columns'),
+        pytest.param(
+            'qt',
+            'sum(qt, over=[h, t], by=g[g])',
+            {'dimensions.t': {}, 'variables.qt': {'dims': ['g', 'h', 't']}},
+            id='over-names-a-dimension-beside-the-columns',
+        ),
+    ],
+)
+def test_the_rewrite_a_sum_grouped_by_the_whole_key_names_is_one_the_language_takes(operand, call, patch):
+    message = _refusal(**{'constraints.k': {'dims': ['g'], 'expression': f'{call} >= 0'}}, **patch)
+    named = re.search(r'Write (.*?), or group', message)
+    assert named is not None, f'the refusal holds out no call to write instead: {message}'
+    rewrite = named.group(1).replace('...', operand)
+    _spec(**{'constraints.k': {'dims': ['g'], 'expression': f'{rewrite} >= 0'}}, **patch)
+
+
+def test_an_entry_reads_back_as_the_form_it_was_written_in():
+    """What an ``assumptions:`` entry may state, and what the load refuses."""
+    spec = _spec(assumptions={'plain': 'c > 0', 'masked': {'holds': 'c > 0', 'where': 'flag'}})
+    assert spec.to_dict()['assumptions'] == {'plain': 'c > 0', 'masked': {'holds': 'c > 0', 'where': 'flag'}}, (
+        'neither form gains a key the file did not write'
+    )
+
+
+def test_a_list_of_models_is_not_a_model():
+    """Composition is Python's, not the file's (#30) — and the refusal is the package's own, so the CLI's one except catches it."""
+    with pytest.raises(SchemaError, match='to_spec takes one file, one dict or one Spec, not a list'):
+        to_spec([DISPATCH_MODEL, DISPATCH_MODEL])
+
+
+def test_a_text_whose_last_line_ends_like_a_file_name_is_still_text():
+    model = to_spec(DISPATCH_MODEL)
+    assert to_spec(model.to_yaml().rstrip('\n') + '\ndescription: see notes.yaml') != model
+
+
+def test_a_one_line_text_is_told_to_end_with_a_newline():
+    with pytest.raises(FileNotFoundError, match='End YAML text with a newline'):
+        to_spec('{dimensions: {t: {dtype: int}}}')
+
+
+def test_a_text_that_is_not_a_model_says_how_a_string_was_read():
+    with pytest.raises(SchemaError, match=r'YAML text: the file holds a .*, not a mapping of sections'):
+        to_spec('- dimensions\n- variables\n')
+
+
+def test_an_empty_list_survives_the_round_trip():
+    model = _spec(**{'variables.p.dims': []})
+    assert model.to_dict()['variables']['p']['dims'] == [], 'the empty frame is written out, not dropped'
+    assert to_spec(model.to_dict()).variables['p'].dims == (), 'and reads back as the scalar it declares'
+
+
+def test_a_spec_writes_the_fields_its_file_wrote_and_its_version():
+    parameters = {'c': {'dims': ['g'], 'missing': 'refused'}, 'w': {'dims': ['g'], 'where': 'c > 0'}}
+    written = to_spec(
+        {
             'dimensions': {'g': {}, 't': {'dtype': 'int', 'ordered': False}},
             'parameters': parameters,
-            'variables': {'p': {'dims': ['g'], 'domain': 'continuous', 'missing': 'absent'}, 'q': {'dims': ['g']}},
-        }, 'every field the file wrote, a default included, no field it left out, no null, and the version'
+            'variables': {
+                'p': {'dims': ['g'], 'domain': 'continuous', 'missing': 'absent'},
+                'q': {'dims': ['g'], 'where': None},
+            },
+        }
+    ).to_dict()
+    assert written == {
+        'version': 0,
+        'dimensions': {'g': {}, 't': {'dtype': 'int', 'ordered': False}},
+        'parameters': parameters,
+        'variables': {'p': {'dims': ['g'], 'domain': 'continuous', 'missing': 'absent'}, 'q': {'dims': ['g']}},
+    }, 'every field the file wrote, a default included, no field it left out, no null, and the version'
 
 
 #: A model with room for a cased expression: two dimensions, so an arm can be
@@ -386,85 +375,83 @@ def test_a_loaded_spec_cannot_be_written_to(write):
     assert spec.to_yaml() == before, 'the spec still reads as it loaded'
 
 
-class TestExpressionCases:
-    """`cases:` on a named expression — the entry, and the shape it must have."""
+def test_a_cased_expression_round_trips():
+    spec = to_spec(_cased(description='what is spare'))
+    assert to_spec(spec.to_dict()).to_yaml() == spec.to_yaml()
 
-    def test_it_round_trips(self):
-        spec = to_spec(_cased(description='what is spare'))
-        assert to_spec(spec.to_dict()).to_yaml() == spec.to_yaml()
 
-    def test_two_cases_may_not_claim_one_coordinate(self):
-        cases = {
-            'gas': {'when': "generator == 'gas'", 'expression': 'p_max'},
-            'opening': {'when': 'position(snapshot) == 0', 'expression': 'p_max * 2'},
-        }
-        with pytest.raises(SchemaError, match="cases 'gas' and 'opening' both claim the value where"):
-            to_spec(_cased(cases))
+def test_two_cases_may_not_claim_one_coordinate():
+    cases = {
+        'gas': {'when': "generator == 'gas'", 'expression': 'p_max'},
+        'opening': {'when': 'position(snapshot) == 0', 'expression': 'p_max * 2'},
+    }
+    with pytest.raises(SchemaError, match="cases 'gas' and 'opening' both claim the value where"):
+        to_spec(_cased(cases))
 
-    def test_cases_spelled_apart_load(self):
-        cases = {
-            'gas': {'when': "generator == 'gas'", 'expression': 'p_max'},
-            'opening': {'when': "generator != 'gas' and position(snapshot) == 0", 'expression': 'p_max * 2'},
-        }
-        assert list(to_spec(_cased(cases)).expressions['headroom'].cases) == ['gas', 'opening'], (
-            'both cases load, in the order the file wrote them'
+
+def test_cases_spelled_apart_load():
+    cases = {
+        'gas': {'when': "generator == 'gas'", 'expression': 'p_max'},
+        'opening': {'when': "generator != 'gas' and position(snapshot) == 0", 'expression': 'p_max * 2'},
+    }
+    assert list(to_spec(_cased(cases)).expressions['headroom'].cases) == ['gas', 'opening'], (
+        'both cases load, in the order the file wrote them'
+    )
+
+
+def test_the_frame_must_name_declared_dimensions():
+    with pytest.raises(SchemaError, match="references undeclared dimension 'region'"):
+        to_spec(_cased(dims=['snapshot', 'region']))
+
+
+def test_a_fault_in_an_arm_names_the_entry_and_is_reported_once():
+    model = _cased({'opening': {'when': 'position(snapshot) == 0', 'expression': 'nope'}})
+    model['constraints'] = {
+        name: {'dims': ['snapshot', 'generator'], 'expression': f'p <= headroom + {n}'}
+        for n, name in enumerate(('cap', 'floor'))
+    }
+    message = _refusal(model)
+    assert message.count("'nope' not found") == 1, 'two constraints read it; the fault is reported once'
+    assert "Named expression 'headroom', case 'opening'" in message
+    for name in ('cap', 'floor'):
+        assert f"Constraint '{name}': named expression 'headroom' does not load" in message, (
+            'a use site names the entry it could not read, and does not repeat its fault'
         )
 
-    def test_the_frame_must_name_declared_dimensions(self):
-        with pytest.raises(SchemaError, match="references undeclared dimension 'region'"):
-            to_spec(_cased(dims=['snapshot', 'region']))
 
-    def test_a_fault_in_an_arm_names_the_entry_and_is_reported_once(self):
-        model = _cased({'opening': {'when': 'position(snapshot) == 0', 'expression': 'nope'}})
-        model['constraints'] = {
-            name: {'dims': ['snapshot', 'generator'], 'expression': f'p <= headroom + {n}'}
-            for n, name in enumerate(('cap', 'floor'))
-        }
-        message = _refusal(model)
-        assert message.count("'nope' not found") == 1, 'two constraints read it; the fault is reported once'
-        assert "Named expression 'headroom', case 'opening'" in message
-        for name in ('cap', 'floor'):
-            assert f"Constraint '{name}': named expression 'headroom' does not load" in message, (
-                'a use site names the entry it could not read, and does not repeat its fault'
-            )
-
-
-class TestNumberIsAnExpression:
+def test_a_number_as_an_expression_reads_back_as_the_string_it_is_written_as():
     """`expression: 0` is a constant, and YAML reads it as an int rather than a string."""
-
-    def test_it_reads_back_as_the_string_it_is_written_as(self):
-        model = _spec(**{'expressions.always': {'expression': 1.5}})
-        assert to_spec(model.to_dict()).expressions['always'].expression == '1.5'
+    model = _spec(**{'expressions.always': {'expression': 1.5}})
+    assert to_spec(model.to_dict()).expressions['always'].expression == '1.5'
 
 
-class TestAnEntryIsNamed:
-    """An entry's key must be a name the expression grammar could write."""
+SECTIONS = ('dimensions', 'parameters', 'variables', 'expressions', 'macros', 'constraints', 'piecewise', 'sos')
 
-    SECTIONS = ('dimensions', 'parameters', 'variables', 'expressions', 'macros', 'constraints', 'piecewise', 'sos')
+ENTRIES: dict[str, Any] = {
+    'dimensions': {'dtype': 'str'},
+    'parameters': {'dims': ['g']},
+    'variables': {'dims': ['g']},
+    'expressions': {'expression': 'c'},
+    'macros': {'args': ['x'], 'template': 'x * 2'},
+    'constraints': {'dims': ['g'], 'expression': 'p <= c'},
+    'piecewise': {'along': 'g', 'dims': [], 'links': {'p': ['p', 'c'], 'q': ['q', 'c']}, 'method': 'convex'},
+    'sos': {'variable': 'p', 'along': 'g', 'type': 1},
+}
 
-    ENTRIES: ClassVar[dict[str, Any]] = {
-        'dimensions': {'dtype': 'str'},
-        'parameters': {'dims': ['g']},
-        'variables': {'dims': ['g']},
-        'expressions': {'expression': 'c'},
-        'macros': {'args': ['x'], 'template': 'x * 2'},
-        'constraints': {'dims': ['g'], 'expression': 'p <= c'},
-        'piecewise': {'along': 'g', 'dims': [], 'links': {'p': ['p', 'c'], 'q': ['q', 'c']}, 'method': 'convex'},
-        'sos': {'variable': 'p', 'along': 'g', 'type': 1},
-    }
 
-    def _named(self, section: str, name: str) -> dict[str, Any]:
-        model = copy.deepcopy(SMALL_MODEL)
-        model.setdefault(section, {})[name] = self.ENTRIES[section]
-        return model
+def _named(section: str, name: str) -> dict[str, Any]:
+    model = copy.deepcopy(SMALL_MODEL)
+    model.setdefault(section, {})[name] = ENTRIES[section]
+    return model
 
-    @pytest.mark.parametrize('name', ['and', 'OR', 'Not', 'true', 'False'])
-    @pytest.mark.parametrize('section', SECTIONS)
-    def test_a_word_of_the_language_is_no_name(self, section: str, name: str):
-        """An entry named `true` or `false` loaded, and a read of it was the literal (#1054)."""
-        message = _refusal(self._named(section, name))
-        assert f'{section}: {name!r} is not a name.' in message, 'the section and the name the file wrote'
-        assert 'It may not be one of AND, OR, NOT, True and False' in message, 'and the rule the name breaks'
+
+@pytest.mark.parametrize('name', ['and', 'OR', 'Not', 'true', 'False'])
+@pytest.mark.parametrize('section', SECTIONS)
+def test_a_word_of_the_language_is_no_name(section: str, name: str):
+    """An entry named `true` or `false` loaded, and a read of it was the literal (#1054)."""
+    message = _refusal(_named(section, name))
+    assert f'{section}: {name!r} is not a name.' in message, 'the section and the name the file wrote'
+    assert 'It may not be one of AND, OR, NOT, True and False' in message, 'and the rule the name breaks'
 
 
 @pytest.mark.parametrize(

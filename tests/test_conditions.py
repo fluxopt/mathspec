@@ -10,7 +10,7 @@ import copy
 import itertools
 import operator
 import random
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
@@ -330,69 +330,70 @@ def _key(at: dict[str, str], dims: tuple[str, ...]) -> tuple[str, ...]:
     return tuple(at[dim] for dim in dims)
 
 
-class TestProvesApart:
-    @pytest.mark.parametrize(
-        ('cases', 'claim'),
-        [
-            pytest.param(
-                {
-                    'first_ts': 'not cyclic and position(snapshot) == 0',
-                    'all_other_ts': '(not cyclic and position(snapshot) != 0) or cyclic',
-                },
-                'the two regimes are exact complements, spelled as the issue spells them less '
-                "`cyclic_state_of_charge == True`, which is a load error: a bool's bare name is its value",
-                id='the-storage-split-from-the-issue',
-            ),
-            pytest.param(
-                {'battery': "kind == 'battery'", 'hydrogen': "kind == 'h2'"},
-                'a storage carries one kind, so two labels are apart where a propositional reading invents a '
-                'storage that is both',
-                id='a-category-split',
-            ),
-            pytest.param(
-                {'first': 'position(snapshot) == 0', 'rest': 'position(snapshot) > 0'},
-                'no row sits at rank 0 and past it at once, whatever order the coordinates arrive in (#32)',
-                id='an-ordering-on-a-position',
-            ),
-            pytest.param(
-                {'final_two': 'position(snapshot) >= -2', 'earlier': 'position(snapshot) < -2'},
-                'a rank is inside the last two or before them: ranks run away from -1, and nothing follows it',
-                id='a-band-counted-from-the-back',
-            ),
-            pytest.param(
-                {'small': 'capacity and capacity <= 10', 'large': 'capacity and capacity > 10'},
-                'a capacity is at most 10 or above it, with the absent capacity a region of its own',
-                id='numeric-bands',
-            ),
-            pytest.param(
-                {'new': 'age < 1', 'old': 'age > 0'},
-                '`age` is declared int, so the bands are complements over the integers; a midpoint invented in '
-                'the gap is a coordinate the subject cannot take, and the refusal it manufactures names 0.5 — '
-                'a value no data produces, with a rewrite the file has already followed',
-                id='an-integer-admits-no-value-between-its-bands',
-            ),
-        ],
-    )
-    def test_a_pair_that_shares_no_coordinate_is_proved_apart(self, spec: Spec, cases: dict[str, str], claim: str):
-        assert refusals(spec, cases) == [], claim
+@pytest.mark.parametrize(
+    ('cases', 'claim'),
+    [
+        pytest.param(
+            {
+                'first_ts': 'not cyclic and position(snapshot) == 0',
+                'all_other_ts': '(not cyclic and position(snapshot) != 0) or cyclic',
+            },
+            'the two regimes are exact complements, spelled as the issue spells them less '
+            "`cyclic_state_of_charge == True`, which is a load error: a bool's bare name is its value",
+            id='the-storage-split-from-the-issue',
+        ),
+        pytest.param(
+            {'battery': "kind == 'battery'", 'hydrogen': "kind == 'h2'"},
+            'a storage carries one kind, so two labels are apart where a propositional reading invents a '
+            'storage that is both',
+            id='a-category-split',
+        ),
+        pytest.param(
+            {'first': 'position(snapshot) == 0', 'rest': 'position(snapshot) > 0'},
+            'no row sits at rank 0 and past it at once, whatever order the coordinates arrive in (#32)',
+            id='an-ordering-on-a-position',
+        ),
+        pytest.param(
+            {'final_two': 'position(snapshot) >= -2', 'earlier': 'position(snapshot) < -2'},
+            'a rank is inside the last two or before them: ranks run away from -1, and nothing follows it',
+            id='a-band-counted-from-the-back',
+        ),
+        pytest.param(
+            {'small': 'capacity and capacity <= 10', 'large': 'capacity and capacity > 10'},
+            'a capacity is at most 10 or above it, with the absent capacity a region of its own',
+            id='numeric-bands',
+        ),
+        pytest.param(
+            {'new': 'age < 1', 'old': 'age > 0'},
+            '`age` is declared int, so the bands are complements over the integers; a midpoint invented in '
+            'the gap is a coordinate the subject cannot take, and the refusal it manufactures names 0.5 — '
+            'a value no data produces, with a rewrite the file has already followed',
+            id='an-integer-admits-no-value-between-its-bands',
+        ),
+    ],
+)
+def test_a_pair_that_shares_no_coordinate_is_proved_apart(spec: Spec, cases: dict[str, str], claim: str):
+    assert refusals(spec, cases) == [], claim
 
-    @pytest.mark.parametrize(
-        'cases',
-        [
-            pytest.param({'boundary': 'position(snapshot) == 0'}, id='boundary'),
-            pytest.param({'modular': 'cyclic'}, id='modular'),
-            pytest.param(
-                {'always_on': 'not committable', 'boundary': 'committable and position(snapshot) == 0'}, id='always_on'
-            ),
-        ],
-    )
-    def test_the_ramp_regimes_from_the_issue(self, spec: Spec, cases: dict[str, str]):
-        """The three quantities #2 factors a PyPSA ramp limit into, less each one's `otherwise`."""
-        assert refusals(spec, cases) == [], f'{cases} claims no coordinate twice'
 
-    def test_a_when_of_true_is_not_a_fallback(self, spec: Spec):
-        cases = {'first': 'position(snapshot) == 0', 'everything': 'True'}
-        assert refusals(spec, cases), 'a case whose `when` is True claims every coordinate'
+@pytest.mark.parametrize(
+    'cases',
+    [
+        pytest.param({'boundary': 'position(snapshot) == 0'}, id='boundary'),
+        pytest.param({'modular': 'cyclic'}, id='modular'),
+        pytest.param(
+            {'always_on': 'not committable', 'boundary': 'committable and position(snapshot) == 0'}, id='always_on'
+        ),
+    ],
+)
+def test_the_ramp_regimes_from_the_issue(spec: Spec, cases: dict[str, str]):
+    """The three quantities #2 factors a PyPSA ramp limit into, less each one's `otherwise`."""
+    assert refusals(spec, cases) == [], f'{cases} claims no coordinate twice'
+
+
+def test_a_when_of_true_is_not_a_fallback(spec: Spec):
+    cases = {'first': 'position(snapshot) == 0', 'everything': 'True'}
+    assert refusals(spec, cases), 'a case whose `when` is True claims every coordinate'
 
 
 @pytest.fixture(scope='module')
@@ -402,357 +403,358 @@ def overlap(spec: Spec) -> str:
     return refusal
 
 
-class TestRefuses:
-    def test_every_overlapping_pair_is_named(self, spec: Spec):
-        cases = {'a': 'cyclic', 'b': 'committable', 'c': "kind == 'battery'"}
-        assert len(refusals(spec, cases)) == 3, 'each of the three pairs overlaps'
-
-    def test_defined_is_not_non_zero(self, spec: Spec):
-        [refusal] = refusals(spec, {'has_initial': 'soc_initial', 'zero': 'soc_initial == 0'})
-        assert 'soc_initial is 0.0' in refusal
+def test_every_overlapping_pair_is_named(spec: Spec):
+    cases = {'a': 'cyclic', 'b': 'committable', 'c': "kind == 'battery'"}
+    assert len(refusals(spec, cases)) == 3, 'each of the three pairs overlaps'
 
 
-class TestWillNotDecide:
-    def test_both_ends_of_one_axis(self, spec: Spec):
-        [refusal] = refusals(spec, {'first': 'position(snapshot) == 0', 'last': 'position(snapshot) == -1'})
-        assert 'cannot be told apart before the data arrives' in refusal
-        assert 'Count from one end only' in refusal
-
-    def test_a_group_is_named_as_the_group_it_is(self, spec: Spec):
-        cases = {
-            'first': 'position(snapshot, within=snapshot[period]) == 0',
-            'last': 'position(snapshot, within=snapshot[period]) == -1',
-        }
-        [refusal] = refusals(spec, cases)
-        assert 'within each snapshot[period] group' in refusal
-
-    def test_a_literal_written_first_is_named_as_the_order_it_is(self, spec: Spec):
-        [refusal] = refusals(spec, {'big': '2 < capacity', 'small': '2 >= capacity'})
-        assert "cases 'big' and 'small'" in refusal, 'the pair is refused once, not each case on its own'
-        assert 'the literal is on the left' in refusal
-        assert 'capacity > 2.0' not in refusal, 'the rewrite quotes the number as the file wrote it'
-        assert 'capacity > 2' in refusal, 'the rewrite is the same test written the other way round'
-
-    @pytest.mark.parametrize(
-        ('when', 'rewrite'),
-        [
-            pytest.param('-2 < capacity', 'capacity > -2', id='a-signed-literal'),
-            pytest.param('2.5 >= capacity', 'capacity <= 2.5', id='a-fraction-and-a-flipped-comparator'),
-            pytest.param('0 != age', 'age != 0', id='a-comparator-that-is-its-own-mirror'),
-            pytest.param('123456789 < capacity', 'capacity > 123456789', id='a-literal-longer-than-six-digits'),
-        ],
-    )
-    def test_the_rewrite_is_the_same_test_with_the_sides_swapped(self, spec: Spec, when: str, rewrite: str):
-        [refusal] = refusals(spec, {'one': when, 'two': 'cyclic'})
-        assert rewrite in refusal
-
-    def test_a_comparison_of_real_expressions_keeps_the_plain_refusal(self, spec: Spec):
-        [refusal] = refusals(spec, {'over': 'capacity > soc_initial', 'under': 'capacity <= soc_initial'})
-        assert 'it compares expressions, whose values only the data decides' in refusal
-
-    def test_a_bool_compared_to_a_number(self, spec: Spec):
-        [refusal] = refusals(spec, {'on': 'cyclic == 1', 'off': 'not cyclic'})
-        assert 'Write the bare name, or `not cyclic`' in refusal
+def test_defined_is_not_non_zero(spec: Spec):
+    [refusal] = refusals(spec, {'has_initial': 'soc_initial', 'zero': 'soc_initial == 0'})
+    assert 'soc_initial is 0.0' in refusal
 
 
-class TestSoundness:
-    """A pair proved apart must stay apart on a grid finer than the cells it reasoned on."""
+def test_cases_at_both_ends_of_one_axis_are_not_told_apart(spec: Spec):
+    [refusal] = refusals(spec, {'first': 'position(snapshot) == 0', 'last': 'position(snapshot) == -1'})
+    assert 'cannot be told apart before the data arrives' in refusal
+    assert 'Count from one end only' in refusal
 
-    ATOMS: ClassVar[tuple[str, ...]] = (
-        'capacity',
-        'capacity > 0',
-        'capacity <= 10',
-        'capacity == 0',
-        'cyclic',
-        'kind',
-        "kind == 'battery'",
-        "kind != 'h2'",
-        'position(storage) == 0',
-        'position(storage) != 0',
-        'position(storage) == -1',
-        'position(storage) > 0',
-    )
 
-    #: Finer than the cells: two points inside bands the masks cannot tell
-    #: apart, absence, and labels no mask names.
-    GRID: ClassVar[dict[str, list[Any]]] = {
-        'capacity': [Special.NULL, -1e9, -5.0, -0.5, 0.0, 0.5, 9.5, 10.0, 10.5, 1e9],
-        'cyclic': [Special.NULL, True, False],
-        'kind': [Special.NULL, 'battery', 'h2', 'coal', 'nuclear'],
-        'storage': [0, 1, 2],
+def test_a_group_is_named_as_the_group_it_is(spec: Spec):
+    cases = {
+        'first': 'position(snapshot, within=snapshot[period]) == 0',
+        'last': 'position(snapshot, within=snapshot[period]) == -1',
     }
+    [refusal] = refusals(spec, cases)
+    assert 'within each snapshot[period] group' in refusal
 
-    #: What a missing row reads as, drawn per pair: one of these as a plain
-    #: `missing:`, up to two as a reading per label, or none, which has no
-    #: value. A value sits on a literal, between two, or past them. `absent`
-    #: has no value, and under `refused` the data has the row.
-    READINGS: ClassVar[dict[str, list[Any]]] = {
-        'capacity': [0.0, 7.0, 10.0, 1e9, 'absent', 'refused'],
-        'cyclic': [True, False, 'absent', 'refused'],
+
+def test_a_literal_written_first_is_named_as_the_order_it_is(spec: Spec):
+    [refusal] = refusals(spec, {'big': '2 < capacity', 'small': '2 >= capacity'})
+    assert "cases 'big' and 'small'" in refusal, 'the pair is refused once, not each case on its own'
+    assert 'the literal is on the left' in refusal
+    assert 'capacity > 2.0' not in refusal, 'the rewrite quotes the number as the file wrote it'
+    assert 'capacity > 2' in refusal, 'the rewrite is the same test written the other way round'
+
+
+@pytest.mark.parametrize(
+    ('when', 'rewrite'),
+    [
+        pytest.param('-2 < capacity', 'capacity > -2', id='a-signed-literal'),
+        pytest.param('2.5 >= capacity', 'capacity <= 2.5', id='a-fraction-and-a-flipped-comparator'),
+        pytest.param('0 != age', 'age != 0', id='a-comparator-that-is-its-own-mirror'),
+        pytest.param('123456789 < capacity', 'capacity > 123456789', id='a-literal-longer-than-six-digits'),
+    ],
+)
+def test_the_rewrite_is_the_same_test_with_the_sides_swapped(spec: Spec, when: str, rewrite: str):
+    [refusal] = refusals(spec, {'one': when, 'two': 'cyclic'})
+    assert rewrite in refusal
+
+
+def test_a_comparison_of_real_expressions_keeps_the_plain_refusal(spec: Spec):
+    [refusal] = refusals(spec, {'over': 'capacity > soc_initial', 'under': 'capacity <= soc_initial'})
+    assert 'it compares expressions, whose values only the data decides' in refusal
+
+
+def test_a_bool_compared_to_a_number(spec: Spec):
+    [refusal] = refusals(spec, {'on': 'cyclic == 1', 'off': 'not cyclic'})
+    assert 'Write the bare name, or `not cyclic`' in refusal
+
+
+ATOMS: tuple[str, ...] = (
+    'capacity',
+    'capacity > 0',
+    'capacity <= 10',
+    'capacity == 0',
+    'cyclic',
+    'kind',
+    "kind == 'battery'",
+    "kind != 'h2'",
+    'position(storage) == 0',
+    'position(storage) != 0',
+    'position(storage) == -1',
+    'position(storage) > 0',
+)
+
+#: Finer than the cells: two points inside bands the masks cannot tell
+#: apart, absence, and labels no mask names.
+GRID: dict[str, list[Any]] = {
+    'capacity': [Special.NULL, -1e9, -5.0, -0.5, 0.0, 0.5, 9.5, 10.0, 10.5, 1e9],
+    'cyclic': [Special.NULL, True, False],
+    'kind': [Special.NULL, 'battery', 'h2', 'coal', 'nuclear'],
+    'storage': [0, 1, 2],
+}
+
+#: What a missing row reads as, drawn per pair: one of these as a plain
+#: `missing:`, up to two as a reading per label, or none, which has no
+#: value. A value sits on a literal, between two, or past them. `absent`
+#: has no value, and under `refused` the data has the row.
+READINGS: dict[str, list[Any]] = {
+    'capacity': [0.0, 7.0, 10.0, 1e9, 'absent', 'refused'],
+    'cyclic': [True, False, 'absent', 'refused'],
+}
+
+
+def _drawn(rng: random.Random, values: list[Any]) -> Any:
+    """A plain value, a reading per label, or `None` for no value."""
+    form = rng.choice(['none', 'plain', 'by'])
+    if form == 'plain':
+        return rng.choice([v for v in values if not isinstance(v, str)])
+    return tuple(rng.sample(values, rng.randint(1, 2))) if form == 'by' else None
+
+
+def _no_row(default: Any) -> list[Any]:
+    """The points where the parameter has no row: one per reading of a reading per label."""
+    if not isinstance(default, tuple):
+        return [Special.NULL]
+    values = [r if isinstance(r, bool) else NoRow(r) for r in default if not isinstance(r, str)]
+    return [Special.NULL] * ('absent' in default) + values
+
+
+def _random_mask(rng: random.Random, atoms: list[Any], depth: int = 0) -> Any:
+    if depth >= 2 or rng.random() < 0.45:
+        atom = rng.choice(atoms)
+        return Not(atom) if rng.random() < 0.25 else atom
+    left = _random_mask(rng, atoms, depth + 1)
+    right = _random_mask(rng, atoms, depth + 1)
+    node = And(left, right) if rng.random() < 0.5 else Or(left, right)
+    return Not(node) if rng.random() < 0.15 else node
+
+
+@pytest.mark.parametrize('seed', [1, 7])
+def test_a_pair_proved_apart_stays_apart_on_a_finer_grid(spec: Spec, seed: int):
+    namespace = Namespace(spec)
+    atoms = [_mask(text, namespace, 'a probe') for text in ATOMS]
+    subjects = {
+        'capacity': Subject('param', 'capacity'),
+        'cyclic': Subject('param', 'cyclic'),
+        'kind': Subject('param', 'kind'),
+        'storage': Subject('rank', 'storage'),
     }
-
-    def _drawn(self, rng: random.Random, values: list[Any]) -> Any:
-        """A plain value, a reading per label, or `None` for no value."""
-        form = rng.choice(['none', 'plain', 'by'])
-        if form == 'plain':
-            return rng.choice([v for v in values if not isinstance(v, str)])
-        return tuple(rng.sample(values, rng.randint(1, 2))) if form == 'by' else None
-
-    @staticmethod
-    def _no_row(default: Any) -> list[Any]:
-        """The points where the parameter has no row: one per reading of a reading per label."""
-        if not isinstance(default, tuple):
-            return [Special.NULL]
-        values = [r if isinstance(r, bool) else NoRow(r) for r in default if not isinstance(r, str)]
-        return [Special.NULL] * ('absent' in default) + values
-
-    def _random_mask(self, rng: random.Random, atoms: list[Any], depth: int = 0) -> Any:
-        if depth >= 2 or rng.random() < 0.45:
-            atom = rng.choice(atoms)
-            return Not(atom) if rng.random() < 0.25 else atom
-        left = self._random_mask(rng, atoms, depth + 1)
-        right = self._random_mask(rng, atoms, depth + 1)
-        node = And(left, right) if rng.random() < 0.5 else Or(left, right)
-        return Not(node) if rng.random() < 0.15 else node
-
-    @pytest.mark.parametrize('seed', [1, 7])
-    def test_a_pair_proved_apart_stays_apart_on_a_finer_grid(self, spec: Spec, seed: int):
-        namespace = Namespace(spec)
-        atoms = [_mask(text, namespace, 'a probe') for text in self.ATOMS]
-        subjects = {
-            'capacity': Subject('param', 'capacity'),
-            'cyclic': Subject('param', 'cyclic'),
-            'kind': Subject('param', 'kind'),
-            'storage': Subject('rank', 'storage'),
+    rng = random.Random(seed)
+    dtypes = namespace.dtypes
+    proved = 0
+    for _ in range(2000):
+        first, second = _random_mask(rng, atoms), _random_mask(rng, atoms)
+        drawn = {name: _drawn(rng, values) for name, values in READINGS.items()}
+        defaults = {name: value for name, value in drawn.items() if value is not None}
+        if list(overlapping({'a': first, 'b': second}, dtypes, defaults)):
+            continue
+        proved += 1
+        cells = _Grid.of([Mask(first), Mask(second)], dtypes, defaults)
+        points = {
+            name: [v for v in values if v is not Special.NULL] + _no_row(defaults.get(name))
+            if name in READINGS
+            else values
+            for name, values in GRID.items()
         }
-        rng = random.Random(seed)
-        dtypes = namespace.dtypes
-        proved = 0
-        for _ in range(2000):
-            first, second = self._random_mask(rng, atoms), self._random_mask(rng, atoms)
-            drawn = {name: self._drawn(rng, values) for name, values in self.READINGS.items()}
-            defaults = {name: value for name, value in drawn.items() if value is not None}
-            if list(overlapping({'a': first, 'b': second}, dtypes, defaults)):
-                continue
-            proved += 1
-            cells = _Grid.of([Mask(first), Mask(second)], dtypes, defaults)
-            points = {
-                name: [v for v in values if v is not Special.NULL] + self._no_row(defaults.get(name))
-                if name in self.READINGS
-                else values
-                for name, values in self.GRID.items()
-            }
-            for combination in itertools.product(*points.values()):
-                point = {subjects[name]: value for name, value in zip(points, combination, strict=True)}
-                both = _evaluate(first, point, cells) and _evaluate(second, point, cells)
-                assert not both, f'both cases claim {point} under {defaults} — the cells hid a witness'
-        assert proved > 150, f'only {proved} pairs proved apart; the fuzz is not exercising the check'
+        for combination in itertools.product(*points.values()):
+            point = {subjects[name]: value for name, value in zip(points, combination, strict=True)}
+            both = _evaluate(first, point, cells) and _evaluate(second, point, cells)
+            assert not both, f'both cases claim {point} under {defaults} — the cells hid a witness'
+    assert proved > 150, f'only {proved} pairs proved apart; the fuzz is not exercising the check'
 
-    MAPPING_ATOMS: ClassVar[tuple[str, ...]] = (
-        'line[bus0]',
-        'line[bus2]',
-        "line[bus0] == 'north'",
-        "line[bus0] != 'north'",
-        "line[bus1] == 'south'",
-        'line[bus0] == line[bus1]',
-        'line[bus0] != line[bus1]',
-        'line[bus0] != line[bus2]',
-        'line[bus2] == line[bus1]',
-    )
 
-    @pytest.mark.parametrize('seed', [1, 7])
-    def test_mappings_proved_apart_stay_apart_on_every_row(self, seed: int):
-        namespace = Namespace(to_spec(THREE_ENDS))
-        atoms = [_mask(text, namespace, 'a probe') for text in self.MAPPING_ATOMS]
-        columns = ('bus0', 'bus1', 'bus2')
-        pairs = list(itertools.combinations(columns, 2))
-        grid = [
-            {
-                **{Subject('table', 'line', column): label for column, label in zip(columns, labels, strict=True)},
-                **{
-                    Subject('table_pair', 'line', 'line', pair): labels[columns.index(pair[0])]
-                    == labels[columns.index(pair[1])]
-                    for pair in pairs
-                },
-            }
-            for labels in itertools.product(['north', 'south', 'east', Special.NULL], repeat=len(columns))
-        ]
+MAPPING_ATOMS: tuple[str, ...] = (
+    'line[bus0]',
+    'line[bus2]',
+    "line[bus0] == 'north'",
+    "line[bus0] != 'north'",
+    "line[bus1] == 'south'",
+    'line[bus0] == line[bus1]',
+    'line[bus0] != line[bus1]',
+    'line[bus0] != line[bus2]',
+    'line[bus2] == line[bus1]',
+)
 
-        rng = random.Random(seed)
-        proved = 0
-        for _ in range(2000):
-            first, second = self._random_mask(rng, atoms), self._random_mask(rng, atoms)
-            if list(overlapping({'a': first, 'b': second}, namespace.dtypes, namespace.defaults)):
-                continue
-            proved += 1
-            cells = _Grid.of([Mask(first), Mask(second)], namespace.dtypes, namespace.defaults)
-            for point in grid:
-                both = _evaluate(first, point, cells) and _evaluate(second, point, cells)
-                assert not both, f'both cases claim {point} — the cells hid a witness'
-        assert proved > 150, f'only {proved} pairs proved apart; the fuzz is not exercising the check'
 
-    JOINED_ATOMS: ClassVar[tuple[str, ...]] = (
-        'unit[tech]',
-        'kind',
-        "kind == 'a'",
-        "kind != 'b'",
-        'is_a',
-        "tech == 't1'",
-        "unit[tech] == 't1'",
-        'at(kind, by=unit[tech])',
-        "at(kind == 'a', by=unit[tech])",
-        "at(kind != 'b', by=unit[tech])",
-        'at(is_a, by=unit[tech])',
-        "at(tech == 't1', by=unit[tech])",
-        "at(kind == 'b', by=unit[backup])",
-        "at(kind == 'a', by=tech[parent])",
-        'at(not is_a, by=tech[parent])',
-        "at(tech[parent] and kind == 'b', by=unit[tech])",
-        "at(at(kind == 'a', by=tech[parent]), by=unit[tech])",
-    )
-
-    @pytest.mark.parametrize('seed', [1, 7])
-    def test_a_read_through_a_mapping_proved_apart_stays_apart_in_every_fleet(self, seed: int):
-        namespace = Namespace(to_spec(FLEET))
-        atoms = [_mask(text, namespace, 'a probe') for text in self.JOINED_ATOMS]
-        fleets = list(_fleets())
-        everywhere = (1 << len(fleets)) - 1
-        held = {
-            id(atom): sum(1 << i for i, (at, data) in enumerate(fleets) if _holds(atom, at, data)) for atom in atoms
+@pytest.mark.parametrize('seed', [1, 7])
+def test_mappings_proved_apart_stay_apart_on_every_row(seed: int):
+    namespace = Namespace(to_spec(THREE_ENDS))
+    atoms = [_mask(text, namespace, 'a probe') for text in MAPPING_ATOMS]
+    columns = ('bus0', 'bus1', 'bus2')
+    pairs = list(itertools.combinations(columns, 2))
+    grid = [
+        {
+            **{Subject('table', 'line', column): label for column, label in zip(columns, labels, strict=True)},
+            **{
+                Subject('table_pair', 'line', 'line', pair): labels[columns.index(pair[0])]
+                == labels[columns.index(pair[1])]
+                for pair in pairs
+            },
         }
+        for labels in itertools.product(['north', 'south', 'east', Special.NULL], repeat=len(columns))
+    ]
 
-        def claimed(node: Condition) -> int:
-            match node:
-                case Not(operand=operand):
-                    return everywhere & ~claimed(operand)
-                case And(left=left, right=right):
-                    return claimed(left) & claimed(right)
-                case Or(left=left, right=right):
-                    return claimed(left) | claimed(right)
-                case _:
-                    return held[id(node)]
-
-        rng = random.Random(seed)
-        proved = 0
-        for _ in range(2000):
-            first, second = self._random_mask(rng, atoms), self._random_mask(rng, atoms)
-            if list(overlapping({'a': first, 'b': second}, namespace.dtypes, namespace.defaults)):
-                continue
-            proved += 1
-            both = claimed(first) & claimed(second)
-            assert not both, f'both cases claim {fleets[both.bit_length() - 1]}'
-        assert proved > 150, f'only {proved} pairs proved apart; the fuzz is not exercising the check'
+    rng = random.Random(seed)
+    proved = 0
+    for _ in range(2000):
+        first, second = _random_mask(rng, atoms), _random_mask(rng, atoms)
+        if list(overlapping({'a': first, 'b': second}, namespace.dtypes, namespace.defaults)):
+            continue
+        proved += 1
+        cells = _Grid.of([Mask(first), Mask(second)], namespace.dtypes, namespace.defaults)
+        for point in grid:
+            both = _evaluate(first, point, cells) and _evaluate(second, point, cells)
+            assert not both, f'both cases claim {point} — the cells hid a witness'
+    assert proved > 150, f'only {proved} pairs proved apart; the fuzz is not exercising the check'
 
 
-class TestMissingRow:
-    CASES: ClassVar[dict[str, str]] = {'lossless': 'efficiency == 1', 'not_given': 'not efficiency'}
-
-    def test_a_missing_row_compares_as_the_value_it_reads_as(self):
-        spec = to_spec(varied(STORAGE, **{'parameters.efficiency': {'dims': ['storage'], 'missing': 1}}))
-        [refusal] = refusals(spec, self.CASES)
-        assert 'efficiency has no row' in refusal, 'the witness is the missing row'
-        assert 'absent' not in refusal, 'the witness does not use the name of a reading for a missing row'
-
-
-class TestMappingWithNoLabel:
-    """A comparison on a mapping is false where the mapping gives no label, whatever its operator."""
-
-    @pytest.mark.parametrize(
-        'cases',
-        [
-            pytest.param(
-                {'same': 'not line[bus0] == line[bus1]', 'different': 'not line[bus0] != line[bus1]'}, id='two-columns'
-            ),
-            pytest.param(
-                {'north': "not line[bus0] == 'north'", 'elsewhere': "not line[bus0] != 'north'"},
-                id='a-column-and-a-label',
-            ),
-        ],
-    )
-    def test_the_negations_of_two_cases_that_cover_every_label_both_claim_a_missing_label(self, cases: dict[str, str]):
-        [refusal] = refusals(to_spec(NETWORK), cases)
-        assert 'has no label' in refusal, 'the witness is a missing label'
-
-    @pytest.mark.parametrize(
-        ('cases', 'model'),
-        [
-            pytest.param({'kept': "line[bus0] != 'north'", 'left_out': 'not line[bus0]'}, NETWORK, id='a-label'),
-            pytest.param({'kept': 'line[bus0] != line[bus1]', 'left_out': 'not line[bus0]'}, NETWORK, id='two-columns'),
-            pytest.param(
-                {'later': 'snapshot[period] != 2030', 'left_out': 'not snapshot[period]'},
-                varied(STORAGE, **{'mappings.snapshot.period.missing': 'absent'}),
-                id='a-number',
-            ),
-        ],
-    )
-    def test_a_comparison_and_the_missing_label_are_apart(self, cases: dict[str, str], model: dict[str, Any]):
-        assert refusals(to_spec(model), cases) == [], 'no line both has a label and has none'
-
-    @pytest.mark.parametrize(
-        ('cases', 'witness'),
-        [
-            pytest.param(
-                {'loop': 'line[bus0] == line[bus1]', 'north': "line[bus0] == 'north'"},
-                "where line[bus0] is 'north', line[bus0] vs line[bus1] is equal.",
-                id='a-column-value-says-the-label-exists',
-            ),
-            pytest.param(
-                {'listed': 'line[bus0]', 'again': 'line[bus0]'},
-                'where line[bus0] has a label.',
-                id='the-bare-read-says-it',
-            ),
-        ],
-    )
-    def test_a_label_both_cases_read_is_still_found(self, cases: dict[str, str], witness: str):
-        [refusal] = refusals(to_spec(NETWORK), cases)
-        assert witness in refusal
+JOINED_ATOMS: tuple[str, ...] = (
+    'unit[tech]',
+    'kind',
+    "kind == 'a'",
+    "kind != 'b'",
+    'is_a',
+    "tech == 't1'",
+    "unit[tech] == 't1'",
+    'at(kind, by=unit[tech])',
+    "at(kind == 'a', by=unit[tech])",
+    "at(kind != 'b', by=unit[tech])",
+    'at(is_a, by=unit[tech])',
+    "at(tech == 't1', by=unit[tech])",
+    "at(kind == 'b', by=unit[backup])",
+    "at(kind == 'a', by=tech[parent])",
+    'at(not is_a, by=tech[parent])',
+    "at(tech[parent] and kind == 'b', by=unit[tech])",
+    "at(at(kind == 'a', by=tech[parent]), by=unit[tech])",
+)
 
 
-class TestTwoPairsOfColumns:
+@pytest.mark.parametrize('seed', [1, 7])
+def test_a_read_through_a_mapping_proved_apart_stays_apart_in_every_fleet(seed: int):
+    namespace = Namespace(to_spec(FLEET))
+    atoms = [_mask(text, namespace, 'a probe') for text in JOINED_ATOMS]
+    fleets = list(_fleets())
+    everywhere = (1 << len(fleets)) - 1
+    held = {id(atom): sum(1 << i for i, (at, data) in enumerate(fleets) if _holds(atom, at, data)) for atom in atoms}
+
+    def claimed(node: Condition) -> int:
+        match node:
+            case Not(operand=operand):
+                return everywhere & ~claimed(operand)
+            case And(left=left, right=right):
+                return claimed(left) & claimed(right)
+            case Or(left=left, right=right):
+                return claimed(left) | claimed(right)
+            case _:
+                return held[id(node)]
+
+    rng = random.Random(seed)
+    proved = 0
+    for _ in range(2000):
+        first, second = _random_mask(rng, atoms), _random_mask(rng, atoms)
+        if list(overlapping({'a': first, 'b': second}, namespace.dtypes, namespace.defaults)):
+            continue
+        proved += 1
+        both = claimed(first) & claimed(second)
+        assert not both, f'both cases claim {fleets[both.bit_length() - 1]}'
+    assert proved > 150, f'only {proved} pairs proved apart; the fuzz is not exercising the check'
+
+
+CASES: dict[str, str] = {'lossless': 'efficiency == 1', 'not_given': 'not efficiency'}
+
+
+def test_a_missing_row_compares_as_the_value_it_reads_as():
+    spec = to_spec(varied(STORAGE, **{'parameters.efficiency': {'dims': ['storage'], 'missing': 1}}))
+    [refusal] = refusals(spec, CASES)
+    assert 'efficiency has no row' in refusal, 'the witness is the missing row'
+    assert 'absent' not in refusal, 'the witness does not use the name of a reading for a missing row'
+
+
+@pytest.mark.parametrize(
+    'cases',
+    [
+        pytest.param(
+            {'same': 'not line[bus0] == line[bus1]', 'different': 'not line[bus0] != line[bus1]'}, id='two-columns'
+        ),
+        pytest.param(
+            {'north': "not line[bus0] == 'north'", 'elsewhere': "not line[bus0] != 'north'"},
+            id='a-column-and-a-label',
+        ),
+    ],
+)
+def test_the_negations_of_two_cases_that_cover_every_label_both_claim_a_missing_label(cases: dict[str, str]):
+    [refusal] = refusals(to_spec(NETWORK), cases)
+    assert 'has no label' in refusal, 'the witness is a missing label'
+
+
+@pytest.mark.parametrize(
+    ('cases', 'model'),
+    [
+        pytest.param({'kept': "line[bus0] != 'north'", 'left_out': 'not line[bus0]'}, NETWORK, id='a-label'),
+        pytest.param({'kept': 'line[bus0] != line[bus1]', 'left_out': 'not line[bus0]'}, NETWORK, id='two-columns'),
+        pytest.param(
+            {'later': 'snapshot[period] != 2030', 'left_out': 'not snapshot[period]'},
+            varied(STORAGE, **{'mappings.snapshot.period.missing': 'absent'}),
+            id='a-number',
+        ),
+    ],
+)
+def test_a_comparison_and_the_missing_label_are_apart(cases: dict[str, str], model: dict[str, Any]):
+    assert refusals(to_spec(model), cases) == [], 'no line both has a label and has none'
+
+
+@pytest.mark.parametrize(
+    ('cases', 'witness'),
+    [
+        pytest.param(
+            {'loop': 'line[bus0] == line[bus1]', 'north': "line[bus0] == 'north'"},
+            "where line[bus0] is 'north', line[bus0] vs line[bus1] is equal.",
+            id='a-column-value-says-the-label-exists',
+        ),
+        pytest.param(
+            {'listed': 'line[bus0]', 'again': 'line[bus0]'},
+            'where line[bus0] has a label.',
+            id='the-bare-read-says-it',
+        ),
+    ],
+)
+def test_a_label_both_cases_read_is_still_found(cases: dict[str, str], witness: str):
+    [refusal] = refusals(to_spec(NETWORK), cases)
+    assert witness in refusal
+
+
+def test_two_pairs_that_share_a_column_both_claim_a_line():
     """Each pair of columns is its own fact: a line can have `bus0 == bus1` and `bus0 != bus2` at once."""
-
-    def test_two_pairs_that_share_a_column_both_claim_a_line(self):
-        [refusal] = refusals(to_spec(THREE_ENDS), {'a': 'line[bus0] == line[bus1]', 'b': 'line[bus0] != line[bus2]'})
-        assert 'line[bus0] vs line[bus1] is equal' in refusal, 'the witness names the columns of each pair'
-        assert 'line[bus0] vs line[bus2] is different' in refusal, 'the witness names the columns of each pair'
+    [refusal] = refusals(to_spec(THREE_ENDS), {'a': 'line[bus0] == line[bus1]', 'b': 'line[bus0] != line[bus2]'})
+    assert 'line[bus0] vs line[bus1] is equal' in refusal, 'the witness names the columns of each pair'
+    assert 'line[bus0] vs line[bus2] is different' in refusal, 'the witness names the columns of each pair'
 
 
-class TestConditionReadThroughMapping:
+@pytest.mark.parametrize(
+    ('cases', 'witness'),
+    [
+        pytest.param(
+            {'a': "at(kind == 'a', by=unit[tech])", 'not_b': "at(kind != 'b', by=unit[tech])"},
+            "where kind through unit[tech] is 'a'.",
+            id='overlapping-reads-through-one-row',
+        ),
+        pytest.param(
+            {'a': "at(kind == 'a', by=unit[tech])", 'b': "at(kind == 'b', by=unit[backup])"},
+            "where kind through unit[tech] is 'a', kind through unit[backup] is 'b'.",
+            id='reads-through-two-mappings',
+        ),
+        pytest.param(
+            {'a': "at(kind == 'a', by=unit[tech])", 'b': "kind == 'b'"},
+            "where kind through unit[tech] is 'a', kind is 'b'.",
+            id='a-read-and-the-same-parameter-at-the-coordinate',
+        ),
+        pytest.param(
+            {'own': 'not is_a', 'read': 'at(is_a, by=unit[tech])'},
+            "where kind is anything else, kind through unit[tech] is 'a'.",
+            id='one-condition-at-the-coordinate-and-through-a-row',
+        ),
+        pytest.param(
+            {'a': "at(at(kind == 'a', by=tech[parent]), by=unit[tech])", 'b': "at(kind == 'b', by=tech[parent])"},
+            "where kind through tech[parent] through unit[tech] is 'a', kind through tech[parent] is 'b'.",
+            id='a-read-inside-another-and-the-inner-read-alone',
+        ),
+    ],
+)
+def test_reads_that_can_reach_two_labels_still_overlap(cases: dict[str, str], witness: str):
     """`at(<condition>, by=d[c])` reads one row of `d`, so two reads through one `by=` reach one label."""
-
-    @pytest.mark.parametrize(
-        ('cases', 'witness'),
-        [
-            pytest.param(
-                {'a': "at(kind == 'a', by=unit[tech])", 'not_b': "at(kind != 'b', by=unit[tech])"},
-                "where kind through unit[tech] is 'a'.",
-                id='overlapping-reads-through-one-row',
-            ),
-            pytest.param(
-                {'a': "at(kind == 'a', by=unit[tech])", 'b': "at(kind == 'b', by=unit[backup])"},
-                "where kind through unit[tech] is 'a', kind through unit[backup] is 'b'.",
-                id='reads-through-two-mappings',
-            ),
-            pytest.param(
-                {'a': "at(kind == 'a', by=unit[tech])", 'b': "kind == 'b'"},
-                "where kind through unit[tech] is 'a', kind is 'b'.",
-                id='a-read-and-the-same-parameter-at-the-coordinate',
-            ),
-            pytest.param(
-                {'own': 'not is_a', 'read': 'at(is_a, by=unit[tech])'},
-                "where kind is anything else, kind through unit[tech] is 'a'.",
-                id='one-condition-at-the-coordinate-and-through-a-row',
-            ),
-            pytest.param(
-                {'a': "at(at(kind == 'a', by=tech[parent]), by=unit[tech])", 'b': "at(kind == 'b', by=tech[parent])"},
-                "where kind through tech[parent] through unit[tech] is 'a', kind through tech[parent] is 'b'.",
-                id='a-read-inside-another-and-the-inner-read-alone',
-            ),
-        ],
-    )
-    def test_reads_that_can_reach_two_labels_still_overlap(self, cases: dict[str, str], witness: str):
-        [refusal] = refusals(to_spec(FLEET), cases)
-        assert witness in refusal
+    [refusal] = refusals(to_spec(FLEET), cases)
+    assert witness in refusal
 
 
 def test_the_one_line_form_writes_back_as_written():
