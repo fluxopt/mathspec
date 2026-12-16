@@ -14,11 +14,48 @@ import yaml
 
 import mathspec.spec as spec_module
 from mathspec import merge, override, rename, to_markdown, to_spec
+from mathspec._canonical import canonical_yaml
 from mathspec.errors import LanguageError, SchemaError
-from tests.fixtures import BALANCE, DISPATCH_MODEL, INJECTOR, LAYER, PRICED, SUPPLY, SURFACE, raw_of, varied
+from tests.fixtures import (
+    BALANCE,
+    DISPATCH_MODEL,
+    INJECTOR,
+    LAYER,
+    PRICED,
+    SMALL_MODEL,
+    SUPPLY,
+    SURFACE,
+    raw_of,
+    varied,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+#: The coupling surface a component library agrees on: one flow per port, and
+#: one balance per bus. The two fragments below read `flow` under `given:`, so
+#: each is a spec on its own as well as a piece of the composition.
+LIBRARY_SURFACE = {
+    'dimensions': {'snapshot': {'dtype': 'int'}, 'port': {'dtype': 'str'}, 'bus': {'dtype': 'str'}},
+    'mappings': {'port': {'bus': {'dim': 'bus'}}},
+    'variables': {'flow': {'dims': ['snapshot', 'port']}},
+    'constraints': {'balance': {'dims': ['snapshot', 'bus'], 'expression': 'sum(flow, over=port, by=port[bus]) == 0'}},
+}
+
+LIBRARY_SUPPLY = {
+    'dimensions': {'snapshot': {'dtype': 'int'}, 'port': {'dtype': 'str'}, 'generator': {'dtype': 'str'}},
+    'mappings': {'generator': {'port': {'dim': 'port'}}},
+    'given': {'variables': {'flow': {'dims': ['snapshot', 'port']}}},
+    'parameters': {'gen_cost': {'dims': ['generator']}, 'gen_p_max': {'dims': ['generator']}},
+    'variables': {'gen_p': {'dims': ['snapshot', 'generator'], 'bounds': {'lower': 0, 'upper': 'gen_p_max'}}},
+    'constraints': {
+        'gen_injects': {
+            'dims': ['snapshot', 'generator'],
+            'expression': 'at(flow, by=generator[port]) == gen_p',
+        }
+    },
+    'objective': {'sense': 'minimize', 'expression': 'sum(gen_p * gen_cost)'},
+}
 
 DEMAND = raw_of("""
 dimensions: { snapshot: { dtype: int }, port: { dtype: str }, demand: { dtype: str } }
@@ -28,7 +65,7 @@ parameters: { dem_load: { dims: [snapshot, demand] } }
 constraints: { dem_withdraws: { dims: [snapshot, demand], expression: "at(flow, by=demand[port]) == -dem_load" } }
 """)
 
-LIBRARY = [SURFACE, SUPPLY, DEMAND]
+LIBRARY = [LIBRARY_SURFACE, LIBRARY_SUPPLY, DEMAND]
 
 #: The objective of a composed cost model, set by one file and read off a sum
 #: the other files add a term each to (#801).
@@ -171,6 +208,57 @@ def _ordered(fragment: dict[str, object]) -> dict[str, object]:
     return {**fragment, 'dimensions': {**fragment['dimensions'], 'snapshot': {'dtype': 'int', 'ordered': True}}}
 
 
+#: Two fragments that word one entry differently.
+WORDED = [
+    pytest.param('dimensions', 'snapshot', id='a-shared-dimension'),
+    pytest.param('given', 'flow', id='a-reading-nothing-introduces'),
+]
+
+
+def _said(fragment: dict[str, object], section: str, name: str, words: str) -> dict[str, object]:
+    """*fragment* with the entry *name* under *section* described as *words*."""
+    spec = copy.deepcopy(fragment)
+    entries = spec[section] if section != 'given' else spec['given']['variables']
+    entries[name] = {**entries[name], 'description': words}
+    return spec
+
+
+#: `LIBRARY_SURFACE` with `port[bus]` declared `missing: absent`.
+ABSENT_SURFACE = varied(LIBRARY_SURFACE, **{'mappings.port.bus.missing': 'absent'})
+
+
+def _bidder(name: str) -> dict[str, object]:
+    """A fragment that reads `price` under `given:`, as a fragment that leaves its dtype unstated."""
+    return {
+        'dimensions': {'snapshot': {'dtype': 'int'}},
+        'given': {'parameters': {'price': {'dims': ['snapshot']}}},
+        'variables': {name: {'dims': ['snapshot'], 'bounds': {'lower': 0}}},
+        'expressions': {f'{name}_value': f'sum({name} * price)'},
+    }
+
+
+READS_UNITS = {
+    'dimensions': {'generator': {'dtype': 'str'}},
+    'given': {'variables': {'units': {'dims': ['generator']}}, 'parameters': {'units_max': {'dims': ['generator']}}},
+    'constraints': {'at_least_one': {'dims': ['generator'], 'expression': 'units >= 1'}},
+}
+
+#: A unit count one file introduces as an integer column over an integer
+#: parameter, and another reads by its frame alone.
+UNITS = {
+    'dimensions': {'generator': {'dtype': 'str'}},
+    'parameters': {'units_max': {'dims': ['generator'], 'dtype': 'int'}},
+    'variables': {'units': {'dims': ['generator'], 'domain': 'integer', 'bounds': {'lower': 0, 'upper': 'units_max'}}},
+}
+
+
+def _generator(name: str) -> str | None:
+    """The new name of a placeholder name, and `None` for a name every class shares."""
+    if name == 'unit':
+        return 'generator'
+    return f'Generator{name.removeprefix("unit")}' if name.startswith('unit_') else None
+
+
 class TestContract:
     @pytest.mark.parametrize(
         ('patch', 'says'),
@@ -305,21 +393,21 @@ class TestContract:
 
 class TestRefusals:
     def test_a_fragment_that_does_not_load_on_its_own_is_refused(self):
-        unread = {key: value for key, value in SUPPLY.items() if key != 'given'}
+        unread = {key: value for key, value in LIBRARY_SUPPLY.items() if key != 'given'}
         with pytest.raises(LanguageError, match=r"fragment '#2' does not load on its own") as raised:
-            merge([SURFACE, unread, DEMAND])
+            merge([LIBRARY_SURFACE, unread, DEMAND])
         assert "'flow' not found" in str(raised.value), "the fragment's own refusal follows, so the fix is named"
 
     @pytest.mark.parametrize(
         ('fragments', 'says'),
         [
             pytest.param(
-                [SUPPLY, {**DEMAND, 'parameters': {**DEMAND['parameters'], 'gen_cost': {'dims': ['demand']}}}],
+                [LIBRARY_SUPPLY, {**DEMAND, 'parameters': {**DEMAND['parameters'], 'gen_cost': {'dims': ['demand']}}}],
                 'two rows of a dimension',
                 id='one-name-declared-twice',
             ),
             pytest.param(
-                [SUPPLY, {**DEMAND, 'dimensions': {**DEMAND['dimensions'], 'snapshot': {'dtype': 'str'}}}],
+                [LIBRARY_SUPPLY, {**DEMAND, 'dimensions': {**DEMAND['dimensions'], 'snapshot': {'dtype': 'str'}}}],
                 'give one of them a name of its own',
                 id='one-dimension-described-two-ways',
             ),
@@ -335,8 +423,8 @@ class TestRefusals:
     @pytest.mark.parametrize(
         'fragments',
         [
-            pytest.param([SURFACE, _mapped('absent')], id='refused-against-absent'),
-            pytest.param([_mapped('absent'), SURFACE], id='absent-against-refused'),
+            pytest.param([LIBRARY_SURFACE, _mapped('absent')], id='refused-against-absent'),
+            pytest.param([_mapped('absent'), LIBRARY_SURFACE], id='absent-against-refused'),
         ],
     )
     def test_two_fragments_that_read_a_missing_key_apart_are_refused(self, fragments):
@@ -348,11 +436,15 @@ class TestRefusals:
         'fragments',
         [
             pytest.param(
-                [SURFACE, SUPPLY, {**DEMAND, 'objective': {'sense': 'minimize', 'expression': 'sum(dem_load)'}}],
+                [
+                    LIBRARY_SURFACE,
+                    LIBRARY_SUPPLY,
+                    {**DEMAND, 'objective': {'sense': 'minimize', 'expression': 'sum(dem_load)'}},
+                ],
                 id='two-objectives',
             ),
             pytest.param(
-                [SUPPLY, {**DEMAND, 'objective': {'sense': 'maximize', 'expression': 'sum(dem_load)'}}],
+                [LIBRARY_SUPPLY, {**DEMAND, 'objective': {'sense': 'maximize', 'expression': 'sum(dem_load)'}}],
                 id='two-objectives-that-run-opposite-ways',
             ),
             pytest.param(
@@ -372,14 +464,14 @@ class TestRefusals:
     def test_fragments_written_against_two_language_versions_are_refused(self, monkeypatch):
         monkeypatch.setattr(spec_module, 'SUPPORTED_VERSIONS', (0, 1))
         with pytest.raises(LanguageError, match=r'Write every fragment against the same version') as raised:
-            merge([{**SUPPLY, 'version': 0}, {**DEMAND, 'version': 1}])
+            merge([{**LIBRARY_SUPPLY, 'version': 0}, {**DEMAND, 'version': 1}])
         assert "'#1' says 0" in str(raised.value) and "'#2' says 1" in str(raised.value), 'both are named'
 
     @pytest.mark.parametrize(
         'verb', [pytest.param(merge, id='merge'), pytest.param(lambda p: override(p, p), id='override')]
     )
     def test_one_path_where_a_list_is_asked_for_is_refused(self, tmp_path, verb):
-        path = str(_written(tmp_path, [SURFACE])[0])
+        path = str(_written(tmp_path, [LIBRARY_SURFACE])[0])
         with pytest.raises(TypeError, match=r'this is one path') as raised:
             verb(path)
         assert f'[{path!r}]' in str(raised.value), 'the refusal names the rewrite, which is a list of the one path'
@@ -393,18 +485,20 @@ class TestRefusals:
     )
     def test_a_patch_that_restates_a_mapping_apart_is_refused_with_the_rewrite(self, restated):
         with pytest.raises(LanguageError, match=r"patch '#1' declares the mapping 'port\[bus\]'") as raised:
-            override(SURFACE, [{'mappings': {'port': {'bus': restated}}}])
+            override(LIBRARY_SURFACE, [{'mappings': {'port': {'bus': restated}}}])
         assert 'Restate the mapping as its base declares it' in str(raised.value), 'the refusal names the rewrite'
 
     def test_a_misspelled_key_in_a_restated_mapping_names_the_key_it_meant(self):
         with pytest.raises(SchemaError, match=r"unknown key 'dmi' in a mapping entry. Did you mean 'dim'\?"):
-            override(SURFACE, [{'mappings': {'port': {'bus': {'dmi': 'bus'}}}}])
+            override(LIBRARY_SURFACE, [{'mappings': {'port': {'bus': {'dmi': 'bus'}}}}])
 
     def test_a_patch_adds_a_mapping_and_removes_none(self):
-        added = override(SURFACE, [{'dimensions': {'zone': {}}, 'mappings': {'port': {'zone': {'dim': 'zone'}}}}])
+        added = override(
+            LIBRARY_SURFACE, [{'dimensions': {'zone': {}}, 'mappings': {'port': {'zone': {'dim': 'zone'}}}}]
+        )
         assert sorted(added.mappings['port']) == ['bus', 'zone'], 'a patch declares a mapping its base lacks'
         with pytest.raises(LanguageError, match=r"removes the mapping 'port\[bus\]', which a patch cannot change"):
-            override(SURFACE, [{'mappings': {'port': {'bus': None}}}])
+            override(LIBRARY_SURFACE, [{'mappings': {'port': {'bus': None}}}])
 
     @pytest.mark.parametrize(
         'patch',
@@ -552,10 +646,39 @@ class TestRefusals:
         with pytest.raises(LanguageError, match=message):
             rename(UNIT, names)
 
+    def test_a_refusal_names_a_file_by_its_path(self, tmp_path):
+        """A file is named as the list gives it, and anything else by its place in the list."""
+        unread = {key: value for key, value in LIBRARY_SUPPLY.items() if key != 'given'}
+        with pytest.raises(LanguageError, match=r'does not load on its own') as raised:
+            merge(_written(tmp_path, [LIBRARY_SURFACE, unread, DEMAND]))
+        assert f"fragment '{tmp_path / '1.yaml'}'" in str(raised.value), 'the refusal names the file'
+
+    def test_two_fragments_that_map_one_name_onto_two_dimensions_are_refused(self):
+        apart = {
+            'dimensions': {'port': {'dtype': 'str'}, 'snapshot': {'dtype': 'int'}},
+            'mappings': {'port': {'bus': {'dim': 'snapshot'}}},
+        }
+        with pytest.raises(LanguageError, match=r"say different things about the mapping 'port\[bus\]'"):
+            merge([LIBRARY_SURFACE, apart])
+
+    def test_the_composed_model_holds_a_definition_to_the_rules_of_where_it_is_read(self):
+        """A fragment reads a given expression as a column, so a square of it is quadratic there and quartic once folded."""
+        squares = {
+            **BALANCE,
+            'constraints': {'capped': {'dims': ['snapshot', 'bus'], 'expression': 'injection * injection <= 1'}},
+        }
+        squared = {
+            **INJECTOR,
+            'expressions': {'injection': {'expression': 'sum(gen_p * gen_p, over=generator, by=generator[bus])'}},
+        }
+        assert to_spec(squares) and to_spec(squared), 'each file loads on its own'
+        with pytest.raises(LanguageError, match='degree'):
+            merge([squares, squared])
+
 
 class TestEdgeCases:
     def test_a_fragment_reads_what_a_sibling_declares(self):
-        assert to_markdown(SUPPLY), 'a fragment prints as math on its own'
+        assert to_markdown(LIBRARY_SUPPLY), 'a fragment prints as math on its own'
         spec = merge(LIBRARY)
         assert sorted(spec.variables) == ['flow', 'gen_p'], "both fragments' columns are in the one spec"
         assert not spec.given, 'the reading is spent once the fragment that builds the column is in the composition'
@@ -584,9 +707,12 @@ class TestEdgeCases:
         )
 
     def test_the_description_belongs_to_the_composition(self):
-        described = merge([SURFACE, {**SUPPLY, 'description': 'a fleet'}, DEMAND], description='a fleet against a load')
+        described = merge(
+            [LIBRARY_SURFACE, {**LIBRARY_SUPPLY, 'description': 'a fleet'}, DEMAND],
+            description='a fleet against a load',
+        )
         assert described.description == 'a fleet against a load'
-        assert merge([SURFACE, {**SUPPLY, 'description': 'a fleet'}, DEMAND]).description is None, (
+        assert merge([LIBRARY_SURFACE, {**LIBRARY_SUPPLY, 'description': 'a fleet'}, DEMAND]).description is None, (
             "no fragment's own description is carried"
         )
 
@@ -596,7 +722,7 @@ class TestEdgeCases:
 
     def test_every_section_a_fragment_owns_reaches_the_composition(self):
         assumed = {**DEMAND, 'assumptions': {'dem_load_positive': 'dem_load >= 0'}}
-        composed = merge([SURFACE, SUPPLY, assumed])
+        composed = merge([LIBRARY_SURFACE, LIBRARY_SUPPLY, assumed])
         assert sorted(composed.assumptions) == ['dem_load_positive'], "the fragment's assumption is in the one spec"
 
     def test_the_base_and_the_patches_are_never_changed(self):
@@ -688,7 +814,7 @@ class TestEdgeCases:
                 id='a-dimension',
             ),
             pytest.param(
-                varied(SURFACE, **{'mappings.port.bus.description': 'where a port connects'}),
+                varied(LIBRARY_SURFACE, **{'mappings.port.bus.description': 'where a port connects'}),
                 {'mappings': {'port': {'bus': {'dim': 'bus', 'description': 'a port and its bus'}}}},
                 lambda spec: spec.mappings['port']['bus'].description,
                 'a port and its bus',
@@ -709,7 +835,7 @@ class TestEdgeCases:
                 id='null-removes-a-dimension-description',
             ),
             pytest.param(
-                varied(SURFACE, **{'mappings.port.bus.description': 'where a port connects'}),
+                varied(LIBRARY_SURFACE, **{'mappings.port.bus.description': 'where a port connects'}),
                 {'mappings': {'port': {'bus': {'description': None}}}},
                 lambda spec: spec.mappings['port']['bus'].description,
                 None,
@@ -855,8 +981,8 @@ class TestEdgeCases:
     @pytest.mark.parametrize(
         'fragments',
         [
-            pytest.param([SUPPLY, _ordered(DEMAND)], id='the-second-says-ordered'),
-            pytest.param([_ordered(SUPPLY), DEMAND], id='the-first-says-ordered'),
+            pytest.param([LIBRARY_SUPPLY, _ordered(DEMAND)], id='the-second-says-ordered'),
+            pytest.param([_ordered(LIBRARY_SUPPLY), DEMAND], id='the-first-says-ordered'),
         ],
     )
     def test_a_dimension_one_fragment_declares_ordered_is_ordered_in_the_composition(self, fragments):
@@ -890,3 +1016,310 @@ class TestEdgeCases:
             },
         }
         assert where(rename(spec, {'gas': 'fuel'}).to_dict()) == expected
+
+    def test_the_balance_does_not_grow_when_a_component_type_is_added(self):
+        """What the port convention buys: a component pins its own flow rather than adding a term."""
+        three = merge(LIBRARY).constraints['balance'].expression
+        storage = {
+            'dimensions': {'snapshot': {'dtype': 'int'}, 'port': {'dtype': 'str'}, 'store': {'dtype': 'str'}},
+            'mappings': {'store': {'port': {'dim': 'port'}}},
+            'given': {'variables': {'flow': {'dims': ['snapshot', 'port']}}},
+            'parameters': {'st_capacity': {'dims': ['store']}},
+            'variables': {'st_p': {'dims': ['snapshot', 'store'], 'bounds': {'lower': 0, 'upper': 'st_capacity'}}},
+            'constraints': {
+                'st_injects': {
+                    'dims': ['snapshot', 'store'],
+                    'expression': 'at(flow, by=store[port]) == st_p',
+                }
+            },
+        }
+        four = merge([*LIBRARY, storage]).constraints['balance'].expression
+        assert three == four, 'the balance is written once, whatever is plugged into it'
+
+    @pytest.mark.parametrize(
+        'fragments',
+        [
+            pytest.param(LIBRARY, id='one-objective'),
+            pytest.param([OBJECTIVE, GENERATOR, STORE], id='an-objective-on-a-sum'),
+        ],
+    )
+    def test_the_order_of_the_fragments_reaches_no_canonical_text(self, fragments):
+        """The order sorts the terms of a sum, and the canonical form sorts them again."""
+        assert canonical_yaml(merge(fragments)) == canonical_yaml(merge(fragments[::-1]))
+
+    @pytest.mark.parametrize(('section', 'name'), WORDED)
+    def test_prose_two_fragments_word_apart_is_the_first_one_given(self, section, name):
+        """Prose is not a claim, so two wordings agree, and the first fragment given carries its own."""
+        supply, demand = _said(LIBRARY_SUPPLY, section, name, 'an hour'), _said(DEMAND, section, name, 'a step')
+        composed = merge([supply, demand])
+        carried = composed.dimensions[name] if section == 'dimensions' else composed.given.variables[name]
+        assert carried.description == 'an hour', 'the claim is carried whole, under the wording of the first fragment'
+
+    def test_a_peer_s_description_is_carried_where_the_first_one_given_has_none(self):
+        supply = _said(LIBRARY_SUPPLY, 'dimensions', 'snapshot', 'an hour')
+        assert merge([DEMAND, supply]).dimensions['snapshot'].description == 'an hour', (
+            'the first fragment says nothing, so the wording of the second is carried'
+        )
+
+    @pytest.mark.parametrize(
+        ('fragments', 'missing'),
+        [
+            pytest.param([LIBRARY_SURFACE, _mapped('refused')], 'refused', id='the-default-written-out'),
+            pytest.param(
+                [varied(LIBRARY_SURFACE, **{'mappings.port.bus.missing': 'absent'}), _mapped('absent')],
+                'absent',
+                id='both-absent',
+            ),
+        ],
+    )
+    def test_two_fragments_that_say_one_missing_agree(self, fragments, missing):
+        """A written `missing: refused` was refused against an omitted one, as two fragments saying different things."""
+        assert merge(fragments).mappings['port']['bus'].missing == missing
+
+    @pytest.mark.parametrize(
+        ('owner', 'carried'),
+        [
+            pytest.param(None, 'what a port puts into its bus', id='the-owner-says-nothing'),
+            pytest.param('a flow', 'a flow', id='the-owner-s-own-wins'),
+        ],
+    )
+    def test_a_reader_s_description_fills_an_entry_that_has_none(self, owner, carried):
+        """A reader's words about a name were dropped when the name was folded, even where the owner wrote none."""
+        surface = _said(LIBRARY_SURFACE, 'variables', 'flow', owner) if owner else LIBRARY_SURFACE
+        supply = _said(LIBRARY_SUPPLY, 'given', 'flow', 'what a port puts into its bus')
+        composed = merge([surface, supply, DEMAND])
+        assert composed.variables['flow'].description == carried
+
+    def test_one_fragment_s_objective_is_carried_as_it_was_written(self):
+        objective = merge(LIBRARY).objective
+        assert objective is not None
+        assert objective.expression == LIBRARY_SUPPLY['objective']['expression']
+
+    def test_a_fragment_is_a_path_as_readily_as_a_mapping(self, tmp_path):
+        surface = tmp_path / 'surface.yaml'
+        surface.write_text(to_spec(LIBRARY_SURFACE).to_yaml(), encoding='utf-8')
+        assert merge([str(surface), LIBRARY_SUPPLY, DEMAND]) == merge(LIBRARY)
+
+    def test_a_patch_names_only_the_field_it_changes(self):
+        laid = override(DISPATCH_MODEL, [{'variables': {'p': {'where': 'p_max > 0'}}}])
+        p = laid.variables['p']
+        assert (p.dims, p.bounds.lower, p.bounds.upper, p.where) == (
+            ('generator', 'snapshot'),
+            0,
+            'p_max',
+            'p_max > 0',
+        ), 'the fields the patch does not name are the ones the base declared'
+
+    def test_a_whole_entry_is_created_and_the_model_loads(self):
+        spec = override(DISPATCH_MODEL, [CARBON])
+        assert 'co2_cap' in spec.constraints
+        assert to_markdown(spec), 'a composed spec is one a reviewer can read as math'
+
+    def test_a_null_removes_an_entry_and_the_model_still_loads(self):
+        laid = override(DISPATCH_MODEL, [{'constraints': {'balance': None}}])
+        assert laid.constraints == {}, 'the entry is gone rather than emptied'
+
+    @pytest.mark.parametrize(
+        ('dimension', 'restated', 'ordered'),
+        [
+            pytest.param('generator', {'dtype': 'str', 'ordered': False}, False, id='false-written-out'),
+            pytest.param('generator', {'dtype': 'str', 'ordered': True}, True, id='widened-to-ordered'),
+            pytest.param('snapshot', {'dtype': 'int'}, True, id='ordered-left-out'),
+            pytest.param('generator', {}, False, id='defaults-left-out'),
+        ],
+    )
+    def test_a_patch_restates_a_dimension_as_the_schema_reads_it(self, dimension, restated, ordered):
+        """A written ``ordered: false`` differed from the omitted one, and a patch could not add the claim."""
+        laid = override(DISPATCH_MODEL, [{'dimensions': {dimension: restated}}])
+        assert laid.dimensions[dimension].ordered is ordered
+
+    def test_a_patch_may_add_ordered_alone(self):
+        """A patch that wrote only `ordered: true` was compared as a whole restatement of the dimension."""
+        base = varied(DISPATCH_MODEL, **{'dimensions.generator.dtype': 'int'})
+        assert override(base, [{'dimensions': {'generator': {'ordered': True}}}]).dimensions['generator'].ordered
+
+    @pytest.mark.parametrize(
+        ('base', 'mapping', 'missing'),
+        [
+            pytest.param(LIBRARY_SURFACE, {'missing': 'absent'}, 'absent', id='the-reading-alone'),
+            pytest.param(LIBRARY_SURFACE, {'dim': 'bus', 'missing': 'absent'}, 'absent', id='restated-absent'),
+            pytest.param(ABSENT_SURFACE, {'missing': 'refused'}, 'refused', id='back-to-the-default'),
+            pytest.param(ABSENT_SURFACE, {'missing': None}, 'refused', id='null-puts-back-the-default'),
+            pytest.param(LIBRARY_SURFACE, {'dim': 'bus', 'missing': 'refused'}, 'refused', id='default-written'),
+            pytest.param(ABSENT_SURFACE, {'dim': 'bus'}, 'absent', id='restated-without-one'),
+        ],
+    )
+    def test_a_patch_changes_what_a_label_the_mapping_leaves_out_means(self, base, mapping, missing):
+        """`missing:` says what a label with no label there means, and a patch that wrote it was refused as a change of the mapping."""
+        assert override(base, [{'mappings': {'port': {'bus': mapping}}}]).mappings['port']['bus'].missing == missing
+
+    def test_two_fragments_join_the_mappings_of_one_subject(self):
+        """Each fragment declares the mappings it reads, and the composition has every one of them under the subject."""
+        zoned = {'dimensions': {'port': {'dtype': 'str'}, 'zone': {}}, 'mappings': {'port': {'zone': {'dim': 'zone'}}}}
+        assert sorted(merge([LIBRARY_SURFACE, zoned]).mappings['port']) == ['bus', 'zone'], (
+            'the mappings of both fragments'
+        )
+
+    @pytest.mark.parametrize(
+        ('base', 'written', 'missing'),
+        [
+            pytest.param(DISPATCH_MODEL, 'absent', 'absent', id='a-reading'),
+            pytest.param(
+                varied(DISPATCH_MODEL, **{'parameters.cost.missing': 'absent'}),
+                None,
+                'refused',
+                id='null-puts-back-the-default',
+            ),
+        ],
+    )
+    def test_a_patch_changes_what_a_missing_row_of_a_parameter_means(self, base, written, missing):
+        assert override(base, [{'parameters': {'cost': {'missing': written}}}]).parameters['cost'].missing == missing
+
+    @pytest.mark.parametrize(
+        ('section', 'name', 'declared'),
+        [
+            pytest.param('parameters', 'c', {'dims': ['g']}, id='a-parameter'),
+            pytest.param('mappings', 'g.h', {'dim': 'h'}, id='a-mapping'),
+        ],
+    )
+    def test_the_default_missing_written_out_is_the_spec_that_leaves_it_out(self, section, name, declared):
+        """`missing: refused` loaded to a different spec than no `missing:`, and wrote a different canonical text."""
+        omitted = to_spec(varied(SMALL_MODEL, **{f'{section}.{name}': declared}))
+        written = to_spec(varied(SMALL_MODEL, **{f'{section}.{name}': {**declared, 'missing': 'refused'}}))
+        assert written == omitted, 'the default written out is the default'
+        assert canonical_yaml(written) == canonical_yaml(omitted), 'so both spellings write one text'
+
+    def test_a_patch_over_one_kind_of_given_leaves_the_other_alone(self):
+        """`given:` is laid over a kind at a time, so patching the columns cannot drop the row families."""
+        laid = override(GIVEN_BASE, [{'given': {'variables': {'p': {'domain': 'binary'}}}}])
+        p = laid.given.variables['p']
+        assert (p.dims, p.domain) == (('g',), 'binary'), 'the given column is edited field by field like any entry'
+        assert sorted(laid.given.constraints) == ['cap'], 'the kind the patch did not name is still there'
+
+    @pytest.mark.parametrize(
+        ('base', 'reads'),
+        [
+            pytest.param(GIVEN_BASE, ['p', 'q'], id='a-base-that-already-reads'),
+            pytest.param({'dimensions': {'g': {'dtype': 'str'}}}, ['q'], id='a-base-that-reads-nothing-yet'),
+        ],
+    )
+    def test_a_whole_given_entry_is_created_and_the_model_loads(self, base, reads):
+        """A patch adds a column to read, whether or not the base opened the `given:` section."""
+        laid = override(base, [{'given': {'variables': {'q': {'dims': ['g']}}}}])
+        assert sorted(laid.given.variables) == reads, 'the created column joins whatever the base read'
+
+    def test_a_patch_is_a_path_as_readily_as_a_mapping(self, tmp_path):
+        """Whatever every other verb takes, so a patch travels as a file rather than as a script."""
+        patch = tmp_path / 'carbon.yaml'
+        patch.write_text('parameters:\n  co2: {dims: [generator]}\n', encoding='utf-8')
+        laid = override(DISPATCH_MODEL, [str(patch)])
+        assert 'co2' in laid.parameters
+
+    def test_a_loaded_spec_is_a_base_as_readily_as_a_mapping(self):
+        laid = override(to_spec(DISPATCH_MODEL), [CARBON])
+        assert 'co2_cap' in laid.constraints
+
+    @pytest.mark.parametrize(
+        'again',
+        [
+            pytest.param(lambda fragment: to_spec(to_spec(fragment).to_dict()), id='written-out-and-read-back'),
+            pytest.param(lambda fragment: override(fragment, []), id='an-empty-override'),
+        ],
+    )
+    @pytest.mark.parametrize(
+        'fragments',
+        [
+            pytest.param([_bidder('buy'), _bidder('sell')], id='two-readers'),
+            pytest.param(
+                [varied(LIBRARY_SURFACE, **{'variables.flow.domain': 'binary'}), LIBRARY_SUPPLY],
+                id='a-reader-and-its-introducer',
+            ),
+        ],
+    )
+    def test_a_fragment_written_out_and_read_back_merges_as_it_did(self, again, fragments):
+        """`to_dict` wrote a given entry's defaults, a parameter's `dtype` and a variable's `domain`, which the file left out."""
+        reloaded = [fragments[0], again(fragments[1]), *fragments[2:]]
+        assert canonical_yaml(merge(reloaded)) == canonical_yaml(merge(fragments))
+
+    @pytest.mark.parametrize(
+        'reads',
+        [
+            pytest.param({'dims': ['snapshot', 'port']}, id='the-frame-alone'),
+            pytest.param(
+                {'dims': ['snapshot', 'port'], 'domain': 'continuous'}, id='the-domain-the-introducer-defaults'
+            ),
+            pytest.param({'dims': ['snapshot', 'port'], 'description': 'the flow, in my words'}, id='its-own-prose'),
+        ],
+    )
+    def test_a_given_entry_may_say_less_than_the_introducer(self, reads):
+        """Bounds are the introducer's, so the reader states the frame and stops."""
+        composed = merge([SURFACE, {**SUPPLY, 'given': {'variables': {'flow': reads}}}])
+        assert composed.variables['flow'].bounds.upper == 1000
+
+    def test_a_reader_that_leaves_a_field_out_says_less_whatever_the_introducer_sets_it_to(self):
+        """The frame alone folded only where the introducer kept the default."""
+        composed = merge([UNITS, READS_UNITS])
+        assert composed.variables['units'].domain == 'integer', "the introducer's domain is the one that survives"
+        assert composed.parameters['units_max'].dtype == 'int', "the introducer's dtype is the one that survives"
+
+    def test_a_given_entry_nothing_introduces_stays_for_a_consumer_to_bind(self):
+        composed = merge([SUPPLY, {'dimensions': {'snapshot': {'dtype': 'int'}}}])
+        assert composed.given.variables['flow'].dims == ('port', 'snapshot'), 'a name nothing introduces is still read'
+        assert sorted(composed.program.given.variables) == ['flow']
+
+    def test_merging_folds_a_given_expression_into_its_definition(self):
+        composed = merge([BALANCE, INJECTOR])
+        assert not composed.given
+        assert composed.constraints['balance'].expression == 'injection == 0'
+        assert composed.program.expressions['injection'].in_math, 'the balance reads the definition once folded'
+
+    def test_a_definition_over_fewer_dimensions_merges_where_the_row_carries_the_rest(self):
+        """The reader's `dims` is an upper bound: a row that carries `snapshot` through another term is sound."""
+        demand = {
+            **BALANCE,
+            'parameters': {'demand': {'dims': ['snapshot', 'bus']}},
+            'constraints': {'balance': {'dims': ['snapshot', 'bus'], 'expression': 'injection == demand'}},
+        }
+        composed = merge([demand, FLAT_INJECTOR])
+        assert composed.program.expressions['injection'].dims == ('bus',)
+
+    def test_an_empty_map_returns_the_source_loaded(self):
+        assert rename(UNIT, {}) == to_spec(UNIT)
+
+    @pytest.mark.parametrize(
+        'where',
+        [
+            pytest.param(lambda s: s['expressions']['unit_spend']['adds_to'], id='adds-to'),
+            pytest.param(lambda s: next(iter(s['given']['expressions'])), id='given'),
+        ],
+    )
+    def test_a_sum_read_under_given_is_renamed(self, where):
+        assert where(rename(UNIT, {'total_cost': 'system_cost'}).to_dict()) == 'system_cost'
+
+    def test_two_names_may_swap(self):
+        renamed = rename(UNIT, {'unit_p_max': 'unit_cost', 'unit_cost': 'unit_p_max'})
+        assert renamed.variables['unit_p'].bounds.upper == 'unit_cost'
+        assert renamed.parameters['unit_p_max'].dims == ('snapshot', 'unit')
+
+    @pytest.mark.parametrize(
+        ('rule', 'names'),
+        [
+            pytest.param(_generator, AS_GENERATOR, id='by-prefix'),
+            pytest.param(SWAP.get, SWAP, id='swap'),
+            pytest.param(lambda name: None, {}, id='none-keeps'),
+            pytest.param(lambda name: name, {}, id='the-same-name-keeps'),
+        ],
+    )
+    def test_a_function_renames_as_the_map_of_its_results_does(self, rule, names):
+        assert rename(UNIT, rule) == rename(UNIT, names)
+
+    @pytest.mark.parametrize('names', [{'unit_p': None}, {'unit_p': 'unit_p'}], ids=['none', 'the-same-name'])
+    def test_a_map_keeps_a_name_it_maps_to_none_or_to_itself(self, names):
+        assert rename(UNIT, names) == to_spec(UNIT)
+
+    def test_a_function_is_asked_once_for_each_name_the_spec_has(self):
+        asked: list[str] = []
+        rename(UNIT, asked.append)
+        assert sorted(asked) == sorted({'snapshot', 'unit', 'bus', 'total_cost', *PLACEHOLDERS}), (
+            'every name the spec declares or reads under given:, each once'
+        )
