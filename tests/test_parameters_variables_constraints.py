@@ -40,6 +40,9 @@ REACHED_ONLY_BY_A_GIVEN_FRAME = {
 }
 
 
+DUAL_BASE = varied(SMALL_MODEL, **{'constraints.lim': {'dims': ['g'], 'expression': 'p <= c'}})
+
+
 class TestContract:
     def test_a_given_expression_prints_under_the_given_heading(self):
         given = section(to_markdown(BALANCE), 'Given')
@@ -317,3 +320,7 @@ class TestEdgeCases:
     def test_the_advice_names_a_given_expression(self):
         notes = {note.subject: note.text for note in advice(BALANCE) if note.kind == 'given'}
         assert 'injection' in notes and 'expression' in notes['injection']
+
+    def test_a_dual_loads_in_an_expressions_entry(self):
+        """The one place it is legal: an ``expressions:`` entry naming a declared constraint, which nothing in the math reads."""
+        assert to_spec(varied(DUAL_BASE, expressions={'price': 'dual(lim)'})).expressions['price']

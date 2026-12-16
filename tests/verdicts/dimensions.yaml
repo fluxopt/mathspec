@@ -925,3 +925,7 @@ edge:
     why: A dimension that lists its labels under one_of refuses a condition naming another (#519).
     patch: { dimensions.h: { one_of: [north, south] }, variables.p.where: "g[h] != 'west'" }
     says: ["'west' is not a label of 'h', which allows only ['north', 'south']", add 'west' to the one_of of 'h']
+  a-zero-step-vacates-nothing-and-needs-no-edge:
+    why: "`shift(x, offset=0)` reaches every coordinate from itself."
+    spec: *edges
+    patch: { constraints.k.expression: "p <= shift(cap, along=g, offset=0)" }
