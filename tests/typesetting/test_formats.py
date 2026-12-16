@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import re
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -15,6 +16,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 import mathspec.__main__ as front
+from mathspec import to_spec, typeset_line
 from mathspec._typesetting import FORMATS, to_latex, to_markdown, to_typst, typeset
 from mathspec._typesetting.format import OPERATOR_NAMES
 from tests.fixtures import DISPATCH_MODEL, EXAMPLES, varied
@@ -24,6 +26,22 @@ from tests.typesetting.fixtures import EVERY_FORMAT, TYPST_SYMBOLS
 if TYPE_CHECKING:
     from mathspec._typesetting import FormatName
     from mathspec._typesetting.format import Format
+
+
+def _math_spans(markdown: str) -> list[str]:
+    """Every span in *markdown* that GitHub hands to MathJax, and nothing outside one."""
+    return _BLOCK.findall(markdown) + _INLINE.findall(_BLOCK.sub('', markdown))
+
+
+#: Every math span of a Markdown document: a `math` fence, then the verbatim
+#: inline pair.
+_BLOCK = re.compile(r'^```math\n(.+?)\n```$', re.DOTALL | re.MULTILINE)
+
+_INLINE = re.compile(r'\$`([^`\n]+)`\$')
+
+#: Every line the golden model can be asked for on its own — the constructs
+#: whose spelling the two formats have to agree on, all of them.
+_ENTRIES = [*to_spec(golden.MODEL).constraints, *to_spec(golden.MODEL).expressions]
 
 
 def test_latex_numbering_can_be_turned_off():
@@ -276,3 +294,32 @@ def test_no_verb_binds_data():
     for name, command in _commands().items():
         flags = {option for action in command._actions for option in action.option_strings}
         assert not (flags & refused), f'{name} attaches data: {sorted(flags & refused)}'
+
+
+def test_markdown_keeps_names_out_of_the_math():
+    """A name is not math, so the label goes outside the `$$` as the code span prose has."""
+    md = to_markdown(DISPATCH_MODEL, legend=False)
+    assert '**`balance`**' in md
+    assert all('balance' not in span for span in _math_spans(md)), (
+        'the label is the code span above the block, not a term in it'
+    )
+
+
+def test_markdown_delimits_math_the_one_way_github_hands_over_verbatim():
+    r"""GitHub runs Markdown's escape pass inside a `$…$` span, so the math has to be delimited out of its reach."""
+    md = typeset(golden.MODEL, 'markdown', standalone=True)
+    assert _math_spans(md), 'the golden model prints math to scan'
+    assert r'$\mathrm' not in md and '$$' not in md, 'no span is left in the pair GitHub reaches into'
+    assert r'\mathrm{bp\_x}' in md, 'the escape TeX needs survives, because nothing is going to eat it'
+
+
+@pytest.mark.parametrize('entry', sorted(_ENTRIES), ids=sorted(_ENTRIES))
+def test_markdown_prints_the_math_latex_prints(entry: str):
+    r"""Markdown's math *is* LaTeX's, and the delimiters are now the whole of the difference."""
+    assert typeset_line(golden.MODEL, entry, 'markdown') == typeset_line(golden.MODEL, entry, 'latex')
+
+
+def test_a_format_nobody_spells_is_refused_by_name():
+    """A format is asked for by the name the CLI takes, so a name in `FORMATS` is the whole contract."""
+    with pytest.raises(ValueError, match="'docx' is not a format this package prints"):
+        typeset(DISPATCH_MODEL, 'docx')  # pyrefly: ignore[bad-argument-type]  # the refusal under test
