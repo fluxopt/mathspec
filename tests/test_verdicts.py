@@ -35,17 +35,17 @@ def _entries() -> list[Any]:
     entries = []
     for path in sorted((ROOT / 'tests' / 'verdicts').glob('*.yaml')):
         document = read_yaml(path)
-        assert set(document) <= {'models', 'verdicts', *TIERS}, f'{path.name} holds a section the runner does not read'
-        for tier in ('verdicts', *TIERS):
+        assert set(document) <= {'models', *TIERS}, f'{path.name} holds a section the runner does not read'
+        for tier in TIERS:
             for name, entry in (document.get(tier) or {}).items():
-                label = f'{path.stem}/{name}' if tier == 'verdicts' else f'{path.stem}/{tier}/{name}'
+                label = f'{path.stem}/{tier}/{name}'
                 assert set(entry) <= WORDS, f'{label}: {sorted(set(entry) - WORDS)} is no word of a verdict'
                 entries.append(pytest.param(path.stem, entry, id=label))
     return entries
 
 
-def _model(spec: str | dict[str, Any] | None, module: str = 'validation') -> dict[str, Any]:
-    """`spec:` is a mapping, a path from the repository root, or the name of a model in `tests/fixtures.py` or in the test module the file is named after."""
+def _model(spec: str | dict[str, Any] | None, module: str) -> dict[str, Any]:
+    """`spec:` is a mapping, a path from the repository root, or the name of a model in `tests/fixtures.py` or in the test module of the page."""
     if spec is None:
         return fixtures.SMALL_MODEL
     if isinstance(spec, dict):
