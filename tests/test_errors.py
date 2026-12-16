@@ -86,6 +86,19 @@ REPORTED_ONLY = {'dual'}
 FIXTURE = Path(__file__).resolve().parent / 'fixtures' / 'every_program_node.yaml'
 
 
+#: A curve on ``p``, so the program of the file as written carries a piecewise entry and
+#: the program of its expansion carries the rows. The objective drives ``p``
+#: down unopposed by anything but the curve.
+CURVED = varied(
+    UNREACHED,
+    objective={'sense': 'minimize', 'expression': 'sum(p)'},
+    dimensions={'g': {'dtype': 'str'}, 'h': {'dtype': 'str'}, 'bp': {'dtype': 'int', 'ordered': True}},
+    parameters={'c': {'dims': ['g']}, 'bp_x': {'dims': ['bp']}, 'bp_y': {'dims': ['bp']}},
+    variables={'p': {'dims': ['g']}, 'cost': {'dims': ['g']}},
+    piecewise={'curve': {'along': 'bp', 'dims': ['g'], 'links': {'p': ['p', 'bp_x'], 'cost': ['cost', 'bp_y']}}},
+)
+
+
 class TestContract:
     def test_a_column_read_and_not_built_is_in_the_advice(self):
         (note,) = advice(READS_A_COLUMN)
@@ -178,3 +191,116 @@ class TestEdgeCases:
     def test_every_node_a_program_can_carry_gets_a_verdict_without_raising(self, dimension):
         verdict = to_spec(FIXTURE).program.separability[dimension]
         assert isinstance(verdict.ahead, int), 'a verdict comes back for every axis of the widest model there is'
+
+    @pytest.mark.parametrize(
+        'patch',
+        [
+            pytest.param({}, id='targeted-by-a-mapping'),
+            pytest.param(
+                {'constraints': {'cap': {'dims': ['h'], 'expression': 'sum(p, over=g, by=g[h]) <= k'}}},
+                id='grouping-into-it',
+            ),
+            pytest.param({'variables.r': {'dims': ['h']}}, id='indexing-by-it'),
+        ],
+    )
+    def test_a_dimension_something_reaches_is_in_use(self, patch):
+        assert not advice(varied(TARGET_ONLY, **patch)), (
+            'a dimension a mapping targets, an entry indexes or a grouping groups by is in use'
+        )
+
+    def test_both_kinds_of_note_come_through_the_one_door(self):
+        notes = advice(BOTH_KINDS)
+        assert [(n.kind, n.subject) for n in notes] == [('never-an-axis', 'h'), ('unbounded', 'p')], (
+            'the never-an-axis advice comes first, then the unboundedness advice'
+        )
+
+    @pytest.mark.parametrize(
+        'arrive',
+        [
+            pytest.param(lambda model: model, id='a-mapping'),
+            pytest.param(to_spec, id='a-spec'),
+            pytest.param(lambda model: to_spec(model).program, id='a-program'),
+        ],
+    )
+    def test_a_curve_is_read_as_the_rows_it_states_however_the_model_arrives(self, arrive):
+        """Advice expanded a curve on the caller's behalf, then refused one left as written; a program with a piecewise entry was once let through and advised on the file's rows as if the curve stated none."""
+        rows = [(n.kind, n.subject) for n in advice(to_spec(CURVED).expand('piecewise'))]
+        assert rows == [('never-an-axis', 'h')], 'the link row holds p, so only the unreached dimension draws a note'
+        assert [(n.kind, n.subject) for n in advice(arrive(CURVED))] == rows, 'the entry and its rows get one answer'
+
+    @pytest.mark.parametrize(
+        ('patch', 'side'),
+        [
+            pytest.param({}, 'lower', id='minimize-a-positive-term-runs-down'),
+            pytest.param({'objective.expression': '-sum(v, over=g)'}, 'upper', id='minimize-a-negated-term-runs-up'),
+            pytest.param({'objective.sense': 'maximize'}, 'upper', id='maximize-a-positive-term-runs-up'),
+            pytest.param(
+                {'objective.expression': 'sum(c * w - v, over=g)'}, 'upper', id='the-right-of-a-minus-is-negated'
+            ),
+            pytest.param(
+                {'objective.expression': 'sum(2 * v, over=g)'}, 'lower', id='a-literal-coefficient-keeps-the-sign'
+            ),
+            pytest.param({'objective.expression': 'sum(-3 * v, over=g)'}, 'upper', id='a-negative-literal-flips-it'),
+            pytest.param({'objective.expression': 'sum(v / 2, over=g)'}, 'lower', id='a-literal-divisor-keeps-it'),
+            pytest.param(
+                {'objective.expression': 'sum(shift(v, along=g, offset=1), over=g)'},
+                'lower',
+                id='an-operator-argument-keeps-it',
+            ),
+            pytest.param(
+                {'objective.expression': '-sum(v, over=g)', 'variables.v.bounds': {'lower': 0}},
+                'upper',
+                id='a-bound-on-the-side-it-runs-away-from-is-beside-the-point',
+            ),
+            pytest.param({'variables.v.domain': 'integer'}, 'lower', id='an-integer-keeps-its-declared-bounds'),
+        ],
+    )
+    def test_a_variable_the_objective_drives_unopposed_is_named_with_its_side(self, patch, side):
+        notes = _notes(**patch)
+        assert len(notes) == 1, 'one variable is unbounded, so one note'
+        assert "Variable 'v'" in notes[0]
+        assert f'bounds.{side}' in notes[0], 'the note names the side the objective improves toward'
+
+    @pytest.mark.parametrize(
+        'patch',
+        [
+            pytest.param({'variables.v.bounds': {'lower': 0}}, id='bounded-on-the-improving-side'),
+            pytest.param({'variables.v.bounds': {'lower': 'c'}}, id='a-parameter-bound-is-data'),
+            pytest.param({'variables.v.domain': 'binary'}, id='a-binary-is-bounded-by-its-domain'),
+            pytest.param({'constraints': {'k': {'dims': ['g'], 'expression': 'v >= c'}}}, id='named-by-a-constraint'),
+            pytest.param(
+                {
+                    'objective.expression': '-sum(v, over=g)',
+                    'variables.v.bounds': {'lower': 0, 'upper': 10},
+                    'sos': {'s': {'variable': 'v', 'along': 'g', 'type': 1}},
+                },
+                id='carried-by-a-set',
+            ),
+            pytest.param(
+                {
+                    'dimensions.bp': {'dtype': 'int', 'ordered': True},
+                    'parameters.bp_x': {'dims': ['bp']},
+                    'parameters.bp_y': {'dims': ['bp']},
+                    'piecewise': {
+                        'curve': {'along': 'bp', 'dims': ['g'], 'links': {'v': ['v', 'bp_x'], 'w': ['w', 'bp_y']}}
+                    },
+                },
+                id='carried-by-a-curve',
+            ),
+            pytest.param({'objective.expression': 'sum(c * v, over=g)'}, id='a-parameter-coefficient-may-be-zero'),
+            pytest.param({'objective.expression': 'sum(v - v, over=g)'}, id='both-signs-may-cancel'),
+            pytest.param({'objective.expression': 'sum(v * v, over=g)'}, id='a-degree-two-term-carries-no-sign'),
+            pytest.param({'objective.expression': 'sum(0 * v, over=g)'}, id='a-zero-coefficient-is-not-a-term'),
+            pytest.param({'objective': None}, id='no-objective'),
+            pytest.param(
+                {'objective.expression': '-sum(v, over=g)', 'variables.v.bounds': {'upper': 10}},
+                id='bounded-on-the-improving-side-running-up',
+            ),
+            pytest.param(
+                {'given': {'expressions': {'e': {'dims': ['g']}}}, 'objective.expression': 'sum(e, over=g)'},
+                id='a-given-expression-is-bounded-by-whoever-defines-it',
+            ),
+        ],
+    )
+    def test_nothing_is_claimed_where_the_file_does_not_decide_it(self, patch):
+        assert _notes(**patch) == [], 'a note here would be a false proof'
