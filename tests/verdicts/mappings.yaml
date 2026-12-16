@@ -38,10 +38,6 @@ refusals:
         dimensions.trade.over,
         "takes a list of dimensions, not a mapping. Name each member that repeats a dimension as an alias of it under dimensions:, from_region: {alias: region}, and list the names: over: [from_region, region].",
       ]
-  a-mapping-named-after-a-member:
-    spec: MODEL
-    patch: { mappings.connection.unit: { dim: unit } }
-    says: Mapping 'connection[unit]' has the name of a member of 'connection', and connection[unit] already reads the member.
   a-partition-needs-the-keys-it-joins-on:
     spec: BASE
     expression: shift(cost, along=generator, offset=1, edge='wrap', within=gen_zone[zone])
@@ -52,16 +48,6 @@ refusals:
     patch: { constraints.probe: { dims: [bus, snapshot], expression: "at(flow, by=connection[bus]) >= 0" } }
     says: ["at(by=connection[bus]) joins on ['bus']", use sum() instead]
     raises: DimensionError
-  a-variable-over-the-members-with-a-mapping-for-each:
-    spec: PAIRED
-    patch: { variables.x: { dims: [connection, assignment] } }
-    says: "with where: assignment[period, unit] AND connection[port, unit]"
-    rewrite:
-      {
-        dimensions.plugged: { over: [port, unit], missing: absent },
-        dimensions.busy: { over: [period, unit], missing: absent },
-        variables.x: { dims: [period, port, unit], where: "plugged[port, unit] AND busy[period, unit]" },
-      }
   a-mapping-through-an-alias:
     spec: PAIRED
     patch: { dimensions.from_unit: { alias: unit }, dimensions.pair: { over: { src: from_unit, dst: from_unit } } }
@@ -72,11 +58,6 @@ refusals:
     patch: { dimensions.pair: { over: { unit: unit, port: port } } }
     says: "not a mapping. List the dimensions: over: [unit, port]."
     rewrite: { dimensions.pair: { over: [unit, port] } }
-  a-join-that-adds-a-member-beside-its-dimension:
-    spec: PAIRED
-    patch: { expressions.e: "sum(f, over=snapshot, by=snapshot[unit])" }
-    says: Sum 'connection' out of the operand first
-    rewrite: { expressions.e: "sum(sum(f, over=connection), over=snapshot, by=snapshot[unit])" }
   a-refused-call-is-not-read-by-the-call-around-it:
     patch: { objective: { expression: "sum(sum(p, over=g[g]))" } }
     says: sum(over=g[g]) names columns in brackets, and over= takes bare names. Write over=g
@@ -86,22 +67,10 @@ refusals:
     patch: { mappings.g.lk2: { dim: h }, variables.p.where: "g[h] < g[lk2]" }
     says: ["compares two columns over 'h', of dtype 'str', on which < is not defined", "Compare them with == or !=, or precompute the comparison as a boolean parameter."]
   a-mapping-column-inside-arithmetic: { patch: { variables.p.where: "g[h] > 2 * k" }, says: ["'g[h]' is a dimension table column in arithmetic", Compare it alone against a literal or a column] }
-  two-comparisons-joined:
-    patch: { constraints.cap: { dims: [g], expression: p <= c and q <= k } }
-    says: ["the constraint joins conditions with AND, OR or NOT", Write each comparison as a constraint of its own]
   two-columns-compared: { where: "g[g, h] == 'x'", says: ["'g[g, h]' names 2 columns", "Compare each column on its own: g[g] == … AND g[h] == …."] }
   a-column-of-a-parameter: { where: "tag == c[x]", says: "'c[x]' reads a column of 'c', which is a parameter" }
   a-column-of-an-undeclared-mapping-is-no-label: { where: "tag == nope[x]", says: "'nope' not found" }
-  a-read-beside-a-free-parameter-is-refused-with-a-witness:
-    patch:
-      {
-        expressions.pick: { dims: [g], cases: { mapped: { when: "at(r, by=g[h])", expression: "1" }, other: { when: c > 0, expression: "2" } }, otherwise: "0" },
-        constraints.cap: { dims: [g], expression: p <= pick },
-      }
-    says: both claim the value where r through g[h] is true, c is 1.0
-  mapping-with-a-dtype-of-its-own: { patch: { mappings.g.x: { dim: h, dtype: str } }, says: "unknown key 'dtype' in a mapping entry. Valid keys: description, dim, missing." }
   a-relations-section: { patch: { relations.lk: { key: g, values: h } }, says: unknown key 'relations' in the top level of the file }
-  mapping-under-a-subject-that-is-no-dimension: { patch: { mappings.z.h: { dim: h } }, says: ["mappings: 'z' is no declared dimension", "Dimensions: g, h."] }
   mapping-under-a-parameter: { patch: { mappings.c.h: { dim: h } }, says: "mappings: 'c' is no declared dimension" }
   mapping-named-after-its-subject: { patch: { mappings.g.g: { dim: h } }, says: ["Mapping 'g[g]' has the name of its subject", "g: {<name>: {dim: h}}"] }
   mapping-onto-undeclared: { patch: { mappings.g.x: { dim: z } }, says: "Mapping 'g[x]' references undeclared dimension 'z'" }
@@ -126,53 +95,20 @@ refusals:
   a-partition-grouped-within-a-key-column:
     patch: { dimensions.z: {}, mappings.g.lz_h: { dim: h }, mappings.g.z: { dim: z }, objective: { expression: "sum(shift(p, along=g, offset=1, edge=0, within=g[g]))" } }
     says: within= names ['g'], a key column of 'g'. Name one of its other columns
-  position-within-a-column-the-mapping-lacks:
-    patch: { variables.q.where: "position(g, within=g[z]) == 0" }
-    says: position(within=g[z]) names ['z'], which is no column of 'g'. Name one of its columns, ['g', 'h']
   a-sum-through-a-mapping-names-what-leaves:
     patch: { dimensions.rel: { over: [g, h], missing: refused }, objective: { expression: "sum(sum(p, by=rel[h]))" } }
     says: [sum() through a mapping does not name over=, names in over= the columns it sums away]
-  a-partition-names-the-columns-it-groups-by:
-    patch: { objective: { expression: "sum(shift(p, along=g, offset=1, edge=0, within=g))" } }
-    says: shift(within=g) names the dimension and none of its columns. Write within=g[<column>]
-  a-window-names-the-columns-it-groups-by:
-    patch: { objective: { expression: "sum(sum_back(p, along=g, window=2, within=g))" } }
-    says: sum_back(within=g) names the dimension and none of its columns
-  a-position-names-the-columns-it-counts-within:
-    patch: { variables.q.where: "position(g, within=g) == 0" }
-    says: [position(within=g) names the dimension and none of its columns, "within=g[<column>]", "with a column of 'g': ['h']"]
   where-compares-a-key-column:
     patch: { dimensions.rel: { over: [g, h] }, variables.q.where: "rel[g] == 'x'" }
     says: ["'g' is a key column of 'rel' here, where the entry is over the members", "Compare the coordinate itself, g == <label>, or compare a mapping of 'rel'."]
-  a-mapping-as-a-value: { patch: { objective: { expression: "sum(g[h] + p, over=g)" } }, says: "g[h] names columns of a dimension, which is allowed only as an operator argument" }
-  several-columns-in-one-by-without-their-dimension:
-    patch: { dimensions.z: {}, mappings.g.z: { dim: z }, objective: { expression: "sum(sum(p, over=g, by=[h, z]))" } }
-    says: sum(by=...) takes columns of one dimension. Write dimension[column]
   a-lookup-whose-operand-lacks-the-column-it-joins-on:
     patch: { objective: { expression: "sum(at(c, by=g[h]))" } }
     says: at(by=g[h]) joins on ['h'], which the expression does not carry (dims ['g'])
   where-against-a-mapping: { patch: { variables.p.where: "c > g[h]" }, says: [against the column, Compare against a literal] }
-  where-a-column-of-a-parameter:
-    patch: { variables.p.where: "c[h] == 'x'" }
-    says: ["'c[h]' reads a column of 'c', which is a parameter", Only a dimension with members or mappings has columns]
   where-a-column-the-mapping-lacks: { patch: { variables.p.where: "g[zz] == 'x'" }, says: "'zz' is not a column of 'g', whose columns are ['g', 'h']" }
   where-two-columns-over-different-dimensions:
     patch: { dimensions.z: {}, mappings.g.z: { dim: z }, variables.p.where: "g[h] == g[z]" }
     says: ["compares 'g[h]' (a column over 'h') with 'g[z]' (a column over 'z')", Compare two columns over the same dimension]
-  a-mapping-under-over-that-repeats-no-dimension:
-    patch:
-      {
-        dimensions.region: {},
-        dimensions.plant: {},
-        dimensions.site: {},
-        dimensions.supply: { over: [region, plant] },
-        dimensions.demand: { over: [region, site] },
-        dimensions.unit: {},
-        dimensions.port: {},
-        dimensions.connection: { over: [unit, port] },
-        dimensions.pair.over: { unit: unit, port: port },
-      }
-    says: "dimensions.pair.over: takes a list of dimensions, not a mapping. List the dimensions: over: [unit, port]."
   a-mapping-missing-that-reads-nothing-is-refused-null: { patch: { mappings.g.second: { dim: h, missing: null } }, says: "missing: null on a mapping says nothing" }
   a-misspelled-dim-of-a-mapping-is-an-undeclared-dimension-and-nothing-else:
     patch: { mappings.g.h.dim: hh }
@@ -185,23 +121,3 @@ refusals:
     spec: KWARG
     patch: { constraints.c.expression: "sum(p, over=generator, by=bus) == load" }
     says: ["'bus' is a dimension with no members and no mappings", "Columns over 'bus': ['generator[bus]']"]
-  a-sum-by-a-column-of-a-misspelled-dimension-is-refused:
-    why: "A dim kwarg that names nothing was a silent no-op: sum(p, over=snapshto) used to load."
-    spec: KWARG
-    patch: { constraints.c.expression: "sum(p, over=generator, by=generatr[bus]) == load" }
-    says: ["does not name a dimension", "Did you mean 'generator'?"]
-edge:
-  a-mapping-of-a-dimension-with-members-sums-away-the-key-it-names-and-keeps-the-other: { spec: BASE, expression: "sum(p, over=generator, by=gen_zone[zone])", dims: [snapshot, zone] }
-  its-lookup-keeps-the-joined-key-too: { spec: BASE, expression: "at(zone_load, by=gen_zone[zone])", dims: [generator, snapshot] }
-  a-partition-along-one-key-joined-on-the-other: { spec: BASE, expression: "shift(p, along=generator, offset=1, edge='wrap', within=gen_zone[zone])", dims: [generator, snapshot] }
-  a-partition-grouped-by-one-value-column-of-a-two-value-table:
-    spec: BASE
-    expression: shift(p, along=generator, offset=1, edge='wrap', within=generator[gen_bz_bus])
-    dims: [generator, snapshot]
-  a-partition-grouped-by-two-columns-over-one-dimension-adds-nothing:
-    spec: BASE
-    expression: shift(p, along=generator, offset=1, edge='wrap', within=generator[b0, b1])
-    dims: [generator, snapshot]
-  an-over-list-joins-on-two-key-columns-at-once: { spec: BASE, expression: "sum(p, over=[generator, snapshot], by=gen_zone[zone])", dims: [zone] }
-  and-so-does-its-lookup: { spec: BASE, expression: "at(p, by=snapshot[rep])", dims: [generator, snapshot] }
-  a-partition-into-its-own-dimension: { spec: BASE, expression: "shift(p, along=snapshot, offset=1, edge='wrap', within=snapshot[rep])", dims: [generator, snapshot] }

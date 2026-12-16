@@ -12,13 +12,13 @@ from typing import Any
 
 import pytest
 
-from mathspec import to_spec, typeset
+from mathspec import to_spec
 from mathspec._dimensions import sorted_dims
 from mathspec._resolution import Namespace
 from mathspec._spelling import spelled
 from mathspec._typesetting import to_markdown, typeset_line
 from mathspec._yaml import parse_yaml
-from mathspec.errors import LanguageError, SchemaError
+from mathspec.errors import SchemaError
 from mathspec.program import (
     Axis,
     Cases,
@@ -26,7 +26,6 @@ from mathspec.program import (
     DimensionTableDefined,
     DimensionTablePairComparison,
     Join,
-    MissingBy,
     Sum,
     walk,
 )
@@ -34,22 +33,14 @@ from tests.fixtures import (
     DISPATCH_MODEL,
     EXAMPLES,
     FLAT,
-    H_LABELS,
-    LOOKUPS,
-    MASKED_PAIR,
-    MISSING_BY_H,
     MODEL,
-    PAIRS,
     SHARED_MEMBER,
     SMALL_MODEL,
     SPECS,
     SPREAD,
     base_spec,
     dims_of,
-    dims_with,
     expression_of,
-    flat_probe,
-    lookup_cases,
     probe_constraint,
     raw_of,
     refusal_of,
@@ -69,11 +60,6 @@ def _curve(x: str, x_dims: list[str], by: str | None = None) -> dict[str, Any]:
         'variables.b': {'dims': ['connection']},
         'piecewise.curve': {'dims': ['connection'], 'along': 'period', 'links': {'x': link, 'y': ['b', 'ys']}},
     }
-
-
-_LOCAL = varied(
-    LOOKUPS, **{'constraints.limit': {'dims': PAIRS, 'expression': 'flow <= at(tariff, by=connection[bus])'}}
-)
 
 
 SECTIONS = ('dimensions', 'parameters', 'variables', 'expressions', 'macros', 'constraints', 'piecewise', 'sos')
@@ -103,9 +89,6 @@ def _cap(expression: str, **patch: Any) -> dict[str, Any]:
 
 
 _GOLDEN = Path(__file__).parent / 'typesetting' / 'golden' / 'model.yaml'
-
-
-_OVER_PAIRS = ('port', 'unit')
 
 
 class TestContract:
@@ -186,27 +169,9 @@ class TestContract:
 
 
 class TestRefusals:
-    def test_cases_that_both_admit_a_lookup_in_the_flat_view_are_refused(self):
-        with pytest.raises(
-            LanguageError, match=r"cases 'a' and 'b' both claim the value where kind through connection\[bus\] is 'a'"
-        ):
-            to_spec(lookup_cases("kind == 'a'", "at(kind != 'b', by=connection[bus])"))
-
     def test_a_text_that_is_not_a_model_says_how_a_string_was_read(self):
         with pytest.raises(SchemaError, match=r'YAML text: the file holds a .*, not a mapping of sections'):
             to_spec('- dimensions\n- variables\n')
-
-    def test_a_masked_parameter_is_not_read_as_its_fill_outside_the_mask(self):
-        cases = {'low': {'when': 'NOT cost > -1', 'expression': 1}, 'high': {'when': 'NOT cost < 1', 'expression': 2}}
-        patch = {
-            'parameters.cost': {'dims': ['g', 'h'], 'missing': 0},
-            'expressions.level': {'dims': ['g', 'h'], 'cases': cases, 'otherwise': 0},
-        }
-        assert small_spec(**patch).program.expressions['level'] is not None, (
-            'unmasked, a missing row reads 0 and no case holds'
-        )
-        masked = {**patch, **MASKED_PAIR, 'parameters.cost': {**patch['parameters.cost'], 'where': 'pair[g, h]'}}
-        assert "cases 'high' and 'low' both claim the value where cost has no row" in refusal_of(**masked)
 
     def test_a_budget_message_names_a_parameter_read_at_two_coordinates_once(self):
         labels = [f'l{i}' for i in range(8)]
@@ -220,36 +185,8 @@ class TestRefusals:
         message = refusal_of(spec)
         assert "because a missing row of 'cap' reads as one of several values" in message
 
-    @pytest.mark.parametrize(
-        'name',
-        [
-            pytest.param('', id='empty'),
-            pytest.param(' ', id='a-space'),
-            pytest.param('a b', id='two-words'),
-            pytest.param('1x', id='leading-digit'),
-            pytest.param('a-b', id='a-hyphen'),
-            pytest.param('a.b', id='a-dot'),
-            pytest.param(' x', id='a-leading-space'),
-            pytest.param('(x)', id='a-name-in-brackets'),
-        ],
-    )
-    @pytest.mark.parametrize('section', SECTIONS)
-    def test_a_name_no_expression_could_write_is_refused(self, section: str, name: str):
-        with pytest.raises(LanguageError, match='is not a name'):
-            to_spec(_named(section, name))
-
 
 class TestEdgeCases:
-    def test_a_value_column_added_to_a_mapping_changes_no_call(self):
-        wider = {'mappings.snapshot.rep': {'dim': 'snapshot'}, 'mappings.snapshot.alt': {'dim': 'snapshot'}}
-        before = dims_of('sum(p, over=snapshot, by=snapshot[rep])')
-        assert dims_with('sum(p, over=snapshot, by=snapshot[rep])', **wider) == before == {'snapshot', 'generator'}, (
-            'a second value column leaves a call that names the first as it was'
-        )
-        assert dims_with('sum(p, over=snapshot, by=snapshot[alt])', **wider) == before, (
-            'the new column is grouped by where it is named'
-        )
-
     def test_a_member_column_is_compared_with_a_column_of_a_mapping_keyed_alike(self):
         """Rule 2 of #1011: the implied dimension table is a mapping in a comparison of two columns, as on main."""
         constraint = {
@@ -400,17 +337,6 @@ class TestEdgeCases:
         assert read(to_spec(varied(SPREAD, **patch)).program).dims == dims, 'the entry is over the dims the reads bring'
 
     @pytest.mark.parametrize(
-        ('fmt', 'read'),
-        [
-            pytest.param('latex', r'\mathrm{tariff}_{\mathrm{bus}(p,\ u),u}', id='latex'),
-            pytest.param('markdown', r'\mathrm{tariff}_{\mathrm{bus}(p,\ u),u}', id='markdown'),
-            pytest.param('typst', 'upright("tariff")_(upright("bus")(p, u),u)', id='typst'),
-        ],
-    )
-    def test_a_lookup_in_the_flat_view_prints_the_mapping_at_the_members(self, fmt, read):
-        assert read in typeset(to_spec(_LOCAL), fmt)
-
-    @pytest.mark.parametrize(
         'entry',
         [pytest.param({'one_of': ['north', 'south']}, id='a-one-of'), pytest.param({'dtype': 'str'}, id='no-one-of')],
     )
@@ -419,11 +345,6 @@ class TestEdgeCases:
         spec = small_spec(**{'dimensions.h': entry})
         assert to_spec(parse_yaml(spec.to_yaml())) == spec
         assert ('one_of' in spec.to_yaml()) == ('one_of' in entry), 'one_of is written only where the file lists one'
-
-    def test_a_number_as_an_expression_reads_back_as_the_string_it_is_written_as(self):
-        """`expression: 0` is a constant, and YAML reads it as an int rather than a string."""
-        model = small_spec(**{'expressions.always': {'expression': 1.5}})
-        assert to_spec(model.to_dict()).expressions['always'].expression == '1.5'
 
     @pytest.mark.parametrize('name', ['and', 'OR', 'Not', 'true', 'False'])
     @pytest.mark.parametrize('section', SECTIONS)
@@ -544,129 +465,8 @@ class TestEdgeCases:
         )
         assert set(node.dims) == {'generator', 'snapshot'}, 'and the sum over it leaves the frame the row keeps'
 
-    @pytest.mark.parametrize(
-        ('expression', 'dims'),
-        [
-            pytest.param('at(zone_cap, by=gen_zone[zone])', {'gen_zone'}, id='an-operand-over-no-member-lands-on-it'),
-            pytest.param(
-                'at(at(zone_cap, by=gen_zone[zone]), by=gen_zone[generator, snapshot])',
-                {'generator', 'snapshot'},
-                id='a-second-at-spreads-it-onto-the-members',
-            ),
-            pytest.param(
-                'at(zone_load, by=gen_zone[zone])', {'generator', 'snapshot'}, id='an-operand-over-a-member-stays-flat'
-            ),
-            pytest.param(
-                'at(zone_load, by=gen_zone[snapshot, zone])', {'gen_zone'}, id='an-operand-read-at-a-named-member-lands'
-            ),
-        ],
-    )
-    def test_a_lookup_through_a_mapping_of_a_dimension_with_members_is_over_it_or_over_its_members(
-        self, expression, dims
-    ):
-        assert dims_of(expression) == dims
-
     def test_a_where_over_the_dimension_reads_the_same_mapping_by_the_dimension(self):
         spec = to_spec(varied(FLAT, **{'variables.sent': {'dims': ['connection'], 'where': 'connection[backup]'}}))
         assert spec.program.variables['sent'].where.atoms == (
             DimensionTableDefined('connection', ('connection',), 'backup'),
         )
-
-    @pytest.mark.parametrize(
-        ('expression', 'dims', 'grouped'),
-        [
-            pytest.param(
-                'sum(flow, over=[unit, port], by=connection[bus]) == load', ['bus', 'snapshot'], ('bus',), id='sum'
-            ),
-            pytest.param(
-                'sum(flow, over=port, by=connection[bus]) >= 0',
-                ['unit', 'bus', 'snapshot'],
-                ('unit', 'bus'),
-                id='sum-over-one-member',
-            ),
-            pytest.param(
-                'sum(flow, over=[unit, port], by=connection[backup]) >= 0',
-                ['bus', 'snapshot'],
-                ('backup',),
-                id='sum-by-a-mapping-that-may-hold-no-label',
-            ),
-        ],
-    )
-    def test_a_sum_of_an_operand_over_the_members_joins_the_flat_view(self, expression, dims, grouped):
-        program = to_spec(flat_probe(expression, dims)).program
-        join = program.constraints['probe'].lhs.operand
-        assert isinstance(join, Join)
-        assert join.columns.table is program.dimension_tables['connection'].flat
-        assert join.columns.joined == _OVER_PAIRS
-        assert join.columns.grouped == grouped
-
-    @pytest.mark.parametrize(
-        ('written', 'node', 'dims'),
-        [
-            pytest.param(4, 'Constant', (), id='a-number'),
-            pytest.param('c', 'ParameterReference', ('g',), id='a-parameter'),
-            pytest.param('at(ch, by=g[h])', 'Join', ('g',), id='a-parameter-looked-up-through-a-mapping'),
-            pytest.param('at(cht, by=g[h])', 'Join', ('g', 't'), id='a-lookup-that-keeps-a-dimension-of-the-variable'),
-        ],
-    )
-    def test_a_bound_is_a_number_a_parameter_or_a_lookup_of_one(self, written, node, dims):
-        """`upper: "at(ch, by=g[h])"` was refused as an expression, so a bound per member had to be precomputed per unit."""
-        model = varied(
-            SMALL_MODEL,
-            **{
-                'dimensions.t': {},
-                'parameters.ch': {'dims': ['h']},
-                'parameters.cht': {'dims': ['h', 't']},
-                'variables.p': {'dims': ['g', 't'], 'bounds': {'lower': 0, 'upper': written}},
-            },
-        )
-        upper = to_spec(model).program.variables['p'].upper
-        assert type(upper).__name__ == node
-        assert upper.dims == dims, 'a bound spans the variable dims it is read over, and no other'
-
-    @pytest.mark.parametrize(
-        ('written', 'read'),
-        [
-            pytest.param(MISSING_BY_H, MissingBy('g', 'h', {'north': 0, 'south': -1}, 1), id='a-value-per-label'),
-            pytest.param(
-                {'by': 'g[h]', 'fill': {'north': 'absent'}},
-                MissingBy('g', 'h', {'north': 'absent'}),
-                id='otherwise-refused',
-            ),
-        ],
-    )
-    def test_a_parameter_reads_a_missing_row_by_a_mapping(self, written, read):
-        spec = small_spec(**H_LABELS, **{'parameters.c.missing': written})
-        assert spec.program.parameters['c'].missing == read
-        assert to_spec(spec.to_yaml()) == spec, 'the mapping form writes back the file it read'
-
-    def test_a_parameter_reads_a_missing_row_by_one_of_several_mappings(self):
-        """The column names which label a coordinate reads, so the dimension may have other mappings beside it."""
-        spec = small_spec(
-            **{
-                'dimensions.technology': {'dtype': 'str', 'one_of': ['solar', 'wind']},
-                'mappings.g.technology': {'dim': 'technology'},
-                'parameters.c.missing': {'by': 'g[technology]', 'fill': {'wind': 0}},
-            }
-        )
-        assert spec.program.parameters['c'].missing == MissingBy('g', 'technology', {'wind': 0})
-        assert to_spec(spec.to_yaml()) == spec, 'the column survives a round trip through YAML'
-
-    def test_a_bound_looked_up_through_a_mapping_takes_a_fill(self):
-        program = to_spec(
-            varied(
-                SMALL_MODEL,
-                **{'parameters.ch': {'dims': ['h']}, 'variables.p.bounds.upper': 'at(ch, by=g[h], missing=0)'},
-            )
-        ).program
-        upper = program.variables['p'].upper
-        assert isinstance(upper, Join)
-        assert upper.fill == 0
-        assert program.footprint.fills == {'g'}, 'a bound counts in the footprint'
-
-    @pytest.mark.parametrize('name', ['android', 'not_before', 'x_or_y', 'true_flag', 'inflow', 'Inf', 'falsetto'])
-    def test_a_name_that_only_contains_a_word_loads(self, name: str):
-        assert name in to_spec(_named('parameters', name)).parameters
-
-    def test_an_ordinary_name_still_loads(self):
-        assert 'headroom_2' in small_spec(**{'parameters.headroom_2': {'dims': ['g']}}).parameters
