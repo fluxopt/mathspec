@@ -2,7 +2,6 @@
 #
 # SPDX-License-Identifier: MIT
 
-
 """`docs/reference/language/file.md`, File shape: what it promises, what it refuses, and its edge cases."""
 
 from __future__ import annotations
@@ -21,14 +20,7 @@ from mathspec import advice, merge, override, rename, to_markdown, to_spec, type
 from mathspec._typesetting import FORMATS
 from mathspec._yaml import read_yaml
 from mathspec.errors import LanguageError, SchemaError
-from tests.fixtures import (
-    BALANCE,
-    DISPATCH_MODEL,
-    raw_of,
-    section,
-    small_spec,
-    varied,
-)
+from tests.fixtures import BALANCE, DISPATCH_MODEL, raw_of, section, small_spec, varied
 
 if TYPE_CHECKING:
     from pathlib import Path

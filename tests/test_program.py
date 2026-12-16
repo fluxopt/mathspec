@@ -2,7 +2,6 @@
 #
 # SPDX-License-Identifier: MIT
 
-
 """The program a spec lowers to, as `docs/reference/reading.md` reads it."""
 
 from __future__ import annotations
@@ -56,16 +55,7 @@ from mathspec.program import (
     walk_regions,
 )
 from mathspec.spec import Spec
-from tests.fixtures import (
-    EXAMPLES,
-    SMALL_MODEL,
-    expanded,
-    expression_of,
-    raw_of,
-    spec_of,
-    varied,
-    where_of,
-)
+from tests.fixtures import EXAMPLES, SMALL_MODEL, expanded, expression_of, raw_of, spec_of, varied, where_of
 
 DISPATCH_YAML = EXAMPLES / 'dispatch.yaml'
 

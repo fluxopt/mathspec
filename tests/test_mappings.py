@@ -2,7 +2,6 @@
 #
 # SPDX-License-Identifier: MIT
 
-
 """`docs/reference/language/mappings.md`, Mappings: what it promises, what it refuses, and its edge cases."""
 
 from __future__ import annotations
@@ -19,12 +18,7 @@ from mathspec._spelling import spelled
 from mathspec._typesetting import to_markdown, typeset_line
 from mathspec._yaml import parse_yaml
 from mathspec.errors import LanguageError, SchemaError
-from mathspec.program import (
-    Cases,
-    DimensionTablePairComparison,
-    Join,
-    walk,
-)
+from mathspec.program import Cases, DimensionTablePairComparison, Join, walk
 from tests.fixtures import (
     DISPATCH_MODEL,
     EXAMPLES,

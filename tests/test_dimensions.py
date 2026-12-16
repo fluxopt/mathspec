@@ -2,7 +2,6 @@
 #
 # SPDX-License-Identifier: MIT
 
-
 """`docs/reference/language/dimensions.md`, Dimensions: what it promises, what it refuses, and its edge cases."""
 
 from __future__ import annotations

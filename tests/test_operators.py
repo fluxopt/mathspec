@@ -2,7 +2,6 @@
 #
 # SPDX-License-Identifier: MIT
 
-
 """`docs/reference/language/operators.md`, Operators: what it promises, what it refuses, and its edge cases."""
 
 from __future__ import annotations
@@ -13,12 +12,7 @@ import pytest
 
 from mathspec import to_spec
 from mathspec.errors import DimensionError
-from tests.fixtures import (
-    SMALL_MODEL,
-    refusal_of,
-    small_spec,
-    varied,
-)
+from tests.fixtures import SMALL_MODEL, refusal_of, small_spec, varied
 
 
 class TestRefusals:

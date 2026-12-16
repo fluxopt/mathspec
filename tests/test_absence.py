@@ -2,7 +2,6 @@
 #
 # SPDX-License-Identifier: MIT
 
-
 """`docs/reference/language/absence.md`, Absence and `where`: what it promises, what it refuses, and its edge cases."""
 
 from __future__ import annotations
@@ -12,10 +11,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from mathspec._typesetting import FORMATS, typeset
-from tests.fixtures import (
-    MASKED_PAIR,
-    small_spec,
-)
+from tests.fixtures import MASKED_PAIR, small_spec
 
 if TYPE_CHECKING:
     from mathspec._typesetting import FormatName
