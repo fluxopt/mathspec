@@ -110,8 +110,6 @@ class TestContract:
         (note,) = _notes()
         assert 'Give it a finite bounds.lower, or the constraint that was meant to define it.' in note
 
-
-class TestEdgeCases:
     def test_a_dimension_nothing_reaches_is_named(self):
         (note,) = advice(UNREACHED)
         assert (note.kind, note.subject) == ('never-an-axis', 'h')
@@ -120,10 +118,67 @@ class TestEdgeCases:
             'under it or names it as its dim:. Remove it, or keep it if the entries that use it are still to be written.'
         )
 
+    @pytest.mark.parametrize(
+        'patch',
+        [
+            pytest.param({}, id='targeted-by-a-mapping'),
+            pytest.param(
+                {'constraints': {'cap': {'dims': ['h'], 'expression': 'sum(p, over=g, by=g[h]) <= k'}}},
+                id='grouping-into-it',
+            ),
+            pytest.param({'variables.r': {'dims': ['h']}}, id='indexing-by-it'),
+        ],
+    )
+    def test_a_dimension_something_reaches_is_in_use(self, patch):
+        assert not advice(varied(TARGET_ONLY, **patch)), (
+            'a dimension a mapping targets, an entry indexes or a grouping groups by is in use'
+        )
+
+    @pytest.mark.parametrize(
+        ('patch', 'side'),
+        [
+            pytest.param({}, 'lower', id='minimize-a-positive-term-runs-down'),
+            pytest.param({'objective.expression': '-sum(v, over=g)'}, 'upper', id='minimize-a-negated-term-runs-up'),
+            pytest.param({'objective.sense': 'maximize'}, 'upper', id='maximize-a-positive-term-runs-up'),
+            pytest.param(
+                {'objective.expression': 'sum(c * w - v, over=g)'}, 'upper', id='the-right-of-a-minus-is-negated'
+            ),
+            pytest.param(
+                {'objective.expression': 'sum(2 * v, over=g)'}, 'lower', id='a-literal-coefficient-keeps-the-sign'
+            ),
+            pytest.param({'objective.expression': 'sum(-3 * v, over=g)'}, 'upper', id='a-negative-literal-flips-it'),
+            pytest.param({'objective.expression': 'sum(v / 2, over=g)'}, 'lower', id='a-literal-divisor-keeps-it'),
+            pytest.param(
+                {'objective.expression': 'sum(shift(v, along=g, offset=1), over=g)'},
+                'lower',
+                id='an-operator-argument-keeps-it',
+            ),
+            pytest.param(
+                {'objective.expression': '-sum(v, over=g)', 'variables.v.bounds': {'lower': 0}},
+                'upper',
+                id='a-bound-on-the-side-it-runs-away-from-is-beside-the-point',
+            ),
+            pytest.param({'variables.v.domain': 'integer'}, 'lower', id='an-integer-keeps-its-declared-bounds'),
+        ],
+    )
+    def test_a_variable_the_objective_drives_unopposed_is_named_with_its_side(self, patch, side):
+        notes = _notes(**patch)
+        assert len(notes) == 1, 'one variable is unbounded, so one note'
+        assert "Variable 'v'" in notes[0]
+        assert f'bounds.{side}' in notes[0], 'the note names the side the objective improves toward'
+
     def test_every_kind_a_consumer_can_pin_against_is_produced_here(self):
         kinds = {note.kind for note in (*advice(BOTH_KINDS), *advice(READS_A_COLUMN))}
         assert kinds == set(get_args(AdviceKind)), 'every kind a consumer can pin against is one these fixtures produce'
 
+    def test_both_kinds_of_note_come_through_the_one_door(self):
+        notes = advice(BOTH_KINDS)
+        assert [(n.kind, n.subject) for n in notes] == [('never-an-axis', 'h'), ('unbounded', 'p')], (
+            'the never-an-axis advice comes first, then the unboundedness advice'
+        )
+
+
+class TestEdgeCases:
     @pytest.mark.parametrize(
         'form',
         [
@@ -193,28 +248,6 @@ class TestEdgeCases:
         assert isinstance(verdict.ahead, int), 'a verdict comes back for every axis of the widest model there is'
 
     @pytest.mark.parametrize(
-        'patch',
-        [
-            pytest.param({}, id='targeted-by-a-mapping'),
-            pytest.param(
-                {'constraints': {'cap': {'dims': ['h'], 'expression': 'sum(p, over=g, by=g[h]) <= k'}}},
-                id='grouping-into-it',
-            ),
-            pytest.param({'variables.r': {'dims': ['h']}}, id='indexing-by-it'),
-        ],
-    )
-    def test_a_dimension_something_reaches_is_in_use(self, patch):
-        assert not advice(varied(TARGET_ONLY, **patch)), (
-            'a dimension a mapping targets, an entry indexes or a grouping groups by is in use'
-        )
-
-    def test_both_kinds_of_note_come_through_the_one_door(self):
-        notes = advice(BOTH_KINDS)
-        assert [(n.kind, n.subject) for n in notes] == [('never-an-axis', 'h'), ('unbounded', 'p')], (
-            'the never-an-axis advice comes first, then the unboundedness advice'
-        )
-
-    @pytest.mark.parametrize(
         'arrive',
         [
             pytest.param(lambda model: model, id='a-mapping'),
@@ -227,39 +260,6 @@ class TestEdgeCases:
         rows = [(n.kind, n.subject) for n in advice(to_spec(CURVED).expand('piecewise'))]
         assert rows == [('never-an-axis', 'h')], 'the link row holds p, so only the unreached dimension draws a note'
         assert [(n.kind, n.subject) for n in advice(arrive(CURVED))] == rows, 'the entry and its rows get one answer'
-
-    @pytest.mark.parametrize(
-        ('patch', 'side'),
-        [
-            pytest.param({}, 'lower', id='minimize-a-positive-term-runs-down'),
-            pytest.param({'objective.expression': '-sum(v, over=g)'}, 'upper', id='minimize-a-negated-term-runs-up'),
-            pytest.param({'objective.sense': 'maximize'}, 'upper', id='maximize-a-positive-term-runs-up'),
-            pytest.param(
-                {'objective.expression': 'sum(c * w - v, over=g)'}, 'upper', id='the-right-of-a-minus-is-negated'
-            ),
-            pytest.param(
-                {'objective.expression': 'sum(2 * v, over=g)'}, 'lower', id='a-literal-coefficient-keeps-the-sign'
-            ),
-            pytest.param({'objective.expression': 'sum(-3 * v, over=g)'}, 'upper', id='a-negative-literal-flips-it'),
-            pytest.param({'objective.expression': 'sum(v / 2, over=g)'}, 'lower', id='a-literal-divisor-keeps-it'),
-            pytest.param(
-                {'objective.expression': 'sum(shift(v, along=g, offset=1), over=g)'},
-                'lower',
-                id='an-operator-argument-keeps-it',
-            ),
-            pytest.param(
-                {'objective.expression': '-sum(v, over=g)', 'variables.v.bounds': {'lower': 0}},
-                'upper',
-                id='a-bound-on-the-side-it-runs-away-from-is-beside-the-point',
-            ),
-            pytest.param({'variables.v.domain': 'integer'}, 'lower', id='an-integer-keeps-its-declared-bounds'),
-        ],
-    )
-    def test_a_variable_the_objective_drives_unopposed_is_named_with_its_side(self, patch, side):
-        notes = _notes(**patch)
-        assert len(notes) == 1, 'one variable is unbounded, so one note'
-        assert "Variable 'v'" in notes[0]
-        assert f'bounds.{side}' in notes[0], 'the note names the side the objective improves toward'
 
     @pytest.mark.parametrize(
         'patch',
