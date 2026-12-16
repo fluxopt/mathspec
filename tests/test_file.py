@@ -77,9 +77,69 @@ on purpose — what the two scanners have to agree about."""
 
 
 class TestContract:
-    def test_a_one_line_text_is_told_to_end_with_a_newline(self):
-        with pytest.raises(FileNotFoundError, match='End YAML text with a newline'):
-            to_spec('{dimensions: {t: {dtype: int}}}')
+    def test_the_version_gates_no_behaviour(self):
+        """Two files differing only in a declared supported version build the same model."""
+        assert small_spec().model_dump(exclude={'version'}) == small_spec(version=0).model_dump(exclude={'version'})
+
+    @pytest.mark.parametrize('top', [pytest.param({}, id='absent'), pytest.param({'version': 0}, id='zero')])
+    def test_absent_and_zero_are_the_unstable_surface(self, top):
+        """`version:` is refused when unknown, and does nothing else (#67)."""
+        assert small_spec(**top).version == 0
+
+    @pytest.mark.parametrize(
+        'text', [pytest.param('- a\n- b\n', id='a-sequence'), pytest.param('just a string\n', id='a-scalar')]
+    )
+    def test_a_non_mapping_document_is_a_load_error(self, tmp_path, text):
+        """Otherwise `Spec(**raw)` raises a bare TypeError about `**`."""
+        with pytest.raises(SchemaError, match='not a mapping of sections'):
+            to_spec(_write(tmp_path, text))
+
+    def test_only_true_and_false_are_booleans(self, tmp_path):
+        """YAML 1.1 resolved these to bools, so the entry the file names is not the one that reaches the schema — ``no`` is Norway."""
+        path = _write(tmp_path, _BOOLISH_DIMS)
+
+        assert list(read_yaml(path)['dimensions']) == _BOOLISH, 'every boolish word is a str key, in file order'
+
+    def test_real_booleans_still_parse(self, tmp_path):
+        """The narrowed resolver keeps 1.2's `true`/`false` as booleans, not labels."""
+        path = _write(tmp_path, 'flags:\n  a: true\n  b: false\n')
+
+        assert read_yaml(path)['flags'] == {'a': True, 'b': False}, 'the two spellings YAML 1.2 keeps are still bools'
+
+    def test_duplicate_key_is_an_error_naming_both_lines(self, tmp_path):
+        path = _write(
+            tmp_path, MODEL.replace('constraints:\n', 'constraints:\n  balance:\n    dims: []\n    equations: []\n')
+        )
+
+        first = MODEL.splitlines().index('  balance:') + 1
+        with pytest.raises(SchemaError, match=rf"duplicate key 'balance', first declared on line {first}"):
+            to_spec(path)
+
+    def test_duplicate_top_level_section_is_an_error(self, tmp_path):
+        path = _write(tmp_path, MODEL + 'parameters:\n  other: {dims: [snapshot]}\n')
+
+        with pytest.raises(SchemaError, match="duplicate key 'parameters'"):
+            to_spec(path)
+
+    def test_two_merge_keys_both_apply(self, tmp_path):
+        path = _write(
+            tmp_path,
+            'anchors:\n  a: &a {dtype: int}\n  b: &b {description: periods}\n'
+            + MODEL.replace('snapshot: {dtype: int}', 'snapshot:\n    <<: *a\n    <<: *b'),
+        )
+        with pytest.raises(SchemaError, match="unknown key 'anchors'"):
+            to_spec(path)
+
+    def test_a_merge_key_override_is_not_a_duplicate(self, tmp_path):
+        """`<<:` then a key of the same name is an override — the point of merging."""
+        path = _write(
+            tmp_path,
+            'defaults: &d\n  dims: [generator]\n'
+            'dimensions:\n  generator: {dtype: str}\n'
+            'variables:\n  p:\n    <<: *d\n    dims: [generator]\n',
+        )
+
+        assert read_yaml(path)['variables']['p']['dims'] == ['generator'], 'the explicit key wins over the merged one'
 
 
 class TestRefusals:
@@ -104,33 +164,9 @@ class TestRefusals:
             write(spec)
         assert spec.to_yaml() == before, 'the spec still reads as it loaded'
 
-    def test_duplicate_key_is_an_error_naming_both_lines(self, tmp_path):
-        path = _write(
-            tmp_path, MODEL.replace('constraints:\n', 'constraints:\n  balance:\n    dims: []\n    equations: []\n')
-        )
-
-        first = MODEL.splitlines().index('  balance:') + 1
-        with pytest.raises(SchemaError, match=rf"duplicate key 'balance', first declared on line {first}"):
-            to_spec(path)
-
-    def test_duplicate_top_level_section_is_an_error(self, tmp_path):
-        path = _write(tmp_path, MODEL + 'parameters:\n  other: {dims: [snapshot]}\n')
-
-        with pytest.raises(SchemaError, match="duplicate key 'parameters'"):
-            to_spec(path)
-
     def test_a_complex_key_is_refused_in_our_tree(self, tmp_path):
         path = _write(tmp_path, MODEL + 'expressions:\n  ? [a, b]\n  : p\n')
         with pytest.raises(SchemaError, match='a key is a list or a mapping'):
-            to_spec(path)
-
-    def test_two_merge_keys_both_apply(self, tmp_path):
-        path = _write(
-            tmp_path,
-            'anchors:\n  a: &a {dtype: int}\n  b: &b {description: periods}\n'
-            + MODEL.replace('snapshot: {dtype: int}', 'snapshot:\n    <<: *a\n    <<: *b'),
-        )
-        with pytest.raises(SchemaError, match="unknown key 'anchors'"):
             to_spec(path)
 
     @pytest.mark.skipif(
@@ -159,13 +195,9 @@ class TestRefusals:
 
         assert _yaml_module._StrictLoader.__mro__[1] is yaml.CSafeLoader, 'the module is left as the suite found it'
 
-    @pytest.mark.parametrize(
-        'text', [pytest.param('- a\n- b\n', id='a-sequence'), pytest.param('just a string\n', id='a-scalar')]
-    )
-    def test_a_non_mapping_document_is_a_load_error(self, tmp_path, text):
-        """Otherwise `Spec(**raw)` raises a bare TypeError about `**`."""
-        with pytest.raises(SchemaError, match='not a mapping of sections'):
-            to_spec(_write(tmp_path, text))
+    def test_a_one_line_text_is_told_to_end_with_a_newline(self):
+        with pytest.raises(FileNotFoundError, match='End YAML text with a newline'):
+            to_spec('{dimensions: {t: {dtype: int}}}')
 
 
 class TestEdgeCases:
@@ -224,15 +256,6 @@ class TestEdgeCases:
         assert read_yaml(_write(tmp_path, '')) == {}, 'no document is an empty mapping rather than None'
         assert read_yaml(_write(tmp_path, '# only a comment\n')) == {}, 'and so is a document of comments alone'
 
-    @pytest.mark.parametrize('top', [pytest.param({}, id='absent'), pytest.param({'version': 0}, id='zero')])
-    def test_absent_and_zero_are_the_unstable_surface(self, top):
-        """`version:` is refused when unknown, and does nothing else (#67)."""
-        assert small_spec(**top).version == 0
-
-    def test_the_version_gates_no_behaviour(self):
-        """Two files differing only in a declared supported version build the same model."""
-        assert small_spec().model_dump(exclude={'version'}) == small_spec(version=0).model_dump(exclude={'version'})
-
     def test_a_loaded_model_passes_through_as_itself(self):
         model = to_spec(DISPATCH_MODEL)
         assert to_spec(model) is model
@@ -271,18 +294,6 @@ class TestEdgeCases:
         assert spec.to_dict()['dimensions'] == {'g': {}}, 'the null goes and the entry stays'
         assert to_spec(spec.to_dict()) == spec
 
-    def test_only_true_and_false_are_booleans(self, tmp_path):
-        """YAML 1.1 resolved these to bools, so the entry the file names is not the one that reaches the schema — ``no`` is Norway."""
-        path = _write(tmp_path, _BOOLISH_DIMS)
-
-        assert list(read_yaml(path)['dimensions']) == _BOOLISH, 'every boolish word is a str key, in file order'
-
-    def test_real_booleans_still_parse(self, tmp_path):
-        """The narrowed resolver keeps 1.2's `true`/`false` as booleans, not labels."""
-        path = _write(tmp_path, 'flags:\n  a: true\n  b: false\n')
-
-        assert read_yaml(path)['flags'] == {'a': True, 'b': False}, 'the two spellings YAML 1.2 keeps are still bools'
-
     def test_the_loader_yields_plain_types(self, tmp_path):
         """No loader wrapper may reach the schema or the AST."""
         raw = read_yaml(_write(tmp_path, MODEL))
@@ -294,14 +305,3 @@ class TestEdgeCases:
             'a list in the file is a tuple once loaded, so nothing appends to it'
         )
         assert all(type(d) is str for d in spec.variables['p'].dims)
-
-    def test_a_merge_key_override_is_not_a_duplicate(self, tmp_path):
-        """`<<:` then a key of the same name is an override — the point of merging."""
-        path = _write(
-            tmp_path,
-            'defaults: &d\n  dims: [generator]\n'
-            'dimensions:\n  generator: {dtype: str}\n'
-            'variables:\n  p:\n    <<: *d\n    dims: [generator]\n',
-        )
-
-        assert read_yaml(path)['variables']['p']['dims'] == ['generator'], 'the explicit key wins over the merged one'

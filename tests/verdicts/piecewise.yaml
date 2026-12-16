@@ -321,3 +321,7 @@ refusals:
     spec: tests/expand/curve-lp-points/before.yaml
     patch: { parameters.x_bp.missing: refused }
     says: ["'x_bp' is refused where a row is missing, and it is a values parameter of", "Declare missing: absent, or a value of its dtype"]
+  refused-written-y_bp:
+    spec: tests/expand/curve-lp-points/before.yaml
+    patch: { parameters.y_bp.missing: refused }
+    says: ["'y_bp' is refused where a row is missing, and it is a values parameter of", "Declare missing: absent, or a value of its dtype"]

@@ -13,6 +13,16 @@ contract:
     patch: { parameters.ch: { dims: [h] }, variables.p.bounds: { upper: "at(2 * ch, by=g[h])" } }
     says: ["at(parameter, by=dimension[column])", "got 'at(2 * ch, by=g[h])'", Precompute it as a parameter]
   a-number-on-a-label: { patch: { parameters.c.dtype: str, parameters.c.missing: 1 }, says: A label has no value to fill }
+  a-parameter-declared-and-given-collides: { spec: PRICED, patch: { parameters.gen_cost: { dims: [generator] } }, says: Given parameter 'gen_cost' collides with the parameter }
+  a-name-both-introduced-and-given-in-one-file-is-refused: { spec: SUPPLY, patch: { variables.flow: { dims: [snapshot, port] } }, says: Given variable 'flow' collides with the variable }
+  a-row-family-both-built-and-given-is-refused:
+    spec: LAYER
+    patch: { constraints.balance: { dims: [], expression: sum(p) >= 0 } }
+    says: Given constraint 'balance' is also declared under 'constraints:'. Delete one of the two.
+  given-holds-five-kinds-and-refuses-a-sixth:
+    spec: SUPPLY
+    patch: { given.macros.twice: { params: [x], template: 2 * x } }
+    says: "Valid keys: conditions, constraints, expressions, parameters, variables"
 refusals:
   a-constraint-without-a-comparison: { patch: { constraints.cap: { dims: [g], expression: p + c } }, says: the constraint has no comparison operator }
   an-objective-with-a-comparison: { patch: { objective: { expression: "sum(p, over=g) <= 5" } }, says: [the expression holds a comparison operator, Remove the comparison.] }
@@ -67,6 +77,9 @@ refusals:
     patch: { dimensions.h: { dtype: int }, parameters.c.missing: { by: "g[h]", fill: { north: 0, south: -1 }, otherwise: 1 } }
     says: "Parameter 'c': missing: by: g[h] reads dimension 'h', of dtype int, and one_of takes only str labels, so fill: cannot be checked. Name a column over a str dimension that declares one_of."
   a-bound-that-calls-another-operator: { patch: { variables.p.bounds: { upper: sum(c) } }, says: [not an expression, Precompute it as a parameter] }
+  a-given-name-is-held-to-the-name-rule: { spec: SUPPLY, patch: { given.variables.no-flow: { dims: [snapshot, port] } }, says: "given: variables: 'no-flow' is not a name" }
+  a-given-expression-is-no-where: { spec: BALANCE, patch: { constraints.balance.where: injection > 0 }, says: before variables exist }
+  a-dual-of-no-constraint-says-where-to-declare-it: { spec: LAYER, patch: { expressions.price.expression: dual(balnce) }, says: ["'constraints:'", "'given: constraints:'"] }
 edge:
   inside-arithmetic:
     why: The refusal called a given expression a variable (#803).
