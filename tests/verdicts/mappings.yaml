@@ -331,6 +331,7 @@ refusals:
     spec: *kwarg
     patch: { constraints.c.expression: "sum(p, over=generator, by=generatr[bus]) == load" }
     says: ["does not name a dimension", "Did you mean 'generator'?"]
+  a-number-as-a-value: { patch: { mappings.g.second: { dim: h, missing: 0 } }, says: "missing: 0 on a mapping, which takes refused or absent" }
 edge:
   a-mapping-of-a-dimension-with-members-sums-away-the-key-it-names-and-keeps-the-other: { spec: BASE, expression: "sum(p, over=generator, by=gen_zone[zone])", dims: [snapshot, zone] }
   its-lookup-keeps-the-joined-key-too: { spec: BASE, expression: "at(zone_load, by=gen_zone[zone])", dims: [generator, snapshot] }
