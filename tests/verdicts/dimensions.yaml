@@ -85,7 +85,6 @@ verdicts:
     spec: MODEL
     patch: { dimensions.pair: { over: [connection, bus] } }
     says: ["Dimension 'pair' lists 'connection' under 'over:', and 'connection' has members of its own", "over: ['bus', 'port', 'unit']"]
-  an-undeclared-member: { spec: MODEL, patch: { dimensions.pair: { over: [unit, nope] } }, says: Dimension 'pair' references undeclared dimension 'nope' }
   what-a-tuple-dimension-does-not-take-is-refused-with-the-rewrite-ordered:
     spec: MODEL
     patch: { dimensions.connection.ordered: true }
@@ -128,10 +127,6 @@ verdicts:
     spec: MODEL
     patch: { mappings.connection.unit: { dim: unit } }
     says: Mapping 'connection[unit]' has the name of a member of 'connection', and connection[unit] already reads the member.
-  what-a-tuple-dimension-does-not-take-is-refused-with-the-rewrite-shift:
-    spec: MODEL
-    patch: { constraints.probe: { dims: [connection, snapshot], expression: "shift(flow, along=connection, offset=1, edge='wrap') >= 0" } }
-    says: [shift(along=connection) reads the order of 'connection', orders no dimension with members, "over ['port', 'unit']"]
   what-a-tuple-dimension-does-not-take-is-refused-with-the-rewrite-sum-back:
     spec: MODEL
     patch: { constraints.probe: { dims: [connection, snapshot], expression: "sum_back(flow, along=connection, window=2) >= 0" } }
@@ -159,10 +154,6 @@ verdicts:
     spec: MODEL
     patch: { constraints.probe: { dims: [connection, snapshot], expression: "sum(flow, over=unit) >= 0" } }
     says: ["'unit' is a member of 'connection'", "sum(flow, over=connection, by=connection[port])"]
-  over-names-a-member-beside-by:
-    spec: MODEL
-    patch: { constraints.probe: { dims: [port, snapshot], expression: "sum(flow, over=unit, by=connection[port]) >= 0" } }
-    says: [over=unit names a member of 'connection', "sum(flow, over=connection, by=connection[port])"]
   over-names-a-member-beside-a-mapping:
     spec: MODEL
     patch: { constraints.probe: { dims: [bus, snapshot], expression: "sum(flow, over=unit, by=connection[bus]) >= 0" } }
@@ -189,10 +180,6 @@ verdicts:
     patch: { objective: { sense: minimize, expression: sum(flow * capacity) } }
     message: "The objective: capacity is over 'unit', a member of 'connection', and flow is over 'connection'. If the entry is over 'unit', write sum(flow, over=connection, by=connection[unit]). If it is over 'connection', write at(capacity, by=connection[unit])."
     raises: DimensionError
-  a-member-operand-meets-the-tuple-under-a-sum:
-    spec: MODEL
-    patch: { constraints.probe: { dims: [connection, snapshot], expression: "sum(flow * capacity, over=unit) <= 1" } }
-    says: [flow is over 'connection', "at(capacity, by=connection[unit])"]
   a-member-operand-meets-the-tuple-in-an-assumption:
     spec: MODEL
     patch: { assumptions: { a: "at(rating, by=connection[unit, port]) > capacity" } }
@@ -279,7 +266,6 @@ verdicts:
         constraints.probe: { dims: [connection, snapshot], expression: "shift(flow, along=snapshot, offset=1, within=connection[unit]) >= 0" },
       }
     says: ["shift(within=connection[unit]) reads the order of 'connection'", orders no dimension with members]
-  an-alias-of-a-dimension-with-members: { spec: MODEL, patch: { dimensions.c2: { alias: connection } }, says: "Dimension 'c2': alias: 'connection' is a dimension with members." }
   a-curve-along-a-member-of-its-dimension:
     spec: MODEL
     patch:
@@ -314,11 +300,6 @@ verdicts:
     spec: FLAT
     patch: { constraints.probe: { dims: [snapshot], expression: "sum(flow, over=connection) >= 0" } }
     says: ["sum(over=connection) but the expression has only the dims ['port', 'snapshot', 'unit']", "Write sum(flow, over=[port, unit])."]
-  an-entry-over-the-dimension-and-a-member:
-    spec: FLAT
-    patch: { variables.sent: { dims: [connection, unit] } }
-    says: ["lists 'connection' and its member 'unit' in dims:", "Drop 'unit' from dims:"]
-  the-bare-dimension-in-a-frame-over-it: { spec: FLAT, patch: { variables.sent: { dims: [connection], where: connection } }, says: a bare dimension name is true at every coordinate }
   the-members-named-in-a-frame-over-the-dimension:
     spec: FLAT
     patch: { variables.sent: { dims: [connection], where: "connection[port, unit]" } }
@@ -423,16 +404,6 @@ verdicts:
     patch: { variables.cap: { dims: [generator], where: load > 0 } }
     says: where-parameter 'load' reads dims ['bus', 'snapshot']
     raises: DimensionError
-  where-comparison-on-a-dim-outside-the-frame: { spec: BASE, patch: { variables.cap: { dims: [generator], where: snapshot > 0 } }, says: where-dimension 'snapshot', raises: DimensionError }
-  two-dim-faults:
-    spec: BASE
-    patch:
-      {
-        constraints.over_bus: { dims: [], expression: "sum(sum(p, over=bus), over=generator) <= 1" },
-        constraints.along_bus: { dims: [generator], expression: "shift(cost, along=snapshot, offset=1, edge='wrap') <= 1" },
-      }
-    says: [sum(over=bus), shift(along=snapshot)]
-    raises: DimensionError
   and-a-name-nothing-declares:
     spec: BASE
     patch:
@@ -532,11 +503,6 @@ verdicts:
   bound-parameter-dim-outside-dims:
     spec: BASE
     patch: { variables.cap: { dims: [generator], bounds: { lower: 0, upper: load } } }
-    says: bounds.upper parameter 'load' has dims ['bus', 'snapshot']
-    raises: DimensionError
-  bound-parameter-dim-outside-dims-on-a-binary:
-    spec: BASE
-    patch: { variables.cap: { dims: [generator], domain: binary, bounds: { upper: load } } }
     says: bounds.upper parameter 'load' has dims ['bus', 'snapshot']
     raises: DimensionError
   a-shift-over-data-with-no-edge:

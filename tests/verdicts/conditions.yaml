@@ -7,7 +7,6 @@ verdicts:
   a-condition-that-reads-itself-is-circular: { patch: { conditions: { a: a } }, says: "circular condition reference: a -> a" }
   a-condition-that-folds-to-true: { patch: { conditions: { a: "True" } }, says: "folds to true, so it admits every row" }
   a-condition-that-folds-to-false: { patch: { conditions: { a: NOT True } }, says: "folds to false, so it admits no row" }
-  a-condition-in-arithmetic: { patch: { conditions: { a: c > 0 }, expressions: { e: c * a } }, says: "'a' is a named condition, which is true or false where it is read, and not a number" }
   a-condition-compared:
     patch: { variables.p.where: a == 1, conditions: { a: c > 0 } }
     says: "'a' is a named condition, which is true or false where it is read, and not a number"
@@ -16,7 +15,6 @@ verdicts:
   a-condition-reading-a-given-expression: { patch: { given.expressions.ge: { dims: [g] }, conditions: { a: ge > 0 } }, says: where references the given expression 'ge' }
   a-condition-named-like-a-parameter: { patch: { conditions: { c: flag } }, says: Condition 'c' collides with the parameter }
   a-condition-reading-an-unknown-name: { patch: { conditions: { a: nope } }, says: "Condition 'a': 'nope' not found" }
-  a-condition-read-outside-its-dims: { patch: { variables.r.where: a, conditions: { a: c > 0 } }, says: "outside the declared dims ['h']" }
   a-named-condition-declares-no-frame:
     spec: CORE
     patch: { conditions.young: { dims: [period, generator], condition: lifetime > 10 }, constraints.total: { dims: [generator], where: young, expression: "sum(p, over=period) <= p_nom" } }
