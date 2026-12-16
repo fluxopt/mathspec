@@ -32,6 +32,13 @@ contract:
   a-count-at-least-zero: { where: "count(flag, over=g) >= 0", says: [holds at every coordinate, a count is never negative] }
   one-name-two-kinds: { patch: { parameters.p: { dims: [g] } }, says: Variable 'p' collides with the parameter }
   where-against-a-dimension: { patch: { variables.p.where: c > h }, says: [compares against dimension 'h', two dimensions cannot be compared] }
+  the-message-names-the-rewrite: { patch: { parameters.a b: { dims: [g] } }, says: ["'a b'", letter or an underscore] }
+  a-cubic-constraint: { patch: { constraints.cap: { dims: [g], expression: p * p * p <= c } }, says: [Constraint 'cap', this product is degree 3] }
+  a-variable-inside-arithmetic: { patch: { variables.p.where: c > 2 * q }, says: [one side names a variable, Test only parameters and dimension coordinates] }
+  arithmetic-over-numbers-alone: { patch: { variables.p.where: -(1 + 1) * 3 >= 0 }, says: compares two numbers }
+  a-count-against-a-fraction: { where: "count(flag, over=g) >= 2.5", says: a count is compared against a value that is not a literal whole number }
+  a-count-against-a-parameter: { where: "count(flag, over=g) >= k", says: a count is compared against a value that is not a literal whole number }
+  where-a-bare-dimension: { patch: { variables.p.where: g }, says: a bare dimension name is true at every coordinate }
 refusals:
   a-number-as-a-dimension: { patch: { objective: { expression: "sum(p, over=1)" } }, says: "sum(over=...) is not a name. Write a declared dimension, or a list of them" }
   a-dimension-named-twice: { patch: { objective: { expression: "sum(p, over=[generator, snapshot, generator])" } }, says: "sum(over=[generator, snapshot, generator]) names 'generator' twice" }
@@ -61,7 +68,6 @@ refusals:
   a-condition-compared: { where: (flag AND flag) > 0, says: "'flag AND flag' is a condition, which is true or false, and not a number" }
   a-misspelt-key-names-the-near-miss: { patch: { variables.p.boundz: { lower: 0 } }, says: [unknown key 'boundz', bounds] }
   a-width-that-is-an-expression: { patch: { objective: { expression: "sum(sum_back(p, along=g, window=2 * 1), over=g)" } }, says: sum_back(window=) takes a number or the name of an integer parameter }
-  the-message-names-the-rewrite: { patch: { parameters.a b: { dims: [g] } }, says: ["'a b'", letter or an underscore] }
   a-flag-on-a-number: { patch: { parameters.c.dtype: float, parameters.c.missing: true }, says: "missing: true on a float parameter, which takes a number" }
   a-number-on-a-flag: { patch: { parameters.c.dtype: bool, parameters.c.missing: 1 }, says: "missing: 1 on a bool parameter, which takes true or false" }
   a-flag-on-a-number-2:
@@ -70,7 +76,6 @@ refusals:
   a-label-as-a-value: { patch: { mappings.g.second: { dim: h, missing: h1 } }, says: "missing: h1 on a mapping" }
   a-flag-as-a-value: { patch: { mappings.g.second: { dim: h, missing: true } }, says: "missing: true on a mapping" }
   an-unknown-name-in-a-constraint: { patch: { constraints.cap: { dims: [g], expression: nope <= c } }, says: ["'nope' not found", Constraint 'cap'] }
-  a-cubic-constraint: { patch: { constraints.cap: { dims: [g], expression: p * p * p <= c } }, says: [Constraint 'cap', this product is degree 3] }
   a-variable-under-a-power: { patch: { objective: { expression: "sum(p ** 2, over=g)" } }, says: [The objective, "`**` has a variable in its base or exponent"] }
   a-coefficient-str: { patch: { parameters.a: { dims: [g], dtype: str }, constraints.cap: { dims: [g], expression: a * p <= c } }, says: "declared dtype: str" }
   a-coefficient-bool: { patch: { parameters.a: { dims: [g], dtype: bool }, constraints.cap: { dims: [g], expression: a * p <= c } }, says: "declared dtype: bool" }
@@ -84,9 +89,7 @@ refusals:
   a-position-against-a-name: { patch: { variables.p.where: position(g) == c }, says: compared against a value that is not a literal integer }
   a-position-with-a-kwarg-it-lacks: { patch: { variables.p.where: "position(g, edge=1) == 0" }, says: "this position() call is not of the form position(<dim>[, within=<dimension>[<column>]])" }
   a-position-by-a-list: { patch: { variables.p.where: "position(g, by=[lk, lk2]) == 0" }, says: "this position() call is not of the form position(<dim>[, within=<dimension>[<column>]])" }
-  a-variable-inside-arithmetic: { patch: { variables.p.where: c > 2 * q }, says: [one side names a variable, Test only parameters and dimension coordinates] }
   an-unknown-name-inside-arithmetic: { patch: { variables.p.where: c * nope > 0 }, says: "'nope' not found" }
-  arithmetic-over-numbers-alone: { patch: { variables.p.where: -(1 + 1) * 3 >= 0 }, says: compares two numbers }
   a-comparison-as-the-operand: { patch: { constraints.cap: { dims: [g], expression: "sum(p <= 1, over=g) <= k" } }, says: "'p <= 1' is a condition" }
   a-comparison-negated: { patch: { constraints.cap: { dims: [g], expression: not p <= c } }, says: "the constraint joins conditions with AND, OR or NOT" }
   arithmetic-under-a-connective: { where: flag AND (c + 1), says: "'c + 1' is a number" }
@@ -94,10 +97,7 @@ refusals:
   a-column-in-arithmetic: { where: "g[h] + 1 > 0", says: "g[h] names columns of a dimension" }
   a-count-on-the-right: { where: "2 <= count(flag, over=g)", says: count() is not alone on the left of its comparison }
   a-count-over-a-list-with-a-parameter: { where: "count(q, over=[g, c]) >= 1", says: ["count(<condition>, over=) is not a declared dimension", or a list of them] }
-  a-count-against-a-fraction: { where: "count(flag, over=g) >= 2.5", says: a count is compared against a value that is not a literal whole number }
-  a-count-against-a-parameter: { where: "count(flag, over=g) >= k", says: a count is compared against a value that is not a literal whole number }
   a-translation-by-a-parameter: { where: "shift(flag, along=g, offset=k)", says: "shift(<condition>, offset=) is not a literal whole number" }
-  where-a-bare-dimension: { patch: { variables.p.where: g }, says: a bare dimension name is true at every coordinate }
   a-mask-reading-a-bare-int-parameter-under-refused:
     patch: { parameters.n: { dims: [g], dtype: int }, conditions: { held: NOT n } }
     says: "'n' is declared dtype: int, and missing: refuses every missing row"

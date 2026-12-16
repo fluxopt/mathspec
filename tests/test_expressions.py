@@ -271,6 +271,230 @@ class TestContract:
             check_expression(small_expression(text), 'test', ceiling=2)
         assert fragment in str(exc.value)
 
+    @pytest.mark.parametrize(
+        ('text', 'tree'),
+        [
+            pytest.param(
+                'a + b * c',
+                BinaryOperatorNode('+', NameNode('a'), BinaryOperatorNode('*', NameNode('b'), NameNode('c'))),
+                id='multiplication-binds-tighter-than-addition',
+            ),
+            pytest.param(
+                '(a + b) * c',
+                BinaryOperatorNode('*', BinaryOperatorNode('+', NameNode('a'), NameNode('b')), NameNode('c')),
+                id='parentheses-override-precedence',
+            ),
+            pytest.param(
+                '-a ** 2',
+                UnaryOperatorNode('-', BinaryOperatorNode('**', NameNode('a'), NumberNode(2))),
+                id='a-negation-is-over-the-power-not-under-it',
+            ),
+            pytest.param(
+                '-a * b',
+                BinaryOperatorNode('*', UnaryOperatorNode('-', NameNode('a')), NameNode('b')),
+                id='a-negation-binds-tighter-than-a-product',
+            ),
+        ],
+    )
+    def test_precedence(self, text, tree):
+        assert parse(text) == tree
+
+    def test_and_binds_tighter_than_or(self):
+        assert parse('a OR b AND c') == OrNode(NameNode('a'), AndNode(NameNode('b'), NameNode('c')))
+
+    @pytest.mark.parametrize(
+        ('text', 'value'),
+        [
+            pytest.param('1e5', 1e5, id='a-bare-exponent'),
+            pytest.param('2.5E-3', 2.5e-3, id='an-upper-case-negative-exponent'),
+            pytest.param('1e+3', 1e3, id='a-signed-exponent'),
+            pytest.param('7.e2', 700.0, id='a-trailing-point-mantissa'),
+        ],
+    )
+    def test_scientific_notation_is_a_number(self, text, value):
+        assert parse(text) == NumberNode(value)
+        assert parse(f'p > {text}').right == NumberNode(value), 'a where side is the expression grammar'
+
+    @pytest.mark.parametrize(
+        'text',
+        [
+            pytest.param('p > 0AND q', id='a-word-after-a-number'),
+            pytest.param('p > 1.AND q', id='a-word-after-a-trailing-point'),
+            pytest.param('p > 1e5OR q', id='a-word-after-an-exponent'),
+            pytest.param('2x <= c', id='a-name-after-a-number'),
+            pytest.param('12abc', id='a-name-after-two-digits'),
+        ],
+    )
+    def test_a_number_is_not_written_against_a_name(self, text):
+        with pytest.raises(SchemaError, match='Write a space or an operator between them'):
+            parse(text)
+
+    def test_a_keyword_given_twice_is_refused(self):
+        with pytest.raises(SchemaError, match='sum\\(over=\\) is given twice'):
+            parse('sum(p, over=snapshot, over=generator)')
+
+    @pytest.mark.parametrize(
+        ('text', 'label'),
+        [
+            pytest.param(r"shift(p, edge='\xa2')", 'xa2', id='a-hex-escape-is-not-decoded'),
+            pytest.param(r"shift(p, edge='\0')", '0', id='a-nul-escape-is-not-decoded'),
+            pytest.param(r"shift(p, edge='a\tb')", 'a\tb', id='a-tab-escape-is-a-tab'),
+            pytest.param("shift(p,  edge='a\tb')", 'a\tb', id='a-tab-is-a-tab-wherever-it-stands'),
+            pytest.param(r"shift(p, edge='it\'s')", "it's", id='an-expression-label-escapes-its-quote'),
+            pytest.param(r"x == 'it\'s'", "it's", id='a-where-label-escapes-its-quote'),
+            pytest.param(r"shift(q, edge='it\'s') > 0", "it's", id='and-so-does-one-in-an-arithmetic-call'),
+        ],
+    )
+    def test_a_quoted_label_reads_its_escapes_as_the_reference_states(self, text, label):
+        """Numeric escapes decoded as pyparsing's f-string bug decoded them (#1039), a label took an escape in a where string and none in an expression (#1042), and a tab became spaces to the next tab stop (#1044)."""
+        found = [node.value for node in nodes(parse(text)) if isinstance(node, KeywordNode)]
+        assert found == [label], f'{text} holds the label {label!r}'
+
+    @pytest.mark.parametrize(
+        ('text', 'tree'),
+        [
+            pytest.param(
+                '(ends[bus0]) == 1', ComparisonNode('==', ColumnsNode('ends', ('bus0',)), NumberNode(1)), id='a-column'
+            ),
+            pytest.param("g == ('wind')", ComparisonNode('==', NameNode('g'), KeywordNode('wind')), id='a-label'),
+            pytest.param('NOT (NOT a)', NotNode(NotNode(NameNode('a'))), id='a-negation'),
+        ],
+    )
+    def test_parentheses_group_any_term(self, text, tree):
+        assert parse(text) == tree, 'the parentheses leave no node'
+
+    def test_parentheses_cost_no_depth(self):
+        """Sixty redundant parentheses were refused as nesting past 100 levels, when pyparsing ran out of stack (#1041)."""
+        assert parse('(' * 5000 + 'x' + ')' * 5000) == NameNode('x'), (
+            'five thousand parentheses around a name are the name'
+        )
+
+    @pytest.mark.parametrize(
+        'text',
+        [
+            pytest.param(' + '.join(['x'] * 400), id='a-long-chain-of-terms'),
+            pytest.param(' AND '.join(['p'] * 400), id='a-long-chain-of-conditions'),
+        ],
+    )
+    def test_a_tree_too_deep_to_walk_is_refused_with_its_rewrite(self, text):
+        with pytest.raises(SchemaError) as caught:
+            parse(text)
+        message = str(caught.value)
+        assert 'nests 400 deep, past the 100 levels' in message, 'the refusal names the depth and the limit'
+        assert 'name a part of it under expressions: or conditions:' in message, 'and the rewrite that avoids it'
+
+    def test_a_name_may_open_with_an_underscore(self):
+        """`expressions.md` said a name opens with a letter while the schema and the grammar both admitted `_`, so the page refused what the language accepts."""
+        spec = to_spec(
+            varied(
+                DISPATCH_MODEL, **{'parameters._reserve': {'dims': ['generator']}, 'variables.p.where': '_reserve > 0'}
+            )
+        )
+
+        assert '_reserve' in spec.parameters, 'a leading underscore is a name, as NAME and the schema both say'
+
+    @pytest.mark.parametrize(
+        'text',
+        [
+            pytest.param('p * q', id='one-product'),
+            pytest.param('sum(p * q, over=g)', id='multiplied-before-reducing'),
+            pytest.param('sum(p, over=g) * q', id='one-multi-term-factor'),
+            pytest.param('(p + q) * c * p', id='a-sum-against-one-term'),
+            pytest.param('p * q / c', id='a-quadratic-over-a-parameter'),
+            pytest.param('p * r * c', id='a-broadcast-product-of-disjoint-dims'),
+            pytest.param('at(r, by=g[h]) * at(r, by=g[h])', id='two-lookups-are-one-term-each'),
+        ],
+    )
+    def test_the_objective_takes_degree_two(self, text):
+        check_expression(small_expression(text), 'test', ceiling=2)
+
+    @pytest.mark.parametrize(
+        'text',
+        [
+            pytest.param('p * c', id='a-parameter-coefficient'),
+            pytest.param('c * k * p', id='two-coefficients'),
+            pytest.param('p / c', id='a-parameter-divisor'),
+            pytest.param('c ** 2', id='a-power-over-parameters'),
+            pytest.param('k ** c', id='a-parameter-exponent'),
+            pytest.param('sum(p * c, over=g)', id='a-reduction-of-affine-terms'),
+            pytest.param('p + q', id='a-sum-of-variables'),
+            pytest.param('p * (c + 1) ** 2', id='a-sum-as-a-base'),
+            pytest.param('p * k ** (c + 1)', id='a-sum-as-an-exponent'),
+            pytest.param('p / (c + 1)', id='a-divisor-that-adds'),
+            pytest.param('p / sum(c + k, over=g)', id='an-addition-under-a-reduction-divisor'),
+        ],
+    )
+    def test_an_affine_expression_passes_everywhere(self, text):
+        check_expression(small_expression(text), 'test', ceiling=1)
+
+    @pytest.mark.parametrize(
+        ('patch', 'where'),
+        [
+            pytest.param({}, 'c <= 0.5 * k', id='arithmetic-on-a-side'),
+            pytest.param({}, 'c / (k + 1) > 0', id='a-divisor-that-adds'),
+            pytest.param({}, '(1 + k) ** c > 1', id='a-base-that-adds'),
+            pytest.param({}, 'c > k', id='two-parameters'),
+            pytest.param({}, '2 < c', id='a-literal-on-the-left'),
+            pytest.param({'macros.half': {'args': ['x'], 'template': 'x / 2'}}, 'c <= half(k)', id='a-macro'),
+            pytest.param({'expressions.e': 'c * 2'}, 'e > 0', id='a-named-expression-on-the-left'),
+            pytest.param({'expressions.e': 'c * 2'}, 'k < e', id='a-named-expression-on-the-right'),
+            pytest.param({'parameters.d': {'dims': ['h']}}, 'c <= at(d, by=g[h])', id='a-lookup-through-a-mapping'),
+            pytest.param(
+                {}, 'c - shift(c, along=g, offset=1, edge=0) <= k AND position(g) > 0', id='a-translation-with-its-edge'
+            ),
+        ],
+    )
+    def test_a_where_comparing_expressions_loads(self, patch, where):
+        spec = small_spec(**patch, **{'variables.p.where': where})
+        assert spec.variables['p'].where == where
+
+    @pytest.mark.parametrize(
+        ('text', 'op', 'right', 'kwargs'),
+        [
+            ('position(snapshot) == 0', '==', NumberNode(0), {}),
+            ('position(snapshot) != 0', '!=', NumberNode(0), {}),
+            ('position(snapshot) > 0', '>', NumberNode(0), {}),
+            ('position(snapshot) <= -2', '<=', UnaryOperatorNode('-', NumberNode(2)), {}),
+            ('position(snapshot) == -1', '==', UnaryOperatorNode('-', NumberNode(1)), {}),
+            (
+                'position(snapshot, within=period_of[a]) == 0',
+                '==',
+                NumberNode(0),
+                {'within': ColumnsNode('period_of', ('a',))},
+            ),
+            (
+                'position(snapshot, within=period_of[a, b]) == 0',
+                '==',
+                NumberNode(0),
+                {'within': ColumnsNode('period_of', ('a', 'b'))},
+            ),
+        ],
+        ids=[
+            'first',
+            'not first',
+            'after the first',
+            'band from the back',
+            'last',
+            'grouped',
+            'grouped within columns',
+        ],
+    )
+    def test_position_is_a_call_on_the_left_hand_side(self, text, op, right, kwargs):
+        """`position(dim)` is the left-hand side, so every comparator reads one way (#32), and it arrives as the call the expression grammar builds; what its arguments may be is resolution's to say."""
+        node = parse(text)
+        assert isinstance(node, ComparisonNode)
+        assert node.left == FunctionCallNode('position', (NameNode('snapshot'),), kwargs)
+        assert node.op == op
+        assert node.right == right
+
+    def test_an_unreferenced_nonlinear_entry_loads_and_is_reported(self):
+        """A nonlinear entry nothing reads is accepted, printed, and not in the math — the deliberate cost of checking degree where the math reads."""
+        model = varied(SMALL_MODEL, expressions={'lcoe': 'c / sum(p)'})
+        assert to_spec(model).program.expressions['lcoe'].in_math is False, (
+            'the unread nonlinear body loads rather than being refused, and nothing in the math reads it'
+        )
+        assert 'lcoe' in to_markdown(model), 'and the page prints it, under its own name'
+
 
 class TestRefusals:
     def test_a_parsed_node_pickles_and_stays_frozen(self):
@@ -293,24 +517,6 @@ class TestRefusals:
     )
     def test_a_parse_failure_names_the_rewrite(self, text, rewrite):
         with pytest.raises(SchemaError, match=rewrite):
-            parse(text)
-
-    def test_a_keyword_given_twice_is_refused(self):
-        with pytest.raises(SchemaError, match='sum\\(over=\\) is given twice'):
-            parse('sum(p, over=snapshot, over=generator)')
-
-    @pytest.mark.parametrize(
-        'text',
-        [
-            pytest.param('p > 0AND q', id='a-word-after-a-number'),
-            pytest.param('p > 1.AND q', id='a-word-after-a-trailing-point'),
-            pytest.param('p > 1e5OR q', id='a-word-after-an-exponent'),
-            pytest.param('2x <= c', id='a-name-after-a-number'),
-            pytest.param('12abc', id='a-name-after-two-digits'),
-        ],
-    )
-    def test_a_number_is_not_written_against_a_name(self, text):
-        with pytest.raises(SchemaError, match='Write a space or an operator between them'):
             parse(text)
 
     def test_not_takes_one_comparison(self):
@@ -349,20 +555,6 @@ class TestRefusals:
         for _ in range(2):
             with pytest.raises(SchemaError, match=r"power is written '\*\*'"):
                 parse('p ^ 2')
-
-    @pytest.mark.parametrize(
-        'text',
-        [
-            pytest.param(' + '.join(['x'] * 400), id='a-long-chain-of-terms'),
-            pytest.param(' AND '.join(['p'] * 400), id='a-long-chain-of-conditions'),
-        ],
-    )
-    def test_a_tree_too_deep_to_walk_is_refused_with_its_rewrite(self, text):
-        with pytest.raises(SchemaError) as caught:
-            parse(text)
-        message = str(caught.value)
-        assert 'nests 400 deep, past the 100 levels' in message, 'the refusal names the depth and the limit'
-        assert 'name a part of it under expressions: or conditions:' in message, 'and the rewrite that avoids it'
 
     def test_the_strings_reach_both_trees_and_refusals(self):
         count: Counter[tuple[Grammar, bool]] = Counter()
@@ -471,34 +663,6 @@ class TestEdgeCases:
         assert _loads_as_a_dimension(text) is expected, f'{text!r}: is_name and to_spec part'
 
     @pytest.mark.parametrize(
-        ('text', 'tree'),
-        [
-            pytest.param(
-                'a + b * c',
-                BinaryOperatorNode('+', NameNode('a'), BinaryOperatorNode('*', NameNode('b'), NameNode('c'))),
-                id='multiplication-binds-tighter-than-addition',
-            ),
-            pytest.param(
-                '(a + b) * c',
-                BinaryOperatorNode('*', BinaryOperatorNode('+', NameNode('a'), NameNode('b')), NameNode('c')),
-                id='parentheses-override-precedence',
-            ),
-            pytest.param(
-                '-a ** 2',
-                UnaryOperatorNode('-', BinaryOperatorNode('**', NameNode('a'), NumberNode(2))),
-                id='a-negation-is-over-the-power-not-under-it',
-            ),
-            pytest.param(
-                '-a * b',
-                BinaryOperatorNode('*', UnaryOperatorNode('-', NameNode('a')), NameNode('b')),
-                id='a-negation-binds-tighter-than-a-product',
-            ),
-        ],
-    )
-    def test_precedence(self, text, tree):
-        assert parse(text) == tree
-
-    @pytest.mark.parametrize(
         ('rewrite', 'error', 'match'),
         [
             pytest.param(
@@ -546,9 +710,6 @@ class TestEdgeCases:
         with pytest.raises(SchemaError, match=rewrite):
             parse(text)
 
-    def test_and_binds_tighter_than_or(self):
-        assert parse('a OR b AND c') == OrNode(NameNode('a'), AndNode(NameNode('b'), NameNode('c')))
-
     @pytest.mark.parametrize(
         ('condition', 'expected'),
         [
@@ -585,45 +746,6 @@ class TestEdgeCases:
         assert parse('ends[bus0] != ends[bus1]') == ComparisonNode(
             '!=', ColumnsNode('ends', ('bus0',)), ColumnsNode('ends', ('bus1',))
         )
-
-    @pytest.mark.parametrize(
-        ('text', 'op', 'right', 'kwargs'),
-        [
-            ('position(snapshot) == 0', '==', NumberNode(0), {}),
-            ('position(snapshot) != 0', '!=', NumberNode(0), {}),
-            ('position(snapshot) > 0', '>', NumberNode(0), {}),
-            ('position(snapshot) <= -2', '<=', UnaryOperatorNode('-', NumberNode(2)), {}),
-            ('position(snapshot) == -1', '==', UnaryOperatorNode('-', NumberNode(1)), {}),
-            (
-                'position(snapshot, within=period_of[a]) == 0',
-                '==',
-                NumberNode(0),
-                {'within': ColumnsNode('period_of', ('a',))},
-            ),
-            (
-                'position(snapshot, within=period_of[a, b]) == 0',
-                '==',
-                NumberNode(0),
-                {'within': ColumnsNode('period_of', ('a', 'b'))},
-            ),
-        ],
-        ids=[
-            'first',
-            'not first',
-            'after the first',
-            'band from the back',
-            'last',
-            'grouped',
-            'grouped within columns',
-        ],
-    )
-    def test_position_is_a_call_on_the_left_hand_side(self, text, op, right, kwargs):
-        """`position(dim)` is the left-hand side, so every comparator reads one way (#32), and it arrives as the call the expression grammar builds; what its arguments may be is resolution's to say."""
-        node = parse(text)
-        assert isinstance(node, ComparisonNode)
-        assert node.left == FunctionCallNode('position', (NameNode('snapshot'),), kwargs)
-        assert node.op == op
-        assert node.right == right
 
     def test_a_bracketed_condition_is_still_a_condition(self):
         assert isinstance(parse('(a > 0) AND b'), AndNode)
@@ -673,35 +795,12 @@ class TestEdgeCases:
             parse(text)
 
     @pytest.mark.parametrize(
-        ('text', 'label'),
-        [
-            pytest.param(r"shift(p, edge='\xa2')", 'xa2', id='a-hex-escape-is-not-decoded'),
-            pytest.param(r"shift(p, edge='\0')", '0', id='a-nul-escape-is-not-decoded'),
-            pytest.param(r"shift(p, edge='a\tb')", 'a\tb', id='a-tab-escape-is-a-tab'),
-            pytest.param("shift(p,  edge='a\tb')", 'a\tb', id='a-tab-is-a-tab-wherever-it-stands'),
-            pytest.param(r"shift(p, edge='it\'s')", "it's", id='an-expression-label-escapes-its-quote'),
-            pytest.param(r"x == 'it\'s'", "it's", id='a-where-label-escapes-its-quote'),
-            pytest.param(r"shift(q, edge='it\'s') > 0", "it's", id='and-so-does-one-in-an-arithmetic-call'),
-        ],
-    )
-    def test_a_quoted_label_reads_its_escapes_as_the_reference_states(self, text, label):
-        """Numeric escapes decoded as pyparsing's f-string bug decoded them (#1039), a label took an escape in a where string and none in an expression (#1042), and a tab became spaces to the next tab stop (#1044)."""
-        found = [node.value for node in nodes(parse(text)) if isinstance(node, KeywordNode)]
-        assert found == [label], f'{text} holds the label {label!r}'
-
-    @pytest.mark.parametrize(
         'label', ["it's", 'a\\b', 'a\tb', 'two\nlines', ''], ids=['quote', 'backslash', 'tab', 'newline', 'empty']
     )
     def test_a_label_prints_as_text_that_reads_back_as_the_label(self, label):
         printed = str(KeywordNode(label))
         assert parse(f'x == {printed}') == ComparisonNode('==', NameNode('x'), KeywordNode(label)), (
             f'{label!r} printed as {printed}, which reads back as another label'
-        )
-
-    def test_parentheses_cost_no_depth(self):
-        """Sixty redundant parentheses were refused as nesting past 100 levels, when pyparsing ran out of stack (#1041)."""
-        assert parse('(' * 5000 + 'x' + ')' * 5000) == NameNode('x'), (
-            'five thousand parentheses around a name are the name'
         )
 
     def test_every_string_in_the_examples_reads_as_the_oracle_reads_it(self):
@@ -768,27 +867,6 @@ class TestEdgeCases:
         spec = small_spec(**{'variables.p.where': 'c > -1 AND c < 10'})
         assert spec.variables['p'].where == 'c > -1 AND c < 10'
 
-    @pytest.mark.parametrize(
-        ('patch', 'where'),
-        [
-            pytest.param({}, 'c <= 0.5 * k', id='arithmetic-on-a-side'),
-            pytest.param({}, 'c / (k + 1) > 0', id='a-divisor-that-adds'),
-            pytest.param({}, '(1 + k) ** c > 1', id='a-base-that-adds'),
-            pytest.param({}, 'c > k', id='two-parameters'),
-            pytest.param({}, '2 < c', id='a-literal-on-the-left'),
-            pytest.param({'macros.half': {'args': ['x'], 'template': 'x / 2'}}, 'c <= half(k)', id='a-macro'),
-            pytest.param({'expressions.e': 'c * 2'}, 'e > 0', id='a-named-expression-on-the-left'),
-            pytest.param({'expressions.e': 'c * 2'}, 'k < e', id='a-named-expression-on-the-right'),
-            pytest.param({'parameters.d': {'dims': ['h']}}, 'c <= at(d, by=g[h])', id='a-lookup-through-a-mapping'),
-            pytest.param(
-                {}, 'c - shift(c, along=g, offset=1, edge=0) <= k AND position(g) > 0', id='a-translation-with-its-edge'
-            ),
-        ],
-    )
-    def test_a_where_comparing_expressions_loads(self, patch, where):
-        spec = small_spec(**patch, **{'variables.p.where': where})
-        assert spec.variables['p'].where == where
-
     def test_a_count_over_a_list_reduces_every_dim_in_it_away(self):
         mask = where_of('count(q, over=[h, g]) >= 1', Namespace(small_spec()), 'probe')
         assert mask is not None
@@ -812,25 +890,6 @@ class TestEdgeCases:
         assert spec.program.variables['p'].upper is not None, 'the bound reads the parameter'
 
     @pytest.mark.parametrize(
-        'text',
-        [
-            pytest.param('p * c', id='a-parameter-coefficient'),
-            pytest.param('c * k * p', id='two-coefficients'),
-            pytest.param('p / c', id='a-parameter-divisor'),
-            pytest.param('c ** 2', id='a-power-over-parameters'),
-            pytest.param('k ** c', id='a-parameter-exponent'),
-            pytest.param('sum(p * c, over=g)', id='a-reduction-of-affine-terms'),
-            pytest.param('p + q', id='a-sum-of-variables'),
-            pytest.param('p * (c + 1) ** 2', id='a-sum-as-a-base'),
-            pytest.param('p * k ** (c + 1)', id='a-sum-as-an-exponent'),
-            pytest.param('p / (c + 1)', id='a-divisor-that-adds'),
-            pytest.param('p / sum(c + k, over=g)', id='an-addition-under-a-reduction-divisor'),
-        ],
-    )
-    def test_an_affine_expression_passes_everywhere(self, text):
-        check_expression(small_expression(text), 'test', ceiling=1)
-
-    @pytest.mark.parametrize(
         ('expression', 'text'),
         [
             pytest.param('p - c * p', 'p - (c * p)', id='a-difference'),
@@ -852,21 +911,6 @@ class TestEdgeCases:
     def test_an_operand_is_spelled_as_a_file_writes_it(self, expression: str, text: str):
         model: dict[str, Any] = varied(SMALL_MODEL, **{'expressions.e': expression})
         assert spelled(to_spec(model).program.expressions['e'].expression) == text
-
-    @pytest.mark.parametrize(
-        'text',
-        [
-            pytest.param('p * q', id='one-product'),
-            pytest.param('sum(p * q, over=g)', id='multiplied-before-reducing'),
-            pytest.param('sum(p, over=g) * q', id='one-multi-term-factor'),
-            pytest.param('(p + q) * c * p', id='a-sum-against-one-term'),
-            pytest.param('p * q / c', id='a-quadratic-over-a-parameter'),
-            pytest.param('p * r * c', id='a-broadcast-product-of-disjoint-dims'),
-            pytest.param('at(r, by=g[h]) * at(r, by=g[h])', id='two-lookups-are-one-term-each'),
-        ],
-    )
-    def test_the_objective_takes_degree_two(self, text):
-        check_expression(small_expression(text), 'test', ceiling=2)
 
     def test_a_dual_carries_no_variable(self):
         """A dual is data read after the solve, so it is not a variable term."""
@@ -984,32 +1028,6 @@ class TestEdgeCases:
         """What a term may be where it stands is not the grammar's to say."""
         assert parse(text) == tree, 'the tree says what was written'
 
-    @pytest.mark.parametrize(
-        ('text', 'tree'),
-        [
-            pytest.param(
-                '(ends[bus0]) == 1', ComparisonNode('==', ColumnsNode('ends', ('bus0',)), NumberNode(1)), id='a-column'
-            ),
-            pytest.param("g == ('wind')", ComparisonNode('==', NameNode('g'), KeywordNode('wind')), id='a-label'),
-            pytest.param('NOT (NOT a)', NotNode(NotNode(NameNode('a'))), id='a-negation'),
-        ],
-    )
-    def test_parentheses_group_any_term(self, text, tree):
-        assert parse(text) == tree, 'the parentheses leave no node'
-
-    @pytest.mark.parametrize(
-        ('text', 'value'),
-        [
-            pytest.param('1e5', 1e5, id='a-bare-exponent'),
-            pytest.param('2.5E-3', 2.5e-3, id='an-upper-case-negative-exponent'),
-            pytest.param('1e+3', 1e3, id='a-signed-exponent'),
-            pytest.param('7.e2', 700.0, id='a-trailing-point-mantissa'),
-        ],
-    )
-    def test_scientific_notation_is_a_number(self, text, value):
-        assert parse(text) == NumberNode(value)
-        assert parse(f'p > {text}').right == NumberNode(value), 'a where side is the expression grammar'
-
     @pytest.mark.parametrize('name', ['inflow', 'influx', 'infeed', 'infrastructure', 'inf_max'])
     def test_a_name_may_begin_with_inf(self, name):
         """`Literal('inf')` matched a prefix, so `inflow` parsed as `inf` and failed on `low`."""
@@ -1120,14 +1138,6 @@ class TestEdgeCases:
         tree = parse(text)
         assert parse(str(tree)) == tree, f'`{text}` printed as `{tree}`, which is a different tree'
 
-    def test_an_unreferenced_nonlinear_entry_loads_and_is_reported(self):
-        """A nonlinear entry nothing reads is accepted, printed, and not in the math — the deliberate cost of checking degree where the math reads."""
-        model = varied(SMALL_MODEL, expressions={'lcoe': 'c / sum(p)'})
-        assert to_spec(model).program.expressions['lcoe'].in_math is False, (
-            'the unread nonlinear body loads rather than being refused, and nothing in the math reads it'
-        )
-        assert 'lcoe' in to_markdown(model), 'and the page prints it, under its own name'
-
     @pytest.mark.parametrize(
         ('mask', 'position', 'by'),
         [
@@ -1147,16 +1157,6 @@ class TestEdgeCases:
 
     def test_a_number_is_read_as_the_expression_it_writes(self):
         assert small_spec(**{'expressions.always': {'expression': 1}}).expressions['always'].expression == '1'
-
-    def test_a_name_may_open_with_an_underscore(self):
-        """`expressions.md` said a name opens with a letter while the schema and the grammar both admitted `_`, so the page refused what the language accepts."""
-        spec = to_spec(
-            varied(
-                DISPATCH_MODEL, **{'parameters._reserve': {'dims': ['generator']}, 'variables.p.where': '_reserve > 0'}
-            )
-        )
-
-        assert '_reserve' in spec.parameters, 'a leading underscore is a name, as NAME and the schema both say'
 
     @pytest.mark.parametrize('fmt', FORMATS)
     def test_the_legend_lists_the_reading_of_each_label(self, fmt: FormatName):
