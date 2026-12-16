@@ -126,10 +126,14 @@ class TestContract:
         )
 
     def test_a_lookup_carries_the_whole_key_and_what_the_operand_brings_beside_it(self):
-        assert dims_of('at(zone_load, by=generator[zone])') == {'generator', 'snapshot'}
+        assert dims_of('at(zone_load, by=generator[zone])') == {'generator', 'snapshot'}, (
+            'the lookup is over the key of the mapping and the dims of its operand beside the column it reads'
+        )
 
     def test_a_sum_joins_on_a_key_column_and_a_value_column_together(self):
-        assert dims_of('sum(p * load, over=[generator, bus], by=generator[zone])') == {'snapshot', 'zone'}
+        assert dims_of('sum(p * load, over=[generator, bus], by=generator[zone])') == {'snapshot', 'zone'}, (
+            'the summed dims go, and the grouping column comes in'
+        )
 
     @pytest.mark.parametrize(
         ('where', 'dims', 'reads', 'shown'),
@@ -239,7 +243,9 @@ class TestEdgeCases:
     def test_a_value_column_added_to_a_mapping_changes_no_call(self):
         wider = {'mappings.snapshot.rep': {'dim': 'snapshot'}, 'mappings.snapshot.alt': {'dim': 'snapshot'}}
         before = dims_of('sum(p, over=snapshot, by=snapshot[rep])')
-        assert dims_with('sum(p, over=snapshot, by=snapshot[rep])', **wider) == before == {'snapshot', 'generator'}
+        assert dims_with('sum(p, over=snapshot, by=snapshot[rep])', **wider) == before == {'snapshot', 'generator'}, (
+            'a second value column leaves a call that names the first as it was'
+        )
         assert dims_with('sum(p, over=snapshot, by=snapshot[alt])', **wider) == before, (
             'the new column is grouped by where it is named'
         )

@@ -319,7 +319,9 @@ class TestContract:
             },
             'variables': {'x': {'dims': ['supply', 'demand']}},
         }
-        assert to_spec(model).program.variables['x'].dims == ('demand', 'supply')
+        assert to_spec(model).program.variables['x'].dims == ('demand', 'supply'), (
+            'a variable over two tuple dimensions is over both, sorted by name'
+        )
         assert [note.subject for note in advice(model) if note.kind == 'never-an-axis'] == [], (
             'x reaches each member, and each alias the dimension it aliases'
         )
@@ -841,7 +843,9 @@ class TestEdgeCases:
     def test_a_dual_carries_the_constraints_own_frame(self):
         """`dual(c)` is a row dual at every coordinate of the constraint's declared `dims`."""
         s = base_spec()
-        assert dims_with('dual(balance)') == frozenset(s.constraints['balance'].dims) == {'snapshot', 'bus'}
+        assert dims_with('dual(balance)') == frozenset(s.constraints['balance'].dims) == {'snapshot', 'bus'}, (
+            'the dual is over the dims the constraint declares'
+        )
 
     @pytest.mark.parametrize(
         ('condition', 'expected'),
