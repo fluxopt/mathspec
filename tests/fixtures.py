@@ -25,10 +25,6 @@ from mathspec.errors import LanguageError
 
 EXAMPLES = Path(__file__).resolve().parent.parent / 'examples'
 
-OPERATOR_PROBES = sorted((EXAMPLES / 'operators').glob('*.yaml'))
-"""One construct per file; `tools/spec_math.py` renders the operator reference
-from the same directory, so a probe added for the page is swept here too."""
-
 SPECS = [path for path in sorted(EXAMPLES.rglob('*.yaml')) if not {'symbols', 'variants'} & set(path.parts)]
 """Every spec in the repository, the operator probes included. The symbol
 tables under `examples/symbols/` and the patches under a `variants/` folder
@@ -79,43 +75,6 @@ def varied(base: dict[str, Any], **patch: Any) -> dict[str, Any]:
             node = node.setdefault(key, {})
         node[leaf] = value
     return raw
-
-
-def sets_reversed(data: Any) -> Any:
-    """*data* with every list or mapping that names a set reversed, at any depth."""
-    if isinstance(data, list):
-        return [sets_reversed(item) for item in data]
-    if not isinstance(data, dict):
-        return data
-    return {key: _reversed_under(key, value) for key, value in data.items()}
-
-
-def _reversed_under(key: str, value: Any) -> Any:
-    """*value* reversed where *key* names a set, else searched on."""
-    if key in ('dims', 'one_of', 'kwargs'):
-        return _reversed(value)
-    return sets_reversed(value)
-
-
-def entries_reversed(data: dict[str, Any]) -> dict[str, Any]:
-    """*data* with the entries of every section, and of each kind under ``given:``, in reverse order."""
-
-    def backwards(section: Any) -> Any:
-        return dict(reversed(section.items())) if isinstance(section, dict) else section
-
-    return {
-        key: {kind: backwards(entries) for kind, entries in value.items()} if key == 'given' else backwards(value)
-        for key, value in data.items()
-    }
-
-
-def _reversed(value: Any) -> Any:
-    """A list or a mapping in reverse order, and anything else as it is."""
-    if isinstance(value, list):
-        return value[::-1]
-    if isinstance(value, dict):
-        return dict(reversed(value.items()))
-    return value
 
 
 def section(markdown: str, title: str) -> str:
@@ -458,9 +417,6 @@ def probe_constraint(expression: str, dims: list[str]) -> dict[str, Any]:
 H_LABELS = {'dimensions.h.one_of': ['north', 'south']}
 """The labels of `h`, which a `fill:` is checked against."""
 
-MISSING_BY_H = {'by': 'g[h]', 'fill': {'north': 0, 'south': -1}, 'otherwise': 1}
-"""A `missing:` read by `g[h]`, with a value per label of `h`."""
-
 
 LOOKUPS: dict[str, Any] = varied(
     FLAT,
@@ -472,15 +428,6 @@ LOOKUPS: dict[str, Any] = varied(
     },
 )
 """`FLAT` with operands over a member of `connection`, over both, and over none."""
-
-
-def lookup_cases(first: str, second: str) -> dict[str, Any]:
-    """`LOOKUPS` with an expression of two cases: one reads *first* through `connection[bus]`, one holds *second*."""
-    cases = {
-        'a': {'when': f'at({first}, by=connection[bus])', 'expression': 'flow'},
-        'b': {'when': second, 'expression': '2 * flow'},
-    }
-    return varied(LOOKUPS, **{'expressions.e': {'dims': PAIRS, 'cases': cases, 'otherwise': '0'}})
 
 
 def flat_probe(expression: str, dims: list[str], **keys: Any) -> dict[str, Any]:
