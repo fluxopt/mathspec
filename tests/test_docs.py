@@ -32,9 +32,6 @@ if TYPE_CHECKING:
 
 ROOT = Path(__file__).resolve().parent.parent
 
-#: Every committed page a generator writes: how to re-render it, and which
-#: tool rewrites it. Adding a generator means adding a row here, which
-#: `test_every_generator_is_asked` is what says out loud.
 GENERATED: list[tuple[str, Path, Callable[[str], str], str]] = [
     *(
         (f'gallery:{name}', gallery.PAGES / name, partial(gallery.rendered, name), 'gallery')
@@ -47,6 +44,9 @@ GENERATED: list[tuple[str, Path, Callable[[str], str], str]] = [
     ('expansion', expansion_math.PAGE, expansion_math.rendered_page, 'expansion_math'),
     ('grammar', grammar.PAGE, grammar.rendered, 'grammar'),
 ]
+"""Every committed page a generator writes: how to re-render it, and which
+tool rewrites it. Adding a generator means adding a row here, which
+`test_every_generator_is_asked` is what says out loud."""
 
 
 @pytest.mark.parametrize(('path', 'render', 'tool'), [row[1:] for row in GENERATED], ids=[row[0] for row in GENERATED])
@@ -130,9 +130,9 @@ def test_the_published_grammar_spells_a_name_the_way_the_code_reads_one():
     )
 
 
-#: A math span as the typesetter prints it for GitHub — a fence, which may be
-#: indented inside a tab or a list, and the verbatim inline pair.
 _FENCED_MATH = re.compile(r'^[ \t]*```math$', re.MULTILINE)
+"""A math span as the typesetter prints it for GitHub — a fence, which may be
+indented inside a tab or a list, and the verbatim inline pair."""
 _INLINE_MATH = re.compile(r'\$`[^`\n]+`\$')
 
 
@@ -244,13 +244,13 @@ def test_every_page_under_docs_has_a_nav_entry():
     )
 
 
-#: The API pages, by the module each renders. `mathspec._typesetting` has no
-#: page of its own: `mathspec` re-exports what a consumer calls from it.
 API_PAGES = {
     'mathspec': Path('docs') / 'reference' / 'api.md',
     'mathspec.spec': Path('docs') / 'reference' / 'spec.md',
     'mathspec.program': Path('docs') / 'reference' / 'program.md',
 }
+"""The API pages, by the module each renders. `mathspec._typesetting` has no
+page of its own: `mathspec` re-exports what a consumer calls from it."""
 
 
 def _targets(page: Path) -> list[str]:
@@ -290,8 +290,8 @@ def test_every_api_entry_renders_the_object_python_would_import():
     assert wrong == [], f'an API entry renders a module where Python imports something else: {wrong}'
 
 
-#: A Sphinx role, which mkdocstrings prints as it stands.
 SPHINX_ROLE = re.compile(r':(?:func|class|meth|attr|mod|data|exc|obj):`')
+"""A Sphinx role, which mkdocstrings prints as it stands."""
 
 
 def test_no_docstring_links_with_a_sphinx_role():
@@ -307,18 +307,18 @@ def test_no_docstring_links_with_a_sphinx_role():
 TUTORIALS = Path(__file__).resolve().parent.parent / 'docs' / 'tutorials'
 PAGES = ['first-spec.md', 'storage.md', 'several-files.md']
 
-#: A fenced block at the start of a line, with its language and its title.
 FENCE = re.compile(r'^```(\w+)(?: title="([^"]+)")?\n(.*?)^```$', re.MULTILINE | re.DOTALL)
-#: A rendered output: an admonition whose indented body is what the step printed.
+"""A fenced block at the start of a line, with its language and its title."""
 RENDERED = re.compile(r'^!!! example "Rendered output"\n\n((?:    .*\n|\n)+)', re.MULTILINE)
-#: A top-level key of a YAML file, with every line under it.
+"""A rendered output: an admonition whose indented body is what the step printed."""
 SECTION = re.compile(r'^(\w+):.*?(?=^\w|\Z)', re.MULTILINE | re.DOTALL)
-#: One tab of a "Command line" / "Python" pair, with the fence it holds.
+"""A top-level key of a YAML file, with every line under it."""
 TAB = re.compile(r'^=== "(?:Command line|Python)"\n\n    ```(bash|python)\n(.*?)^    ```$', re.MULTILINE | re.DOTALL)
-#: A fenced step indented into an admonition or a tab.
+"""One tab of a "Command line" / "Python" pair, with the fence it holds."""
 INDENTED = re.compile(r'^[ \t]+```(?:yaml|bash|python)', re.MULTILINE)
-#: The title of a step that is one tab of a pair.
+"""A fenced step indented into an admonition or a tab."""
 PAIRED = 'tab'
+"""The title of a step that is one tab of a pair."""
 
 
 def _steps(text: str) -> list[tuple[str, str | None, str]]:

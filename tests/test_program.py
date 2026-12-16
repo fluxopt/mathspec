@@ -78,29 +78,29 @@ from tests.fixtures import (
 DISPATCH_YAML = EXAMPLES / 'dispatch.yaml'
 
 
-#: The mask `examples/dispatch.yaml` puts on `dispatch`, as the plan carries it.
 CAPACITY_POSITIVE = ParameterComparison('capacity', '>', 0.0, ('generator',))
+"""The mask `examples/dispatch.yaml` puts on `dispatch`, as the plan carries it."""
 
 
-#: One dimension, one parameter, one bounded variable and a scalar constraint:
-#: the smallest model that loads, for a claim about the plan's record rather
-#: than about the math in it. A test adds what it judges with :func:`varied`.
 TINY = {
     'dimensions': {'g': {'ordered': True}},
     'parameters': {'cost': {'dims': ['g']}},
     'variables': {'p': {'dims': ['g'], 'bounds': {'lower': 0, 'upper': 1}}},
     'constraints': {'c': {'dims': [], 'expression': 'sum(p, over=g) >= 1'}},
 }
+"""One dimension, one parameter, one bounded variable and a scalar constraint:
+the smallest model that loads, for a claim about the plan's record rather
+than about the math in it. A test adds what it judges with :func:`varied`."""
 
 
-#: `fixtures.SMALL_MODEL` plus a second mapping and an integer
-#: offset. Which node a construct becomes is mostly a claim about the dim it
-#: joins on and the dim it groups by, and stating that needs a third dimension
-#: and two mappings of one of them.
 SHAPES_MODEL = varied(
     SMALL_MODEL,
     **{'dimensions.z': {'dtype': 'str'}, 'mappings.g.z': {'dim': 'z'}, 'parameters.lead': {'dims': [], 'dtype': 'int'}},
 )
+"""`fixtures.SMALL_MODEL` plus a second mapping and an integer
+offset. Which node a construct becomes is mostly a claim about the dim it
+joins on and the dim it groups by, and stating that needs a third dimension
+and two mappings of one of them."""
 
 
 def resolved(text: str, spec: Spec) -> Expression:
@@ -227,10 +227,6 @@ def _rows(expression: str, *, dims: list[str] | None = None, **fields: Any) -> d
     return {'constraints': {'k': {'dims': dims or ['h', 'u'], 'expression': expression, **fields}}}
 
 
-#: A model with a border along `h`, and none along `u`. `built` is a column
-#: every window of `h` reads, `cap` is a row one coordinate of `h` holds on its
-#: own, `budget` is a row the horizon ties together, and `peak` is a row the
-#: horizon does not index at all.
 BORDER = raw_of("""
 variables: { p: { dims: [h, u], bounds: { lower: 0 } }, built: { dims: [u], bounds: { lower: 0 } } }
 constraints:
@@ -238,10 +234,14 @@ constraints:
   budget: { dims: [u], expression: "sum(p, over=h) <= built" }
   peak: { dims: [u], expression: built <= budget }
 """)
+"""A model with a border along `h`, and none along `u`. `built` is a column
+every window of `h` reads, `cap` is a row one coordinate of `h` holds on its
+own, `budget` is a row the horizon ties together, and `peak` is a row the
+horizon does not index at all."""
 
 
-#: The dimension table of `g` in `SHAPES_MODEL`, and `g[h]` as `sum` joins it: joined on the key, grouped by the mapping.
 G = DimensionTable((('g', 'g'), ('h', 'h'), ('z', 'z')), ('g',))
+"""The dimension table of `g` in `SHAPES_MODEL`, and `g[h]` as `sum` joins it: joined on the key, grouped by the mapping."""
 
 G_JOIN = JoinColumns('g', G, ('g',), ('h',))
 

@@ -33,15 +33,15 @@ def _math_spans(markdown: str) -> list[str]:
     return _BLOCK.findall(markdown) + _INLINE.findall(_BLOCK.sub('', markdown))
 
 
-#: Every math span of a Markdown document: a `math` fence, then the verbatim
-#: inline pair.
 _BLOCK = re.compile(r'^```math\n(.+?)\n```$', re.DOTALL | re.MULTILINE)
+"""Every math span of a Markdown document: a `math` fence, then the verbatim
+inline pair."""
 
 _INLINE = re.compile(r'\$`([^`\n]+)`\$')
 
-#: Every line the golden model can be asked for on its own — the constructs
-#: whose spelling the two formats have to agree on, all of them.
 _ENTRIES = [*to_spec(golden.MODEL).constraints, *to_spec(golden.MODEL).expressions]
+"""Every line the golden model can be asked for on its own — the constructs
+whose spelling the two formats have to agree on, all of them."""
 
 
 def test_latex_numbering_can_be_turned_off():
@@ -83,10 +83,10 @@ def test_the_model_description_opens_the_document(name: FormatName, fmt: Format,
     assert 'least-cost dispatch' not in typeset(DISPATCH_MODEL, name), 'a model without one prints no empty paragraph'
 
 
-#: Every character the three formats have to escape, in prose a
-#: modeller would plausibly write: the underscore in a coordinate's name is
-#: what #827 hit, on a description `examples/ports/pypsa_ac_dc.yaml` carried.
 SPECIALS = r'flow to link_to, 100% & #1 costs $5 {net} ~ ^ \ *star* @ref <label> a/b [x] `raw`'
+"""Every character the three formats have to escape, in prose a
+modeller would plausibly write: the underscore in a coordinate's name is
+what #827 hit, on a description `examples/ports/pypsa_ac_dc.yaml` carried."""
 
 ESCAPED = {
     'latex': (
@@ -112,9 +112,9 @@ def test_a_description_sets_as_text_rather_than_as_markup(notation: str, positio
     assert SPECIALS not in out, 'the raw prose reached the document unescaped'
 
 
-#: A name in backticks, with the special every format escapes inside it, and a
-#: lone backtick after it — a character, since nothing closes it.
 SPANNED = "PyPSA's `p_nom` column, ` unpaired"
+"""A name in backticks, with the special every format escapes inside it, and a
+lone backtick after it — a character, since nothing closes it."""
 
 SPANNED_AS = {
     'latex': r"PyPSA's \texttt{p\_nom} column, ` unpaired",
@@ -171,9 +171,9 @@ def test_latex_glossary_item_guards_a_bracket_in_the_symbol():
     )
 
 
-#: The golden model, not `examples/dispatch.yaml`: the CLI travels with the
-#: renderer and this fixture travels with both.
 MODEL = str(golden.MODEL)
+"""The golden model, not `examples/dispatch.yaml`: the CLI travels with the
+renderer and this fixture travels with both."""
 
 
 def _commands() -> dict[str, argparse.ArgumentParser]:

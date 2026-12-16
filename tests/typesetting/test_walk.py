@@ -52,9 +52,6 @@ DESCRIBED = varied(
     },
 )
 
-#: An objective whose two terms carry different dims — dispatch over (t, g)
-#: and a capital cost over (g) alone. No constraints, so every summation in the
-#: rendered document is one the objective asked for.
 MIXED = {
     'dimensions': {'snapshot': {'dtype': 'int', 'ordered': True}, 'generator': {'dtype': 'str', 'ordered': True}},
     'parameters': {'cost': {'dims': ['generator']}, 'capex': {'dims': ['generator']}},
@@ -64,6 +61,9 @@ MIXED = {
     },
     'objective': {'sense': 'minimize', 'expression': 'sum(p * cost) + sum(p_nom * capex)'},
 }
+"""An objective whose two terms carry different dims — dispatch over (t, g)
+and a capital cost over (g) alone. No constraints, so every summation in the
+rendered document is one the objective asked for."""
 
 
 def over_generators(fmt: Format) -> str:
@@ -71,7 +71,6 @@ def over_generators(fmt: Format) -> str:
     return fmt.summation(f'g {fmt.operators["in"]} {fmt.script("G")}', '').rstrip()
 
 
-#: Entries over the members of `connection`, narrowed by naming its members.
 CONNECTED = {
     'dimensions': {
         'unit': {},
@@ -86,6 +85,7 @@ CONNECTED = {
     'variables': {'flow': {'dims': ['unit', 'port', 't'], 'where': 'connection[port, unit]', 'bounds': {'lower': 0}}},
     'objective': {'sense': 'minimize', 'expression': 'sum(flow)'},
 }
+"""Entries over the members of `connection`, narrowed by naming its members."""
 
 
 def _connected(fmt: Format) -> str:
@@ -273,9 +273,6 @@ def test_every_operator_probe_renders(path, name: FormatName, fmt: Format):
     assert typeset(path, name).strip(), f'{path.name} rendered empty as {name}'
 
 
-#: Two dimension tables a call can leave a column unread. A sum between the two
-#: members of `zoning` reads no mapping at all, and a sum that consumes one
-#: of the two mappings of `generator` leaves the other one.
 UNREAD = raw_of("""
 dimensions:
   snapshot: { dtype: int, ordered: true }
@@ -288,6 +285,9 @@ mappings: { zoning: { zone: { dim: zone } }, generator: { bus: { dim: bus }, tec
 parameters: { cap: { dims: [] } }
 variables: { p: { dims: [snapshot, generator] }, f: { dims: [generator, bus] }, u: { dims: [generator] } }
 """)
+"""Two dimension tables a call can leave a column unread. A sum between the two
+members of `zoning` reads no mapping at all, and a sum that consumes one
+of the two mappings of `generator` leaves the other one."""
 
 
 def _grouped(dims: list[str], expression: str) -> str:
@@ -304,8 +304,6 @@ def test_a_value_column_the_call_consumes_is_a_condition_like_a_produced_one():
     ) in row, 'both columns the call touches are read, the key column first'
 
 
-#: Two frames over generators, a mapping onto buses and a boolean mask — what the
-#: scope and bracketing cases are written against.
 BUSES = raw_of("""
 dimensions:
   snapshot: { dtype: int, ordered: true }
@@ -315,6 +313,8 @@ mappings: { generator: { bus_of: { dim: bus } } }
 parameters: { load: { dims: [snapshot] }, k: { dims: [] }, flag: { dims: [snapshot], dtype: bool } }
 variables: { p: { dims: [snapshot, generator] }, q: { dims: [snapshot, generator] } }
 """)
+"""Two frames over generators, a mapping onto buses and a boolean mask — what the
+scope and bracketing cases are written against."""
 
 
 def _row(expression: str, where: str | None = None, **patch: object) -> str:
@@ -434,7 +434,6 @@ def test_an_assumption_is_an_entry_a_line_may_be_asked_for():
     )
 
 
-#: One curve, varied per case: two links pinned to it, over one breakpoint dim.
 _CURVE = raw_of("""
 dimensions: { snapshot: { dtype: int, ordered: true }, bp: { dtype: int, ordered: true } }
 parameters:
@@ -450,6 +449,7 @@ variables:
 piecewise: { curve: { along: bp, dims: [snapshot], links: { p: [p, bp_x], op_cost: [op_cost, bp_y] } } }
 objective: { sense: minimize, expression: "sum(op_cost, over=snapshot)" }
 """)
+"""One curve, varied per case: two links pinned to it, over one breakpoint dim."""
 
 
 def test_a_gate_that_does_not_exist_everywhere_prints_the_two_arms_the_expansion_writes_two_rows_for():
@@ -500,15 +500,14 @@ def test_a_set_is_labelled_by_the_entry_that_declares_it(name: FormatName, fmt: 
     assert 'p sos' not in text
 
 
-#: One region and the fallback. `opening` is a column and `otherwise` a scalar,
-#: so the cases alone would not give a quantity its shape — the `dims` does.
 BY_REGION = {
     'dims': ['snapshot', 'generator'],
     'cases': {'opening': {'when': 'position(snapshot) == 0', 'expression': 'p_max'}},
     'otherwise': 0,
 }
+"""One region and the fallback. `opening` is a column and `otherwise` a scalar,
+so the cases alone would not give a quantity its shape — the `dims` does."""
 
-#: The dispatch model, with a quantity defined by region and a constraint using it.
 CASED = varied(
     DISPATCH,
     **{
@@ -516,9 +515,8 @@ CASED = varied(
         'constraints.spare': {'dims': ['snapshot', 'generator'], 'expression': 'p <= headroom'},
     },
 )
+"""The dispatch model, with a quantity defined by region and a constraint using it."""
 
-#: One cased expression reached only through another's case. `opening_cost` has
-#: no variable of its own — its route to one runs through `headroom`.
 _NESTED = varied(
     CASED,
     **{
@@ -531,6 +529,8 @@ _NESTED = varied(
         'constraints.spare.expression': 'p <= opening_cost',
     },
 )
+"""One cased expression reached only through another's case. `opening_cost` has
+no variable of its own — its route to one runs through `headroom`."""
 
 
 @EVERY_FORMAT
@@ -562,8 +562,6 @@ def test_the_table_may_rename_a_named_expression_cased_or_plain():
     assert 's_{t} & =' in tex, 'the definition prints under the spelling the table gave'
 
 
-#: A variable-carrying reduction, a scalar reduction, a data-only body, and a
-#: constraint reading the first — the shapes a line has to read.
 PLAIN = varied(
     DISPATCH,
     **{
@@ -573,6 +571,8 @@ PLAIN = varied(
         'constraints.budgeted': {'dims': ['snapshot'], 'where': 'load > 0', 'expression': 'spend <= 10'},
     },
 )
+"""A variable-carrying reduction, a scalar reduction, a data-only body, and a
+constraint reading the first — the shapes a line has to read."""
 
 
 @pytest.mark.parametrize(
@@ -658,7 +658,6 @@ def test_a_body_naming_another_expression_prints_it_inline_on_its_own_and_names_
     )
 
 
-#: A row that adds a named term that opens with a minus.
 NEGATED_TERM = varied(
     PLAIN,
     **{
@@ -666,6 +665,7 @@ NEGATED_TERM = varied(
         'constraints.net': {'dims': ['snapshot'], 'expression': 'spend + drawn == 0'},
     },
 )
+"""A row that adds a named term that opens with a minus."""
 
 
 def test_a_substituted_term_that_opens_with_a_minus_prints_as_a_subtraction():
@@ -686,7 +686,6 @@ def test_a_special_ordered_set_prints_the_line_the_document_prints_for_it():
     )
 
 
-#: A column and a row family this file reads, each named by something that prints.
 GIVEN = varied(
     PLAIN,
     **{
@@ -696,6 +695,7 @@ GIVEN = varied(
         'expressions.drawn': 'flow * 2',
     },
 )
+"""A column and a row family this file reads, each named by something that prints."""
 
 
 @pytest.mark.parametrize(
@@ -768,7 +768,6 @@ def test_the_legend_prints_what_a_missing_row_means(name: FormatName, fmt: Forma
     )
 
 
-#: The dispatch model with a masked variable of each reading.
 MASKED = varied(
     DISPATCH_MODEL,
     **{
@@ -777,10 +776,9 @@ MASKED = varied(
         'variables.store': {'dims': ['snapshot', 'generator'], 'where': 'on'},
     },
 )
+"""The dispatch model with a masked variable of each reading."""
 
 
-#: The dispatch model with a curve on it, so one model has two readings and one
-#: table has to spell both.
 CURVED = varied(
     DISPATCH_MODEL,
     **{
@@ -795,6 +793,8 @@ CURVED = varied(
         },
     },
 )
+"""The dispatch model with a curve on it, so one model has two readings and one
+table has to spell both."""
 
 
 def test_one_table_spells_the_entries_a_file_states_and_the_rows_they_state():

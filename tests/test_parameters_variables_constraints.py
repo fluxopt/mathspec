@@ -28,9 +28,6 @@ from tests.fixtures import (
     varied,
 )
 
-#: `port` is named by nothing but the given column's frame, and `bus` by
-#: nothing but the given row family's, so each is in use only through an
-#: entry this file does not build.
 REACHED_ONLY_BY_A_GIVEN_FRAME = {
     'dimensions': {'g': {'dtype': 'str'}, 'port': {'dtype': 'str'}, 'bus': {'dtype': 'str'}},
     'given': {'variables': {'flow': {'dims': ['port']}}, 'constraints': {'balance': {'dims': ['bus']}}},
@@ -38,6 +35,9 @@ REACHED_ONLY_BY_A_GIVEN_FRAME = {
     'constraints': {'tie': {'dims': ['g'], 'expression': 'p >= sum(flow, over=port)'}},
     'expressions': {'price': {'expression': 'dual(balance)'}},
 }
+"""`port` is named by nothing but the given column's frame, and `bus` by
+nothing but the given row family's, so each is in use only through an
+entry this file does not build."""
 
 
 DUAL_BASE = varied(SMALL_MODEL, **{'constraints.lim': {'dims': ['g'], 'expression': 'p <= c'}})

@@ -104,9 +104,6 @@ def test_the_entries_of_a_section_are_sorted_by_name():
     assert dumped.index('a_cap:') < dumped.index('balance:'), 'a section reads in name order, not file order'
 
 
-#: The order the form writes the sections in, whatever order the file wrote
-#: them in. It is the order of the fields on `Spec`, pinned here so that a
-#: reordered field is a failing test rather than a quiet change to every diff.
 SECTIONS = [
     'version',
     'description',
@@ -124,6 +121,9 @@ SECTIONS = [
     'assumptions',
     'macros',
 ]
+"""The order the form writes the sections in, whatever order the file wrote
+them in. It is the order of the fields on `Spec`, pinned here so that a
+reordered field is a failing test rather than a quiet change to every diff."""
 
 
 def _written_backwards(raw: object, depth: int = 3) -> object:
@@ -314,9 +314,9 @@ def test_diff_exits_2_when_either_file_is_refused(tmp_path, capsys, broken):
     assert output.out == '', 'and no diff on stdout'
 
 
-#: The leaves a generated tree draws from. Two names that share a prefix and one
-#: that sorts last make an ordering mistake visible.
 LEAVES = ['a', 'b', 'c', 'd', 'long_name']
+"""The leaves a generated tree draws from. Two names that share a prefix and one
+that sorts last make an ordering mistake visible."""
 
 
 def _tree(rng: random.Random, depth: int = 0) -> ParsedNode:
@@ -364,8 +364,8 @@ def test_every_spelling_of_one_sum_writes_one_text():
         assert len(written) == 1, f'seed {seed}: one sum wrote {len(written)} texts: {sorted(written)}'
 
 
-#: The names a generated condition draws from, each read as true or false.
 FLAGS = ['a', 'b', 'c', 'long_flag']
+"""The names a generated condition draws from, each read as true or false."""
 
 
 def _condition_tree(rng: random.Random, depth: int = 0) -> str:

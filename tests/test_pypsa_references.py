@@ -43,7 +43,6 @@ RUNG_TABLES = (REFERENCES / 'README.md').read_text()
 BASE = to_spec(ROOT / 'examples' / 'pypsa.yaml')
 SPECS = {'pypsa.yaml': BASE, **{page: override(base, [patch]) for page, (base, patch) in PATCHED.items()}}
 MODELS = list(SPECS.values())
-#: The linopy suffix of each row and column a `piecewise:` entry expands to, by the field of `Emitted` that names it.
 LINOPY_SUFFIX = {
     'chord': 'chord',
     'domain_lo': 'domain_lo',
@@ -55,6 +54,7 @@ LINOPY_SUFFIX = {
     'binary_order': 'binary_order',
     'active_bound': 'active_bound',
 }
+"""The linopy suffix of each row and column a `piecewise:` entry expands to, by the field of `Emitted` that names it."""
 
 
 def _piecewise_names(model: Spec) -> tuple[set[str], set[str]]:
@@ -83,12 +83,12 @@ COLUMNS_DECLARED = {
     *(n for m in MODELS for name, entry in m.variables.items() for n in _names_for(name, entry.description)),
     *(n for _, columns in PIECEWISE for n in columns),
 }
-#: The five GlobalConstraint formulas open with their *type* — PyPSA names
-#: those rows after each row's own label, so they are matched through the
-#: recorded type and sense instead of by name.
 GC_TYPES = {name for name in ROWS_DECLARED if not name[0].isupper()}
-#: A rung that records a PyPSA bug PyPSA raises on has no rows, columns or global constraints of its own.
+"""The five GlobalConstraint formulas open with their *type* — PyPSA names
+those rows after each row's own label, so they are matched through the
+recorded type and sense instead of by name."""
 BUILT = [record for record in RECORDED.values() if 'raises' not in record.get('diverges', {})]
+"""A rung that records a PyPSA bug PyPSA raises on has no rows, columns or global constraints of its own."""
 RECORDED_ROWS: set[str] = set().union(*(record['rows'] for record in BUILT))
 RECORDED_COLUMNS: set[str] = set().union(*(record['columns'] for record in BUILT))
 GC_RECORDED: dict[str, dict] = {label: gc for record in BUILT for label, gc in record['global_constraints'].items()}
@@ -324,7 +324,6 @@ def test_a_global_constraint_row_has_an_entry_of_its_recorded_type_and_sense(lab
 STANDARD = read_yaml(Path(__file__).resolve().parent / 'fixtures' / 'pypsa_standard_shape.yaml')
 ALL = to_spec(str(EXAMPLES / 'pypsa.yaml'))
 
-#: capacity is chosen once, before the future is known, so it spans no scenario
 SCENARIO_FREE_VARIABLES = {
     'Generator_n_mod',
     'Link_n_mod',
@@ -337,6 +336,7 @@ SCENARIO_FREE_VARIABLES = {
     'Process_p_nom_ext',
     'Transformer_s_nom_ext',
 }
+"""capacity is chosen once, before the future is known, so it spans no scenario"""
 
 
 def _dims(entry: Any) -> list[str]:
@@ -385,8 +385,8 @@ def test_a_standard_parameter_changes_frame_only_by_scenario_and_period():
     assert not wrong, f'a standard parameter may gain only scenario and period; these differ: {wrong}'
 
 
-#: PyPSA refuses a difference across scenarios in these attributes and in what is derived from them
 INVARIANT_SUFFIXES = ('_extendable', '_committable', '_nom_mod', '_active', '_capital_weight', '_type')
+"""PyPSA refuses a difference across scenarios in these attributes and in what is derived from them"""
 
 
 def test_what_pypsa_holds_equal_across_scenarios_spans_no_scenario():
@@ -452,10 +452,6 @@ def test_the_fragments_are_what_the_splitter_writes(model):
     assert all(PATHS[name].read_text() == text for name, text in written.items())
 
 
-#: What a model may leave out, as the fragment names or name prefixes it
-#: drops. A component comes as a family; security reads the branches. The
-#: reader of a sum no model goes without is not listed: leaving it out leaves
-#: its terms with nothing else reading them, which the test below holds.
 OPTIONAL = [
     'carrier',
     'cost',
@@ -475,6 +471,10 @@ OPTIONAL = [
     'transformer security',
     'line transformer security power_flow',
 ]
+"""What a model may leave out, as the fragment names or name prefixes it
+drops. A component comes as a family; security reads the branches. The
+reader of a sum no model goes without is not listed: leaving it out leaves
+its terms with nothing else reading them, which the test below holds."""
 
 
 def _family(name: str, dropped: list[str]) -> bool:

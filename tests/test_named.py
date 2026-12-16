@@ -79,9 +79,9 @@ if TYPE_CHECKING:
     from mathspec.spec import Spec
 
 
-#: A unit stands in a period between its build year and its retirement, and
-#: two families of rows read that test: the core's capacity and a ramp.
 DIMS: dict[str, Any] = {'period': {'dtype': 'int', 'ordered': True}, 'generator': {'dtype': 'str'}}
+"""A unit stands in a period between its build year and its retirement, and
+two families of rows read that test: the core's capacity and a ramp."""
 
 
 FRAME = ['period', 'generator']
@@ -119,8 +119,6 @@ RAMPING: dict[str, Any] = {
 }
 
 
-#: A storage model carrying one atom of every kind a `when` can be built from.
-#: Every axis takes its coordinates from data, so nothing here sizes one.
 STORAGE_CASES = raw_of("""
 dimensions: { snapshot: { dtype: int, ordered: true }, storage: { ordered: true }, period: { dtype: int } }
 mappings: { snapshot: { period: { dim: period } } }
@@ -134,10 +132,12 @@ parameters:
 variables: { soc: { dims: [snapshot, storage] } }
 constraints: { balance: { dims: [snapshot, storage], expression: soc == 1 } }
 """)
+"""A storage model carrying one atom of every kind a `when` can be built from.
+Every axis takes its coordinates from data, so nothing here sizes one."""
 
 
-#: A line has a label at each end, or none, and each comparison on an end reads that one label.
 END = {'dim': 'bus', 'missing': 'absent'}
+"""A line has a label at each end, or none, and each comparison on an end reads that one label."""
 
 
 NETWORK: dict[str, Any] = {
@@ -148,14 +148,14 @@ NETWORK: dict[str, Any] = {
 }
 
 
-#: The same network with a third end, so two pairs of columns can share one.
 THREE_ENDS: dict[str, Any] = varied(NETWORK, **{'mappings.line.bus2': END})
+"""The same network with a third end, so two pairs of columns can share one."""
 
 
-#: A unit reads `kind` at its technology, through `tech` or through `backup`, and a
-#: technology reads it at its parent through `parent`, so one read can sit inside another.
-#: `is_a` is one condition a case can test at a technology and read through a mapping.
 SOME_TECH = {'dim': 'tech', 'missing': 'absent'}
+"""A unit reads `kind` at its technology, through `tech` or through `backup`, and a
+technology reads it at its parent through `parent`, so one read can sit inside another.
+`is_a` is one condition a case can test at a technology and read through a mapping."""
 
 
 TECH_FLEET: dict[str, Any] = {
@@ -270,24 +270,24 @@ ATOMS: tuple[str, ...] = (
 )
 
 
-#: Finer than the cells: two points inside bands the masks cannot tell
-#: apart, absence, and labels no mask names.
 GRID: dict[str, list[Any]] = {
     'capacity': [Special.NULL, -1e9, -5.0, -0.5, 0.0, 0.5, 9.5, 10.0, 10.5, 1e9],
     'cyclic': [Special.NULL, True, False],
     'kind': [Special.NULL, 'battery', 'h2', 'coal', 'nuclear'],
     'storage': [0, 1, 2],
 }
+"""Finer than the cells: two points inside bands the masks cannot tell
+apart, absence, and labels no mask names."""
 
 
-#: What a missing row reads as, drawn per pair: one of these as a plain
-#: `missing:`, up to two as a reading per label, or none, which has no
-#: value. A value sits on a literal, between two, or past them. `absent`
-#: has no value, and under `refused` the data has the row.
 READINGS: dict[str, list[Any]] = {
     'capacity': [0.0, 7.0, 10.0, 1e9, 'absent', 'refused'],
     'cyclic': [True, False, 'absent', 'refused'],
 }
+"""What a missing row reads as, drawn per pair: one of these as a plain
+`missing:`, up to two as a reading per label, or none, which has no
+value. A value sits on a literal, between two, or past them. `absent`
+has no value, and under `refused` the data has the row."""
 
 
 def _drawn(rng: random.Random, values: list[Any]) -> Any:
@@ -386,7 +386,6 @@ GROUPED_MODEL = {
 }
 
 
-#: A store, added in a second merge.
 STORAGE = {
     'dimensions': {**BUS_DIMS, 'store': {'dtype': 'str'}},
     'mappings': {'store': {'bus': {'dim': 'bus'}}},
@@ -396,18 +395,18 @@ STORAGE = {
         'store_injection': {'expression': 'sum(store_p, over=store, by=store[bus])', 'adds_to': 'injection'}
     },
 }
+"""A store, added in a second merge."""
 
 
-#: A network that defines the injection with a body of its own, its slack, and reads it.
 SLACKED = {
     'dimensions': BUS_DIMS,
     'variables': {'slack': {'dims': BUS_FRAME}},
     'expressions': {'injection': {'expression': 'slack', 'description': 'the slack, and what the components add'}},
     'constraints': {'balance': {'dims': BUS_FRAME, 'expression': 'injection == 0'}},
 }
+"""A network that defines the injection with a body of its own, its slack, and reads it."""
 
 
-#: The same network with its slack written as a term of the injection it reads.
 SLACK_TERM = {
     'dimensions': BUS_DIMS,
     'variables': {'slack': {'dims': BUS_FRAME}},
@@ -415,10 +414,11 @@ SLACK_TERM = {
     'expressions': {'slack_injection': {'expression': 'slack', 'adds_to': 'injection'}},
     'constraints': {'balance': {'dims': BUS_FRAME, 'expression': 'injection == 0'}},
 }
+"""The same network with its slack written as a term of the injection it reads."""
 
 
-#: A fleet that adds to the injection and caps it in its own math.
 CAPPED = {**FLEET, 'constraints': {'capped': {'dims': BUS_FRAME, 'expression': 'injection <= 10'}}}
+"""A fleet that adds to the injection and caps it in its own math."""
 
 
 def _demand(target: str = 'injection', body: object = '-load', dims: list[str] = BUS_FRAME) -> dict[str, object]:
@@ -431,16 +431,16 @@ def _demand(target: str = 'injection', body: object = '-load', dims: list[str] =
     }
 
 
-#: A file that reads the injection and defines a name from it.
 DOUBLED = {**BALANCE, 'expressions': {'doubled': {'expression': 'injection * 2'}}}
+"""A file that reads the injection and defines a name from it."""
 
 
-#: A term that reads what the injection reads.
 FEEDBACK = {
     'dimensions': BUS_DIMS,
     'given': {'expressions': {'injection': {'dims': BUS_FRAME}, 'doubled': {'dims': BUS_FRAME}}},
     'expressions': {'feedback': {'expression': 'doubled', 'adds_to': 'injection'}},
 }
+"""A term that reads what the injection reads."""
 
 
 def _adding(term: str, body: str, target: str, reads: str) -> dict[str, object]:
@@ -475,13 +475,13 @@ def _chain(n: int, *, deepest_first: bool) -> dict[str, str]:
     return dict(reversed(list(entries.items()))) if deepest_first else entries
 
 
-#: `c` reads a missing row by the label the mapping `h` gives its `g`.
 _NOT_ABOVE_NOR_BELOW = raw_of("""
 expressions.level:
   dims: [g]
   cases: { low: { when: NOT c > -1, expression: 1 }, high: { when: NOT c < 1, expression: 2 } }
   otherwise: 0
 """)
+"""`c` reads a missing row by the label the mapping `h` gives its `g`."""
 
 
 @pytest.fixture(scope='module')

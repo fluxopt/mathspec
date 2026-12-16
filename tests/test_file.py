@@ -18,9 +18,6 @@ from mathspec._yaml import parse_yaml, read_yaml
 from mathspec.errors import SchemaError
 from tests.fixtures import DISPATCH_MODEL, OPERATOR_PROBES, raw_of, small_spec, varied
 
-#: Every kind of thing a spec holds: an entry, a field two levels down, a list,
-#: a section, the given sections, the cases of an expression, and a mapping
-#: under its subject.
 _PROBED = {
     **DISPATCH_MODEL,
     'mappings': {'generator': {'backup': {'dim': 'generator'}}},
@@ -32,6 +29,9 @@ _PROBED = {
         }
     },
 }
+"""Every kind of thing a spec holds: an entry, a field two levels down, a list,
+a section, the given sections, the cases of an expression, and a mapping
+under its subject."""
 
 
 MODEL = """dimensions:
@@ -65,8 +65,6 @@ _BOOLISH = ['no', 'se', 'on', 'off', 'yes', 'n', 'y']
 _BOOLISH_DIMS = 'dimensions:\n' + ''.join(f'  {name}: {{dtype: str}}\n' for name in _BOOLISH)
 
 
-#: One document per rule this module owns, plus the two 1.1 coercions it keeps
-#: on purpose — what the two scanners have to agree about.
 _EVERY_RULE = (
     _BOOLISH_DIMS
     + 'flags: {a: true, b: false}\n'
@@ -74,6 +72,8 @@ _EVERY_RULE = (
     + 'merged:\n  base: &b {dtype: int}\n  use:\n    <<: *b\n    dtype: str\n'
     + 'nested: [{a: 1}, [2, 3], null, 4.5, "quoted"]\n'
 )
+"""One document per rule this module owns, plus the two 1.1 coercions it keeps
+on purpose — what the two scanners have to agree about."""
 
 
 class TestContract:

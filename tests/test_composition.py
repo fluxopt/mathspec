@@ -32,15 +32,15 @@ from tests.fixtures import (
 if TYPE_CHECKING:
     from pathlib import Path
 
-#: The coupling surface a component library agrees on: one flow per port, and
-#: one balance per bus. The two fragments below read `flow` under `given:`, so
-#: each is a spec on its own as well as a piece of the composition.
 LIBRARY_SURFACE = {
     'dimensions': {'snapshot': {'dtype': 'int'}, 'port': {'dtype': 'str'}, 'bus': {'dtype': 'str'}},
     'mappings': {'port': {'bus': {'dim': 'bus'}}},
     'variables': {'flow': {'dims': ['snapshot', 'port']}},
     'constraints': {'balance': {'dims': ['snapshot', 'bus'], 'expression': 'sum(flow, over=port, by=port[bus]) == 0'}},
 }
+"""The coupling surface a component library agrees on: one flow per port, and
+one balance per bus. The two fragments below read `flow` under `given:`, so
+each is a spec on its own as well as a piece of the composition."""
 
 LIBRARY_SUPPLY = {
     'dimensions': {'snapshot': {'dtype': 'int'}, 'port': {'dtype': 'str'}, 'generator': {'dtype': 'str'}},
@@ -67,12 +67,12 @@ constraints: { dem_withdraws: { dims: [snapshot, demand], expression: "at(flow, 
 
 LIBRARY = [LIBRARY_SURFACE, LIBRARY_SUPPLY, DEMAND]
 
-#: The objective of a composed cost model, set by one file and read off a sum
-#: the other files add a term each to (#801).
 OBJECTIVE = {
     'given': {'expressions': {'total_cost': {'dims': [], 'description': 'what the system costs'}}},
     'objective': {'sense': 'minimize', 'expression': 'total_cost'},
 }
+"""The objective of a composed cost model, set by one file and read off a sum
+the other files add a term each to (#801)."""
 
 
 def _priced(name: str) -> dict[str, object]:
@@ -103,33 +103,32 @@ def _written(folder: Path, fragments: list[dict[str, object]]) -> list[Path]:
     return paths
 
 
-#: A patch that adds what it needs and a constraint that reads it, so the
-#: composed spec is one `to_spec` accepts rather than only one that lays.
 CARBON = {
     'parameters': {'co2': {'dims': ['generator']}},
     'constraints': {'co2_cap': {'dims': [], 'expression': 'sum(p * co2) <= 100'}},
 }
+"""A patch that adds what it needs and a constraint that reads it, so the
+composed spec is one `to_spec` accepts rather than only one that lays."""
 
-#: A base that reads a solved spec: one given column, one given constraint and
-#: an expression over the constraint, so a patch to `given:` is checked by
-#: `to_spec` rather than only laid.
 GIVEN_BASE = {
     'dimensions': {'g': {'dtype': 'str'}},
     'given': {'variables': {'p': {'dims': ['g']}}, 'constraints': {'cap': {'dims': ['g']}}},
     'expressions': {'price': {'expression': 'dual(cap)'}},
 }
+"""A base that reads a solved spec: one given column, one given constraint and
+an expression over the constraint, so a patch to `given:` is checked by
+`to_spec` rather than only laid."""
 
-#: `DISPATCH_MODEL` with no objective, for the patches that ask about one.
 FEASIBILITY = {k: v for k, v in DISPATCH_MODEL.items() if k != 'objective'}
+"""`DISPATCH_MODEL` with no objective, for the patches that ask about one."""
 
-#: A fragment that reads `flow` over `port` alone, and loads so: it only
-#: declares what it reads.
 PORTS_ONLY = {
     'dimensions': {'snapshot': {'dtype': 'int'}, 'port': {'dtype': 'str'}},
     'given': {'variables': {'flow': {'dims': ['port']}}},
 }
+"""A fragment that reads `flow` over `port` alone, and loads so: it only
+declares what it reads."""
 
-#: The fleet file, which declares the data `PRICED` reads.
 FLEET = raw_of("""
 dimensions: { snapshot: { dtype: int }, generator: { dtype: str } }
 parameters:
@@ -138,8 +137,8 @@ parameters:
   gen_p_max: { dims: [generator] }
 variables: { gen_p: { dims: [snapshot, generator], bounds: { lower: 0, upper: gen_p_max } } }
 """)
+"""The fleet file, which declares the data `PRICED` reads."""
 
-#: An injector whose output does not vary by snapshot: its injection is over `bus` alone.
 FLAT_INJECTOR = {
     'dimensions': {'bus': {'dtype': 'str'}, 'generator': {'dtype': 'str'}},
     'mappings': {'generator': {'bus': {'dim': 'bus'}}},
@@ -147,9 +146,8 @@ FLAT_INJECTOR = {
     'expressions': {'injection': {'expression': 'sum(gen_p, over=generator, by=generator[bus])'}},
     'objective': {'sense': 'minimize', 'expression': 'sum(gen_p)'},
 }
+"""An injector whose output does not vary by snapshot: its injection is over `bus` alone."""
 
-#: One class written over placeholder names: the `unit` dimension and the
-#: `unit_` entries. Every place a name can stand appears once.
 UNIT = raw_of(r"""
 dimensions: { snapshot: { dtype: int, ordered: true }, unit: { dtype: str }, bus: { dtype: str } }
 mappings: { unit: { bus: { dim: bus }, bus0: { dim: bus } } }
@@ -174,8 +172,9 @@ macros:
   unit_twice: { args: [unit_p], template: 2 * unit_p }
   unit_scaled: { args: [x], template: x * unit_cost }
 """)
+"""One class written over placeholder names: the `unit` dimension and the
+`unit_` entries. Every place a name can stand appears once."""
 
-#: The placeholder names, as a class takes them.
 PLACEHOLDERS = (
     *(name for section in ('parameters', 'conditions', 'variables', 'expressions') for name in UNIT[section]),
     'unit_ramp',
@@ -183,6 +182,7 @@ PLACEHOLDERS = (
     'unit_twice',
     'unit_scaled',
 )
+"""The placeholder names, as a class takes them."""
 
 
 def _as(prefix: str, dim: str) -> dict[str, str]:
@@ -194,11 +194,11 @@ AS_GENERATOR = _as('Generator', 'generator')
 
 AS_LINK = _as('Link', 'link')
 
-#: The objective the classes add their cost to.
 COST = {
     'given': {'expressions': {'total_cost': {'dims': []}}},
     'objective': {'sense': 'minimize', 'expression': 'total_cost'},
 }
+"""The objective the classes add their cost to."""
 
 SWAP = {'unit_p_max': 'unit_cost', 'unit_cost': 'unit_p_max'}
 
@@ -208,11 +208,11 @@ def _ordered(fragment: dict[str, object]) -> dict[str, object]:
     return {**fragment, 'dimensions': {**fragment['dimensions'], 'snapshot': {'dtype': 'int', 'ordered': True}}}
 
 
-#: Two fragments that word one entry differently.
 WORDED = [
     pytest.param('dimensions', 'snapshot', id='a-shared-dimension'),
     pytest.param('given', 'flow', id='a-reading-nothing-introduces'),
 ]
+"""Two fragments that word one entry differently."""
 
 
 def _said(fragment: dict[str, object], section: str, name: str, words: str) -> dict[str, object]:
@@ -223,8 +223,8 @@ def _said(fragment: dict[str, object], section: str, name: str, words: str) -> d
     return spec
 
 
-#: `LIBRARY_SURFACE` with `port[bus]` declared `missing: absent`.
 ABSENT_SURFACE = varied(LIBRARY_SURFACE, **{'mappings.port.bus.missing': 'absent'})
+"""`LIBRARY_SURFACE` with `port[bus]` declared `missing: absent`."""
 
 
 def _bidder(name: str) -> dict[str, object]:
@@ -243,13 +243,13 @@ READS_UNITS = {
     'constraints': {'at_least_one': {'dims': ['generator'], 'expression': 'units >= 1'}},
 }
 
-#: A unit count one file introduces as an integer column over an integer
-#: parameter, and another reads by its frame alone.
 UNITS = {
     'dimensions': {'generator': {'dtype': 'str'}},
     'parameters': {'units_max': {'dims': ['generator'], 'dtype': 'int'}},
     'variables': {'units': {'dims': ['generator'], 'domain': 'integer', 'bounds': {'lower': 0, 'upper': 'units_max'}}},
 }
+"""A unit count one file introduces as an integer column over an integer
+parameter, and another reads by its frame alone."""
 
 
 def _generator(name: str) -> str | None:

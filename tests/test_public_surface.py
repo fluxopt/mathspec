@@ -18,9 +18,6 @@ import mathspec
 from mathspec import errors, program, spec
 from mathspec.spec import Spec
 
-#: Every name `mathspec` promises. Grouped as a reader meets them, not
-#: alphabetically: the alphabetical form is `__all__` itself, and repeating it
-#: here would make the two one list checked against itself.
 SURFACE = frozenset(
     {
         'to_spec', 'spec', 'program', 'errors',
@@ -30,29 +27,32 @@ SURFACE = frozenset(
         'merge', 'override', 'rename',
     }
 )  # fmt: skip
+"""Every name `mathspec` promises. Grouped as a reader meets them, not
+alphabetically: the alphabetical form is `__all__` itself, and repeating it
+here would make the two one list checked against itself."""
 
-#: What the top level holds besides functions: the three modules, the two
-#: things a consumer builds or names to pass to `typeset`, and what `typeset_symbols` returns.
 NOT_CALLED = frozenset({'spec', 'program', 'errors', 'FormatName', 'SymbolTable', 'Symbols'})
+"""What the top level holds besides functions: the three modules, the two
+things a consumer builds or names to pass to `typeset`, and what `typeset_symbols` returns."""
 
-#: The names `mathspec.spec` exports without defining them.
 SPEC_REEXPORTS = frozenset({'BUILTIN_NAMES'})
+"""The names `mathspec.spec` exports without defining them."""
 
-#: What `Spec` promises beyond the sections a file declares: the two ways back
-#: out, the verb that writes a formulation out, and the program the file means.
-#: A `model_`-prefixed name is pydantic's, not a contract this project keeps.
 SPEC_SURFACE = frozenset({'to_dict', 'to_yaml', 'expand', 'program'})
+"""What `Spec` promises beyond the sections a file declares: the two ways back
+out, the verb that writes a formulation out, and the program the file means.
+A `model_`-prefixed name is pydantic's, not a contract this project keeps."""
 
-#: The submodules of `mathspec` whose names carry no leading underscore.
 PUBLIC_MODULES = frozenset({'spec', 'program', 'errors'})
+"""The submodules of `mathspec` whose names carry no leading underscore."""
 
-#: The modules whose `__all__` a consumer imports from.
 MODULES = [
     pytest.param(mathspec, id='mathspec'),
     pytest.param(spec, id='spec'),
     pytest.param(program, id='program'),
     pytest.param(errors, id='errors'),
 ]
+"""The modules whose `__all__` a consumer imports from."""
 
 
 def test_spec_promises_the_pinned_methods_and_nothing_else():

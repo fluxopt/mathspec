@@ -193,7 +193,6 @@ def _report(found: list[str]) -> str:
     return f'{len(found)} strings read differently, the first {min(len(found), 12)}:\n{shown}'
 
 
-#: `position(dim)` needs a mapping over *that* dimension, so one over it and one into it.
 POSITION_SPEC = to_spec(
     {
         'dimensions': {'snapshot': {'dtype': 'int', 'ordered': True}, 'period': {'dtype': 'int'}},
@@ -202,6 +201,7 @@ POSITION_SPEC = to_spec(
         'variables': {'p': {'dims': ['snapshot']}},
     }
 )
+"""`position(dim)` needs a mapping over *that* dimension, so one over it and one into it."""
 
 
 def _dual_ast(text: str):

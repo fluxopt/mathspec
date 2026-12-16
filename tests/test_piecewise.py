@@ -22,8 +22,6 @@ from mathspec.spec import Curvature, Spec
 from tests.fixtures import DISPATCH_MODEL, EXAMPLES, SMALL_MODEL, expanded, raw_of, spec_of, varied
 from tools.render_tex import models
 
-#: Larger than a minimal probe on purpose: a curve that exercises adjacency
-#: binaries and links is not something a smaller one can stand in for.
 NONCONVEX_YAML = """
 dimensions:
   snapshot: {dtype: int, ordered: true}
@@ -59,6 +57,8 @@ objective:
   sense: minimize
   expression: sum(op_cost, over=snapshot)
 """
+"""Larger than a minimal probe on purpose: a curve that exercises adjacency
+binaries and links is not something a smaller one can stand in for."""
 
 
 GATED = varied(
@@ -67,7 +67,6 @@ GATED = varied(
 )
 
 
-#: The convex curve stated as its segment lines, plus a binary the method cannot gate on.
 LP = varied(
     raw_of(NONCONVEX_YAML),
     **{
@@ -76,17 +75,17 @@ LP = varied(
         'variables.running': {'dims': ['snapshot'], 'domain': 'binary'},
     },
 )
+"""The convex curve stated as its segment lines, plus a binary the method cannot gate on."""
 
 
-#: The values tables of a curve under a ragged ``where:``, which stop where the curve stops.
 RAGGED = {'parameters.bp_x.missing': 0, 'parameters.bp_y.missing': 0}
+"""The values tables of a curve under a ragged ``where:``, which stop where the curve stops."""
 
 
-#: The ``lp`` curve masked by one of its own values-parameters, so every check an entry can carry is on it.
 LP_MASKED = varied(LP, **RAGGED, **{'piecewise.cost_curve.where': 'bp_x'})
+"""The ``lp`` curve masked by one of its own values-parameters, so every check an entry can carry is on it."""
 
 
-#: Two dims in the frame, so the emitted ``dims`` has an order to get wrong.
 TWO_DIM = varied(
     raw_of(NONCONVEX_YAML),
     **{
@@ -100,9 +99,9 @@ TWO_DIM = varied(
         'objective.expression': 'sum(op_cost)',
     },
 )
+"""Two dims in the frame, so the emitted ``dims`` has an order to get wrong."""
 
 
-#: ``lp`` bounded the other way: the same curve read as its lower envelope.
 LP_CONCAVE = varied(
     raw_of(NONCONVEX_YAML),
     **{
@@ -110,25 +109,25 @@ LP_CONCAVE = varied(
         'piecewise.cost_curve.links': {'p': ['p', 'bp_x'], 'op_cost': ['op_cost', 'bp_y', '<=']},
     },
 )
+"""``lp`` bounded the other way: the same curve read as its lower envelope."""
 
 
-#: Both links pinned, so nothing says which way the weights are pushed.
 CONVEX = varied(raw_of(NONCONVEX_YAML), **{'piecewise.cost_curve.method': 'convex'})
+"""Both links pinned, so nothing says which way the weights are pushed."""
 
 
-#: The hull bounded below, which is the same relaxation ``lp`` states as its segment lines.
 CONVEX_BOUNDED = varied(
     CONVEX, **{'piecewise.cost_curve.links': {'p': ['p', 'bp_x'], 'op_cost': ['op_cost', 'bp_y', '>=']}}
 )
+"""The hull bounded below, which is the same relaxation ``lp`` states as its segment lines."""
 
 
-#: The hull bounded above, so the binding side is the upper one.
 CONVEX_BOUNDED_BELOW = varied(
     CONVEX, **{'piecewise.cost_curve.links': {'p': ['p', 'bp_x'], 'op_cost': ['op_cost', 'bp_y', '<=']}}
 )
+"""The hull bounded above, so the binding side is the upper one."""
 
 
-#: Named so the completeness check below can read the answers back off them.
 _CURVATURE_CASES = [
     pytest.param(raw_of(NONCONVEX_YAML), None, id='adjacency-takes-any-shape'),
     pytest.param(CONVEX, 'either', id='convex-pinned-both-ways-states-a-single-bend'),
@@ -137,25 +136,23 @@ _CURVATURE_CASES = [
     pytest.param(LP, 'convex', id='lp-bounded-above-states-a-convex-curve'),
     pytest.param(LP_CONCAVE, 'concave', id='lp-bounded-below-states-a-concave-curve'),
 ]
+"""Named so the completeness check below can read the answers back off them."""
 
 
-#: A curve only some members have: the frame is two dims, and the mask names one of them.
 MASKED = varied(
     TWO_DIM,
     **{'parameters.has_curve': {'dims': ['generator'], 'dtype': 'bool'}, 'piecewise.cost_curve.where': 'has_curve'},
 )
+"""A curve only some members have: the frame is two dims, and the mask names one of them."""
 
 
-#: The same mask on the block that states its curve as segment lines, which emits no weights to inherit one.
 LP_WHERE = varied(
     varied(LP, **{'parameters.has_curve': {'dims': ['bp'], 'dtype': 'bool'}}),
     **{'parameters.has_curve.dims': ['snapshot'], 'piecewise.cost_curve.where': 'has_curve'},
 )
+"""The same mask on the block that states its curve as segment lines, which emits no weights to inherit one."""
 
 
-#: fluxopt's converter: one curve per generator, tying however many flows the
-#: mapping gives it. The link that carries `flow` walks the mapping from the
-#: curve's `generator` to its own `flow`.
 WALKED = raw_of("""
 dimensions:
   snapshot: { dtype: int }
@@ -175,13 +172,15 @@ piecewise:
 constraints: { balance: { dims: [snapshot], expression: "sum(power, over=flow) == load" } }
 objective: { sense: minimize, expression: sum(fuel) }
 """)
+"""fluxopt's converter: one curve per generator, tying however many flows the
+mapping gives it. The link that carries `flow` walks the mapping from the
+curve's `generator` to its own `flow`."""
 
 
-#: The values tables of the walked curve under a ragged ``where:``, which stop where the curve stops.
 WALKED_RAGGED = {'parameters.bp_power.missing': 0, 'parameters.bp_fuel.missing': 0}
+"""The values tables of the walked curve under a ragged ``where:``, which stop where the curve stops."""
 
 
-#: A second curve whose name extends the first's, so a link of the first can spell one of its rows.
 BESIDE = varied(
     WALKED,
     **{
@@ -192,13 +191,13 @@ BESIDE = varied(
         }
     },
 )
+"""A second curve whose name extends the first's, so a link of the first can spell one of its rows."""
 
 
-#: The status binary as the curve of each converter reads it.
 RUNNING = 'at(running, by=converter[status_entity])'
+"""The status binary as the curve of each converter reads it."""
 
 
-#: fluxopt's unit commitment: the on/off binary is over the entities that carry a status, and the curve over converters.
 COMMITTED = {
     'dimensions': {
         'converter': {'dtype': 'str'},
@@ -224,30 +223,30 @@ COMMITTED = {
     },
     'objective': {'sense': 'minimize', 'expression': 'sum(fuel)'},
 }
+"""fluxopt's unit commitment: the on/off binary is over the entities that carry a status, and the curve over converters."""
 
 
-#: The status only committable entities have.
 STATUS_MASKED = {
     'parameters.committable': {'dims': ['status_entity'], 'dtype': 'bool'},
     'variables.running.where': 'committable',
 }
+"""The status only committable entities have."""
 
 
-#: The status only committable entities have, read as 0 elsewhere.
 COMMITTABLE = STATUS_MASKED | {'variables.running.missing': 0}
+"""The status only committable entities have, read as 0 elsewhere."""
 
 
-#: fluxopt's system: only some generators run on a curve, and the rest have none at all.
 CURVED = varied(
     WALKED, **{'parameters.curved': {'dims': ['generator'], 'dtype': 'bool'}, 'piecewise.coupling.where': 'curved'}
 )
+"""fluxopt's system: only some generators run on a curve, and the rest have none at all."""
 
 
-#: The mapping of the walk with a flow that belongs to no generator.
 PARTIAL = {'mappings.flow.generator': {'dim': 'generator', 'missing': 'absent'}}
+"""The mapping of the walk with a flow that belongs to no generator."""
 
 
-#: fluxopt's investment cost curve (fluxopt/fluxopt#26): each effect of a sized flow is read off its curve.
 INVESTED = {
     'dimensions': {name: {'dtype': 'str'} for name in ('cost_curve', 'effect', 'flow')}
     | {'bp': {'dtype': 'int', 'ordered': True}, 'cost_of': {'over': ['flow', 'effect'], 'missing': 'refused'}},
@@ -271,9 +270,9 @@ INVESTED = {
     },
     'objective': {'sense': 'minimize', 'expression': 'sum(invest)'},
 }
+"""fluxopt's investment cost curve (fluxopt/fluxopt#26): each effect of a sized flow is read off its curve."""
 
 
-#: A flow has a generator at each snapshot `run` lists, so the walk reads the curve at a run's generator and snapshot.
 RUNS = raw_of("""
 dimensions.run: { over: [flow, snapshot], missing: refused }
 mappings.run.generator: { dim: generator }
@@ -283,16 +282,16 @@ piecewise.coupling.links.power:
   values: bp_run
   by: "run[snapshot, generator]"
 """)
+"""A flow has a generator at each snapshot `run` lists, so the walk reads the curve at a run's generator and snapshot."""
 
 
-#: Three quantities on one curve, two of them bounded rather than pinned.
 THREE_WAY = varied(
     raw_of(NONCONVEX_YAML),
     **{'parameters.bp_z': {'dims': ['bp']}, 'variables.heat': {'dims': ['snapshot'], 'bounds': {'lower': 0}}},
 )
+"""Three quantities on one curve, two of them bounded rather than pinned."""
 
 
-#: The walked curve stated incrementally, switched by a status only committable generators have.
 INCREMENTAL = varied(
     WALKED,
     **{
@@ -302,15 +301,16 @@ INCREMENTAL = varied(
         'piecewise.coupling.activity': 'status',
     },
 )
+"""The walked curve stated incrementally, switched by a status only committable generators have."""
 
 
-#: What every incremental link adds to its value at the first breakpoint: each segment's filled rise.
 FILLED = 'sum({delta} * (shift({v}, along=bp, offset=-1, edge=0) - {v}), over=bp)'
+"""What every incremental link adds to its value at the first breakpoint: each segment's filled rise."""
 
 
-#: PyPSA's committable link: one efficiency curve per output port, switched by the status of the link it belongs to.
-#: The link's status as the curve of each of its output ports reads it.
 STATUS = 'at(Link_status, by=link_output[link])'
+"""PyPSA's committable link: one efficiency curve per output port, switched by the status of the link it belongs to.
+The link's status as the curve of each of its output ports reads it."""
 
 
 PORTED = {
@@ -344,24 +344,23 @@ PORTED = {
 }
 
 
-#: Where an incremental link row stands: its first breakpoint.
 FIRST = 'position(bp) == 0'
+"""Where an incremental link row stands: its first breakpoint."""
 
 
-#: A status per unit, which each generator reads through the unit it belongs to.
 UNITS = {
     'dimensions.unit': {'dtype': 'str'},
     'mappings.generator.unit': {'dim': 'unit'},
     'variables.status': {'dims': ['unit', 'snapshot'], 'domain': 'binary'},
     'piecewise.coupling.activity': 'at(status, by=generator[unit])',
 }
+"""A status per unit, which each generator reads through the unit it belongs to."""
 
 
-#: The unit's status as a flow's row reads it, through its generator.
 UNIT_STATUS = 'at(at(status, by=generator[unit]), by=flow[generator])'
+"""The unit's status as a flow's row reads it, through its generator."""
 
 
-#: A set over a bounded member, which is the smallest model `expand('sos')` acts on.
 PICKED = varied(
     SMALL_MODEL,
     **{
@@ -372,9 +371,9 @@ PICKED = varied(
         'sos': {'pick': {'variable': 'p', 'along': 'g', 'type': 1}},
     },
 )
+"""A set over a bounded member, which is the smallest model `expand('sos')` acts on."""
 
 
-#: The curve of `examples/sos.yaml`, as a dict a test can vary.
 CURVE = raw_of("""
 dimensions: { snapshot: { dtype: int }, bp: { dtype: int, ordered: true } }
 parameters: { load: { dims: [snapshot] }, bp_x: { dims: [bp] }, bp_y: { dims: [bp] } }
@@ -386,24 +385,23 @@ piecewise:
 constraints: { balance: { dims: [snapshot], expression: p == load } }
 objective: { sense: minimize, expression: "sum(op_cost, over=snapshot)" }
 """)
+"""The curve of `examples/sos.yaml`, as a dict a test can vary."""
 
 
-#: One directory per rule: a `before.yaml`, and the `after.yaml` it expands to,
-#: written by hand. A name ending in `-piecewise` or `-sos` asks for that kind
-#: alone, and any other name asks for both.
 PAIRS = Path(__file__).parent / 'expand'
+"""One directory per rule: a `before.yaml`, and the `after.yaml` it expands to,
+written by hand. A name ending in `-piecewise` or `-sos` asks for that kind
+alone, and any other name asks for both."""
 
 
-#: The two methods a curve is exact for only under a condition on its numbers,
-#: which is the contract an expansion must not drop.
 ASSUMED = [
     pytest.param(EXAMPLES / 'piecewise_lp.yaml', id='lp'),
     pytest.param(EXAMPLES / 'piecewise.yaml', id='convex'),
 ]
+"""The two methods a curve is exact for only under a condition on its numbers,
+which is the contract an expansion must not drop."""
 
 
-#: The curve masked by one of its own values parameters, the one entry whose
-#: rows sit on more than the file's own names.
 MASKED_LP = varied(
     CURVE,
     **{
@@ -414,13 +412,13 @@ MASKED_LP = varied(
         'piecewise.cost_curve.links': {'p': ['p', 'bp_x'], 'op_cost': ['op_cost', 'bp_y', '>=']},
     },
 )
+"""The curve masked by one of its own values parameters, the one entry whose
+rows sit on more than the file's own names."""
 
-#: Every model the repository ships, which is what the sources invariant is
-#: asserted over — the same corpus the LaTeX gate renders.
 MODELS = models()
+"""Every model the repository ships, which is what the sources invariant is
+asserted over — the same corpus the LaTeX gate renders."""
 
-#: `fixtures.SMALL_MODEL` plus a two-link curve over its second dimension, so an
-#: entry's own parameters stand beside ordinary ones in one model.
 SMALL_CURVE = {
     'parameters.bx': {'dims': ['h']},
     'parameters.by': {'dims': ['h']},
@@ -432,21 +430,23 @@ SMALL_CURVE = {
         'method': 'convex',
     },
 }
+"""`fixtures.SMALL_MODEL` plus a two-link curve over its second dimension, so an
+entry's own parameters stand beside ordinary ones in one model."""
 
-#: A curve under a ragged `where:` names what a missing row of each values table means.
 UNDER_WHERE = {'piecewise.curve.where': 'bx', 'parameters.bx.missing': 0, 'parameters.by.missing': 0}
+"""A curve under a ragged `where:` names what a missing row of each values table means."""
 
-#: A mapping that gives every converter a status entity.
 REFUSED = {'mappings.converter.status_entity.missing': 'refused'}
+"""A mapping that gives every converter a status entity."""
 
-#: What every malformed gate is refused with: the two shapes it may take.
 SHAPES = r'Write activity: <variable>, or activity: at\(<variable>, by=<subject>\[<mapping>\]\)\.'
+"""What every malformed gate is refused with: the two shapes it may take."""
 
-#: The walked link alone, which the mapping gives its arity.
 POWER_ONLY = {
     'piecewise.coupling.links': {'power': {'expression': 'power', 'values': 'bp_power', 'by': 'flow[generator]'}},
     'objective.expression': 'sum(power)',
 }
+"""The walked link alone, which the mapping gives its arity."""
 
 
 class TestContract:

@@ -77,8 +77,8 @@ if TYPE_CHECKING:
     from mathspec.spec import Spec
 
 
-#: Every class an expression node is an instance of.
 EXPRESSION_NODES = get_args(Expression)
+"""Every class an expression node is an instance of."""
 
 
 @pytest.fixture
@@ -86,12 +86,12 @@ def namespace() -> Namespace:
     return Namespace(base_spec())
 
 
-#: Every spec in the repository, before and after each expansion pair.
 EVERY_SPEC = [
     *SPECS,
     *sorted((Path(__file__).parent / 'expand').glob('*/*.yaml')),
     Path(__file__).parent / 'typesetting' / 'golden' / 'model.yaml',
 ]
+"""Every spec in the repository, before and after each expansion pair."""
 
 
 def _derived(node: Expression, spec: Spec) -> frozenset[str]:
@@ -161,7 +161,6 @@ def _dims_tuples(root: object) -> Iterator[tuple[str, tuple[str, ...]]]:
                     stack.append(value)
 
 
-#: `g` twice: `from_g` is an alias of it, `link` a parameter over both, and a constraint reading the far end.
 TWICE: dict[str, Any] = varied(
     SMALL_MODEL,
     **{
@@ -170,6 +169,7 @@ TWICE: dict[str, Any] = varied(
         'constraints.inflow': {'dims': ['g'], 'expression': 'p == sum(link * at(p, by=from_g[g]), over=from_g)'},
     },
 )
+"""`g` twice: `from_g` is an alias of it, `link` a parameter over both, and a constraint reading the far end."""
 
 
 def _refusal(**patch: Any) -> str:
@@ -209,8 +209,6 @@ _SPREAD_EACH = (
 _KEYED = 'with where: assignment[period, unit] AND connection[port, unit]'
 
 
-#: One dimension every construct below reads the order of, and a breakpoint
-#: dimension for the two formulations; neither declares its order.
 UNORDERED = raw_of("""
 dimensions: { t: { dtype: int }, bp: { dtype: int } }
 parameters: { on: { dims: [t], dtype: bool }, bp_x: { dims: [bp] }, bp_y: { dims: [bp] } }
@@ -219,6 +217,8 @@ variables:
   y: { dims: [t], bounds: { lower: 0, upper: 1 } }
   z: { dims: [bp], bounds: { lower: 0, upper: 1 } }
 """)
+"""One dimension every construct below reads the order of, and a breakpoint
+dimension for the two formulations; neither declares its order."""
 
 
 _READS_ORDER = [
@@ -254,8 +254,8 @@ _READS_ORDER = [
 ]
 
 
-#: `t` and `bp` as aliases, so their order is that of the dimension each aliases.
 _ALIASED_ORDER = {'t': 'time', 'bp': 'point'}
+"""`t` and `bp` as aliases, so their order is that of the dimension each aliases."""
 
 
 def _exclusive(where: str, expression: str) -> dict[str, Any]:
@@ -265,13 +265,13 @@ def _exclusive(where: str, expression: str) -> dict[str, Any]:
     )
 
 
-#: `from_h` is an alias of `h`, and no mapping and no entry other than `p` is over either.
 ALIASED_H: dict[str, Any] = varied(
     SMALL_MODEL, mappings={}, variables={'p': {'dims': ['g']}}, **{'dimensions.from_h': {'alias': 'h'}}
 )
+"""`from_h` is an alias of `h`, and no mapping and no entry other than `p` is over either."""
 
-#: A quantity over every snapshot and generator, with its dims declared.
 FRAMED = varied(DISPATCH_MODEL, **{'expressions.limit': {'dims': ['snapshot', 'generator'], 'expression': 'p * p_max'}})
+"""A quantity over every snapshot and generator, with its dims declared."""
 
 _CASES = {'dims': ['unit', 'port', 'snapshot'], 'otherwise': '0'}
 

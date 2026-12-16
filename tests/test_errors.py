@@ -18,30 +18,30 @@ from mathspec._operators import BUILTIN_NAMES
 from mathspec.program import AdviceKind
 from tests.fixtures import EXAMPLES, SMALL_MODEL, raw_of, spec_of, varied
 
-#: ``h`` is the target of ``lk`` and nothing else reaches it; ``g`` is an axis.
 TARGET_ONLY = varied(
     SMALL_MODEL, variables={'p': {'dims': ['g']}}, objective={'sense': 'minimize', 'expression': 'sum(p * c)'}
 )
+"""``h`` is the target of ``lk`` and nothing else reaches it; ``g`` is an axis."""
 
 
-#: The same with the mapping gone, so nothing reaches ``h`` at all.
 UNREACHED = varied(TARGET_ONLY, mappings={})
+"""The same with the mapping gone, so nothing reaches ``h`` at all."""
 
 
-#: A model with one note of each kind: nothing reaches `h`, and `p` is driven
-#: down by the objective with an open lower bound and no constraint on it.
 BOTH_KINDS = varied(UNREACHED, **{'objective.expression': 'sum(p)', 'variables.p.bounds': {'lower': None}})
+"""A model with one note of each kind: nothing reaches `h`, and `p` is driven
+down by the objective with an open lower bound and no constraint on it."""
 
 
-#: A spec whose only note is the third kind: `flow` is a column this file
-#: reads and whatever it is layered onto builds. `p` is bounded on both sides
-#: and every dimension is indexed, so neither other pass has anything to say.
 READS_A_COLUMN = {
     'dimensions': {'g': {'dtype': 'str'}},
     'given': {'variables': {'flow': {'dims': ['g']}}},
     'variables': {'p': {'dims': ['g'], 'bounds': {'lower': 0, 'upper': 1}}},
     'constraints': {'tie': {'dims': ['g'], 'expression': 'p == flow'}},
 }
+"""A spec whose only note is the third kind: `flow` is a column this file
+reads and whatever it is layered onto builds. `p` is bounded on both sides
+and every dimension is indexed, so neither other pass has anything to say."""
 
 
 def _written(model: dict, tmp_path: Path) -> Path:
@@ -66,29 +66,26 @@ def _notes(**patch) -> list[str]:
     return [str(a) for a in _advice(**patch)]
 
 
-#: One objective per built-in, each driving a free variable through that
-#: operator and nothing else. Keyed by name rather than listed, so a fifth
-#: built-in arrives with a case of its own.
 THROUGH_EACH_OPERATOR = {
     'sum': {'objective.expression': 'sum(v, over=g)'},
     'shift': {'objective.expression': 'sum(shift(v, along=g, offset=1), over=g)'},
     'sum_back': {'objective.expression': 'sum(sum_back(v, along=g, window=2), over=g)'},
     'at': {'variables.u': {'dims': ['h']}, 'objective.expression': 'sum(at(u, by=g[h]), over=g)'},
 }
+"""One objective per built-in, each driving a free variable through that
+operator and nothing else. Keyed by name rather than listed, so a fifth
+built-in arrives with a case of its own."""
 
 
-#: `dual` is refused in any objective, and boundedness walks the objective —
-#: so its `Dual` leaf never reaches `_walk`, and carries no variable to hand a
-#: sign to in any case. Exempt, not a missing case.
 REPORTED_ONLY = {'dual'}
+"""`dual` is refused in any objective, and boundedness walks the objective —
+so its `Dual` leaf never reaches `_walk`, and carries no variable to hand a
+sign to in any case. Exempt, not a missing case."""
 
 
 FIXTURE = Path(__file__).resolve().parent / 'fixtures' / 'every_program_node.yaml'
 
 
-#: A curve on ``p``, so the program of the file as written carries a piecewise entry and
-#: the program of its expansion carries the rows. The objective drives ``p``
-#: down unopposed by anything but the curve.
 CURVED = varied(
     UNREACHED,
     objective={'sense': 'minimize', 'expression': 'sum(p)'},
@@ -97,6 +94,9 @@ CURVED = varied(
     variables={'p': {'dims': ['g']}, 'cost': {'dims': ['g']}},
     piecewise={'curve': {'along': 'bp', 'dims': ['g'], 'links': {'p': ['p', 'bp_x'], 'cost': ['cost', 'bp_y']}}},
 )
+"""A curve on ``p``, so the program of the file as written carries a piecewise entry and
+the program of its expansion carries the rows. The objective drives ``p``
+down unopposed by anything but the curve."""
 
 
 class TestContract:

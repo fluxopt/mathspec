@@ -114,13 +114,13 @@ def _rendered_trees() -> Iterator[object]:
             yield curve.where.root
 
 
-#: A dataclass the walk steps *through* rather than renders: a region has no
-#: branch of its own — its ``when`` and ``value`` do — the columns a join
-#: names, the axes a sum is over and the mapping it reads are the facts a
-#: node carries rather than nodes, and a ``Mask`` is the wrapper a leaf carries a condition in. None is a
-#: member of any node union, so they are subtracted from what the tree walk
-#: finds rather than added to what the vocabulary declares.
 CARRIERS = {'Axis', 'Column', 'Region', 'JoinColumns', 'Mask', 'Partition', 'DimensionTable'}
+"""A dataclass the walk steps *through* rather than renders: a region has no
+branch of its own — its ``when`` and ``value`` do — the columns a join
+names, the axes a sum is over and the mapping it reads are the facts a
+node carries rather than nodes, and a ``Mask`` is the wrapper a leaf carries a condition in. None is a
+member of any node union, so they are subtracted from what the tree walk
+finds rather than added to what the vocabulary declares."""
 
 
 def test_the_golden_model_carries_every_node_kind_the_walk_renders():
@@ -144,13 +144,6 @@ def test_the_golden_model_calls_every_operator_in_the_language():
     )
 
 
-#: What the fixture cannot reach, by module and the source text of the line.
-#: A bare ``Cases`` stands under the ``ExpressionReference`` node resolution builds for its
-#: entry and nowhere else, so the arm that would print one in place is the
-#: type's closure rather than a case. The absent objective is the arm a
-#: *different* model takes — a file declares at most one — and
-#: `test_a_model_with_no_objective_prints_the_rest` covers it. A refusal of the name asked for renders nothing, and
-#: `test_walk.py` pins both.
 UNREACHABLE = {
     walk: {
         'return self.format.cases(self._arms(node, ctx)), _ATOM',
@@ -165,6 +158,13 @@ UNREACHABLE = {
     },
     legend: set(),
 }
+"""What the fixture cannot reach, by module and the source text of the line.
+A bare ``Cases`` stands under the ``ExpressionReference`` node resolution builds for its
+entry and nowhere else, so the arm that would print one in place is the
+type's closure rather than a case. The absent objective is the arm a
+*different* model takes — a file declares at most one — and
+`test_a_model_with_no_objective_prints_the_rest` covers it. A refusal of the name asked for renders nothing, and
+`test_walk.py` pins both."""
 
 
 @pytest.mark.parametrize('module', [walk, legend], ids=['walk', 'legend'])

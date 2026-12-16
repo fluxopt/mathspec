@@ -11,8 +11,8 @@ import pytest
 from mathspec._typesetting import FORMATS
 
 LATEX = FORMATS['latex']
-#: Each format by the name a renderer takes and the object that spells it.
 EVERY_FORMAT = pytest.mark.parametrize(('name', 'fmt'), list(FORMATS.items()), ids=list(FORMATS))
+"""Each format by the name a renderer takes and the object that spells it."""
 
 TYPST_SYMBOLS = {
     'notation': 'typst',
