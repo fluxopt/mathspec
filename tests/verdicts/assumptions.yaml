@@ -11,6 +11,8 @@ refusals:
   a-where-that-is-always-false: { patch: { assumptions.sound: { holds: c > 0, where: "false" } }, says: [Assumption 'sound', folds to false, checked on no row] }
   a-where-that-is-always-true: { patch: { assumptions.sound: { holds: c > 0, where: flag OR true } }, says: [Assumption 'sound', folds to true, narrows nothing] }
   a-label-parameter-on-a-side: { patch: { assumptions: { sound: c > tag } }, says: [Assumption 'sound', "'tag' is declared dtype: str, and an expression reads only float and int"] }
+  a-where-that-hides-a-variable-behind-a-fold: { patch: { assumptions.sound: { holds: c > 0, where: p AND false } }, says: [Assumption 'sound', folds to false, checked on no row] }
+  an-entry-the-language-refuses-an-unknown-name: { patch: { assumptions: { sound: nope > 0 } }, says: [Assumption 'sound', "'nope' not found"] }
 edge:
   an-assumption-naming-a-label-not-in-one-of-is-refused:
     why: A dimension that lists its labels under one_of refuses a condition naming another (#519).
