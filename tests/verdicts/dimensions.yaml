@@ -14,7 +14,94 @@ models:
       p: { dims: [t, g], bounds: { lower: 0, upper: 1 } }
     constraints:
       k: { dims: [t, g], expression: p <= 1 }
-verdicts:
+  cased-base: &cased-base
+    dimensions:
+      snapshot: { dtype: int, ordered: true }
+      generator: {}
+    parameters:
+      p_max: { dims: [generator] }
+      load: { dims: [snapshot] }
+    variables:
+      p: { dims: [snapshot, generator] }
+contract:
+  over-names-a-member:
+    spec: MODEL
+    patch: { constraints.probe: { dims: [connection, snapshot], expression: "sum(flow, over=unit) >= 0" } }
+    says: ["'unit' is a member of 'connection'", "sum(flow, over=connection, by=connection[port])"]
+  over-names-a-member-beside-by:
+    spec: MODEL
+    patch: { constraints.probe: { dims: [port, snapshot], expression: "sum(flow, over=unit, by=connection[port]) >= 0" } }
+    says: [over=unit names a member of 'connection', "sum(flow, over=connection, by=connection[port])"]
+  over-names-a-member-beside-a-mapping:
+    spec: MODEL
+    patch: { constraints.probe: { dims: [bus, snapshot], expression: "sum(flow, over=unit, by=connection[bus]) >= 0" } }
+    says: ["over=unit names a member of 'connection', which is one dimension here", "over=connection, by=connection[bus]"]
+  over-names-every-member:
+    spec: MODEL
+    patch: { constraints.probe: { dims: [snapshot], expression: "sum(flow, over=[unit, port]) >= 0" } }
+    says: ["'unit' is a member of 'connection'", "Write sum(flow, over=connection)."]
+  a-member-operand-meets-the-tuple:
+    spec: MODEL
+    patch: { constraints.probe: { dims: [connection, snapshot], expression: flow <= capacity } }
+    says: ["capacity is over 'unit', a member of 'connection', and flow is over 'connection'", "The entry is over 'connection', so write at(capacity, by=connection[unit])"]
+  a-member-operand-meets-the-tuple-in-a-product:
+    spec: MODEL
+    patch: { objective: { sense: minimize, expression: sum(flow * capacity) } }
+    message: "The objective: capacity is over 'unit', a member of 'connection', and flow is over 'connection'. If the entry is over 'unit', write sum(flow, over=connection, by=connection[unit]). If it is over 'connection', write at(capacity, by=connection[unit])."
+    raises: DimensionError
+  a-member-operand-meets-the-tuple-under-a-sum:
+    spec: MODEL
+    patch: { constraints.probe: { dims: [connection, snapshot], expression: "sum(flow * capacity, over=unit) <= 1" } }
+    says: [flow is over 'connection', "at(capacity, by=connection[unit])"]
+  a-join-adds-a-member-beside-the-tuple:
+    spec: MODEL
+    patch: { mappings.snapshot.unit: { dim: unit }, expressions: { e: "sum(flow, over=snapshot, by=snapshot[unit])" } }
+    says: "Named expression 'e': sum(by=snapshot[unit]) is over 'connection' and its member 'unit', so the expression would pair every connection with every unit."
+  at-lands-on-the-dimension:
+    spec: FLAT
+    patch: { constraints.probe: { dims: [unit, port, snapshot], expression: "flow <= at(cap, by=connection[bus])" } }
+    message: "Constraint 'probe': flow is over 'port' and 'unit', the members of 'connection', and at(cap, by=connection[bus]) is over 'connection'. The entry is over the members, so write at(at(cap, by=connection[bus]), by=connection[port, unit])."
+    raises: DimensionError
+  a-member-column-in-a-frame-over-the-members:
+    spec: FLAT
+    patch: { constraints.probe: { dims: [unit, port, snapshot], expression: flow <= 1, where: "connection[unit] == 'gas'" } }
+    says: ["'unit' is a key column of 'connection' here", "Compare the coordinate itself, unit == <label>"]
+  a-frame-over-one-member-only:
+    spec: FLAT
+    patch: { variables.half: { dims: [unit], where: "connection[port, unit]" } }
+    says: ["'connection[port, unit]' reads 'port', which the entry is not over", "Add it to dims:"]
+  the-members-named-in-a-frame-over-the-dimension:
+    spec: FLAT
+    patch: { variables.sent: { dims: [connection], where: "connection[port, unit]" } }
+    says: "'connection[port, unit]' is true at every coordinate of an entry over 'connection'. Remove it."
+  a-list-sums-every-dim-it-names: { spec: BASE, expression: "sum(p, over=[snapshot, generator])", dims: [] }
+  a-partial-list-in-a-condition:
+    spec: SPREAD
+    patch: { variables.w.where: "at(open, by=connection[port])" }
+    says: ["Variable 'w': at(by=connection[port]) lists ['port'] of the members ['port', 'unit']", "at(<operand>, by=connection[port, unit])"]
+    raises: DimensionError
+  an-entry-over-the-members:
+    spec: PAIRED
+    patch: { constraints.probe: { dims: [connection, assignment], expression: flow + on <= 1 } }
+    says: "dims: [period, port, unit], and spread each operand onto them: at(<operand>, by=assignment[period, unit]) and at(<operand>, by=connection[port, unit])"
+    rewrite: { constraints.probe: { dims: [period, port, unit], expression: "at(flow, by=connection[port, unit]) + at(on, by=assignment[period, unit]) <= 1" } }
+  an-alias-of-the-shared-member:
+    spec: PAIRED
+    patch: { variables.x: { dims: [connection, assignment] } }
+    says: "connection_unit: {alias: unit} and connection: {over: [connection_unit, port]}"
+    rewrite: { dimensions.connection_unit: { alias: unit }, dimensions.connection: { over: [connection_unit, port] }, variables.x: { dims: [connection, assignment] } }
+  an-or-whose-spreads-are-both-filled-loads:
+    spec: TWO_SETS
+    patch:
+      {
+        constraints.exclusive:
+          {
+            dims: [unit, port, period],
+            where: "connection[port, unit] OR assignment[period, unit]",
+            expression: "at(sent, by=connection[port, unit], missing=0) + at(busy, by=assignment[period, unit], missing=0) <= 1",
+          },
+      }
+refusals:
   an-expression-not-over-its-dims:
     spec: DISPATCH_MODEL
     patch: { expressions.limit: { dims: [snapshot, generator], expression: p_max } }
@@ -130,44 +217,15 @@ verdicts:
     spec: MODEL
     patch: { variables.flow.bounds.upper: 1, sos.pick: { variable: flow, along: connection, type: 2 } }
     says: ["Sos 'pick': type: 2 along connection reads the order of 'connection'", "over ['port', 'unit']"]
-  over-names-a-member:
-    spec: MODEL
-    patch: { constraints.probe: { dims: [connection, snapshot], expression: "sum(flow, over=unit) >= 0" } }
-    says: ["'unit' is a member of 'connection'", "sum(flow, over=connection, by=connection[port])"]
-  over-names-a-member-beside-by:
-    spec: MODEL
-    patch: { constraints.probe: { dims: [port, snapshot], expression: "sum(flow, over=unit, by=connection[port]) >= 0" } }
-    says: [over=unit names a member of 'connection', "sum(flow, over=connection, by=connection[port])"]
-  over-names-a-member-beside-a-mapping:
-    spec: MODEL
-    patch: { constraints.probe: { dims: [bus, snapshot], expression: "sum(flow, over=unit, by=connection[bus]) >= 0" } }
-    says: ["over=unit names a member of 'connection', which is one dimension here", "over=connection, by=connection[bus]"]
-  over-names-every-member:
-    spec: MODEL
-    patch: { constraints.probe: { dims: [snapshot], expression: "sum(flow, over=[unit, port]) >= 0" } }
-    says: ["'unit' is a member of 'connection'", "Write sum(flow, over=connection)."]
   over-names-a-member-beside-its-alias:
     spec: MODEL
     patch: { constraints.probe: { dims: [trade], expression: "sum(shipped, over=region) >= 0" } }
     says: ["'region' is a member of 'trade'", "Write sum(shipped, over=trade, by=trade[from_region])."]
-  a-member-operand-meets-the-tuple:
-    spec: MODEL
-    patch: { constraints.probe: { dims: [connection, snapshot], expression: flow <= capacity } }
-    says: ["capacity is over 'unit', a member of 'connection', and flow is over 'connection'", "The entry is over 'connection', so write at(capacity, by=connection[unit])"]
   a-member-operand-meets-the-tuple-in-a-frame-over-the-member:
     spec: MODEL
     patch: { constraints.probe: { dims: [unit, snapshot], expression: flow <= capacity } }
     message: "Constraint 'probe': capacity is over 'unit', a member of 'connection', and flow is over 'connection'. The entry is over the member, so write sum(flow, over=connection, by=connection[unit])."
     raises: DimensionError
-  a-member-operand-meets-the-tuple-in-a-product:
-    spec: MODEL
-    patch: { objective: { sense: minimize, expression: sum(flow * capacity) } }
-    message: "The objective: capacity is over 'unit', a member of 'connection', and flow is over 'connection'. If the entry is over 'unit', write sum(flow, over=connection, by=connection[unit]). If it is over 'connection', write at(capacity, by=connection[unit])."
-    raises: DimensionError
-  a-member-operand-meets-the-tuple-under-a-sum:
-    spec: MODEL
-    patch: { constraints.probe: { dims: [connection, snapshot], expression: "sum(flow * capacity, over=unit) <= 1" } }
-    says: [flow is over 'connection', "at(capacity, by=connection[unit])"]
   a-member-operand-meets-the-tuple-in-an-assumption:
     spec: MODEL
     patch: { assumptions: { a: "at(rating, by=connection[unit, port]) > capacity" } }
@@ -238,10 +296,6 @@ verdicts:
         constraints.probe: { dims: [connection], expression: "sum(sent * on, over=assignment) <= 1" },
       }
     says: "Constraint 'probe': sent * on is over 'assignment' and 'connection', which share 'unit'."
-  a-join-adds-a-member-beside-the-tuple:
-    spec: MODEL
-    patch: { mappings.snapshot.unit: { dim: unit }, expressions: { e: "sum(flow, over=snapshot, by=snapshot[unit])" } }
-    says: "Named expression 'e': sum(by=snapshot[unit]) is over 'connection' and its member 'unit', so the expression would pair every connection with every unit."
   within-through-the-dimension:
     spec: MODEL
     patch:
@@ -270,27 +324,10 @@ verdicts:
     spec: MODEL
     patch: { dimensions.ring: { over: [loop, unit] }, dimensions.loop: { over: [ring, port] } }
     says: [Dimension 'ring' lists 'loop', "over: ['port', 'unit']"]
-  at-lands-on-the-dimension:
-    spec: FLAT
-    patch: { constraints.probe: { dims: [unit, port, snapshot], expression: "flow <= at(cap, by=connection[bus])" } }
-    message: "Constraint 'probe': flow is over 'port' and 'unit', the members of 'connection', and at(cap, by=connection[bus]) is over 'connection'. The entry is over the members, so write at(at(cap, by=connection[bus]), by=connection[port, unit])."
-    raises: DimensionError
-  a-member-column-in-a-frame-over-the-members:
-    spec: FLAT
-    patch: { constraints.probe: { dims: [unit, port, snapshot], expression: flow <= 1, where: "connection[unit] == 'gas'" } }
-    says: ["'unit' is a key column of 'connection' here", "Compare the coordinate itself, unit == <label>"]
-  a-frame-over-one-member-only:
-    spec: FLAT
-    patch: { variables.half: { dims: [unit], where: "connection[port, unit]" } }
-    says: ["'connection[port, unit]' reads 'port', which the entry is not over", "Add it to dims:"]
   a-sum-over-the-dimension-of-an-operand-over-the-members:
     spec: FLAT
     patch: { constraints.probe: { dims: [snapshot], expression: "sum(flow, over=connection) >= 0" } }
     says: ["sum(over=connection) but the expression has only the dims ['port', 'snapshot', 'unit']", "Write sum(flow, over=[port, unit])."]
-  the-members-named-in-a-frame-over-the-dimension:
-    spec: FLAT
-    patch: { variables.sent: { dims: [connection], where: "connection[port, unit]" } }
-    says: "'connection[port, unit]' is true at every coordinate of an entry over 'connection'. Remove it."
   an-entry-over-the-dimension:
     spec: FLAT
     patch: { variables.sent: { dims: [connection, snapshot] }, constraints.probe: { dims: [connection, snapshot], expression: sent <= flow } }
@@ -301,34 +338,6 @@ verdicts:
     patch: { parameters.rating: { dims: [unit, port] }, constraints.probe: { dims: [unit, port, snapshot], expression: flow >= 0, where: "rating <= at(cap, by=connection[bus])" } }
     message: "Constraint 'probe': rating is over 'port' and 'unit', the members of 'connection', and at(cap, by=connection[bus]) is over 'connection'. The entry is over the members, so write at(at(cap, by=connection[bus]), by=connection[port, unit])."
     raises: DimensionError
-  "7": { spec: BASE, expression: "7", dims: [] }
-  "cost": { spec: BASE, expression: cost, dims: [generator] }
-  "p": { spec: BASE, expression: p, dims: [generator, snapshot] }
-  "-p": { spec: BASE, expression: -p, dims: [generator, snapshot] }
-  "p * cost": { spec: BASE, expression: p * cost, dims: [generator, snapshot] }
-  "sum(p)": { spec: BASE, expression: sum(p), dims: [] }
-  "sum(p * cost)": { spec: BASE, expression: sum(p * cost), dims: [] }
-  "sum(p, over=generator)": { spec: BASE, expression: "sum(p, over=generator)", dims: [snapshot] }
-  "sum(p * cost, over=generator)": { spec: BASE, expression: "sum(p * cost, over=generator)", dims: [snapshot] }
-  a-list-sums-every-dim-it-names: { spec: BASE, expression: "sum(p, over=[snapshot, generator])", dims: [] }
-  a-list-of-one-is-that-dim: { spec: BASE, expression: "sum(p, over=[generator])", dims: [snapshot] }
-  "sum(p, over=generator, by=generator[bus])": { spec: BASE, expression: "sum(p, over=generator, by=generator[bus])", dims: [bus, snapshot] }
-  "shift(p, along=snapshot, offset=1, edge='wrap')": { spec: BASE, expression: "shift(p, along=snapshot, offset=1, edge='wrap')", dims: [generator, snapshot] }
-  "shift(p, along=snapshot, offset=spinup, edge='wrap')": { spec: BASE, expression: "shift(p, along=snapshot, offset=spinup, edge='wrap')", dims: [generator, snapshot] }
-  "sum_back(p, along=snapshot, window=spinup)": { spec: BASE, expression: "sum_back(p, along=snapshot, window=spinup)", dims: [generator, snapshot] }
-  a-by-makes-an-offset-over-another-dim-readable-one-lag-per-group:
-    spec: BASE
-    expression: shift(p, along=snapshot, offset=bus_lead, edge='wrap', within=snapshot[bus])
-    dims: [generator, snapshot]
-  a-by-makes-a-width-over-another-dim-readable-one-window-per-group: { spec: BASE, expression: "sum_back(p, along=snapshot, window=bus_lead, within=snapshot[bus])", dims: [generator, snapshot] }
-  a-scalar-broadcasts: { spec: BASE, expression: p + 1, dims: [generator, snapshot] }
-  the-same-table-read-along-its-other-key: { spec: BASE, expression: "sum(p, over=snapshot, by=gen_zone[zone])", dims: [generator, zone] }
-  a-window-grouped-by-both-value-columns-named: { spec: BASE, expression: "sum_back(p, along=generator, window=2, within=generator[gen_bz_bus, zone])", dims: [generator, snapshot] }
-  a-to-list-lands-on-a-product-from-one-table: { spec: BASE, expression: "sum(p, over=generator, by=generator[gen_bz_bus, zone])", dims: [bus, snapshot, zone] }
-  a-from-list-reads-two-value-columns-at-once: { spec: BASE, expression: "at(bz, by=generator[gen_bz_bus, zone])", dims: [generator] }
-  a-value-column-not-named-is-not-read: { spec: BASE, expression: "sum(p, over=generator, by=generator[gen_bz_bus])", dims: [bus, snapshot] }
-  a-map-into-its-own-dimension-keeps-the-frame: { spec: BASE, expression: "sum(p, over=snapshot, by=snapshot[rep])", dims: [generator, snapshot] }
-  a-plain-sum-over-a-list: { spec: BASE, expression: "sum(p, over=[generator, snapshot])", dims: [] }
   sum-over-an-absent-dim-is-an-error-not-a-noop: { spec: BASE, expression: "sum(p, over=bus)", raises: DimensionError, says: sum(over=bus) but the expression has only the dims }
   and-so-is-one-absent-dim-in-a-list: { spec: BASE, expression: "sum(p, over=[generator, bus])", raises: DimensionError, says: sum(over=bus) but the expression has only the dims }
   a-dim-fault-under-a-bare-sum: { spec: BASE, expression: "sum(sum(p, over=bus))", raises: DimensionError, says: sum(over=bus) but the expression has only the dims }
@@ -388,11 +397,6 @@ verdicts:
     spec: BASE
     patch: { constraints.read: { dims: [generator], where: "at(cost > 0, by=generator[bus])", expression: "sum(p, over=snapshot) <= 1" } }
     says: ["joins on ['bus'], which the condition does not carry"]
-    raises: DimensionError
-  a-partial-list-in-a-condition:
-    spec: SPREAD
-    patch: { variables.w.where: "at(open, by=connection[port])" }
-    says: ["Variable 'w': at(by=connection[port]) lists ['port'] of the members ['port', 'unit']", "at(<operand>, by=connection[port, unit])"]
     raises: DimensionError
   an-operand-over-every-member-meets-the-dimension:
     spec: SPREAD
@@ -470,64 +474,6 @@ verdicts:
     patch: { variables.cap: { dims: [generator], domain: binary, bounds: { upper: load } } }
     says: bounds.upper parameter 'load' has dims ['bus', 'snapshot']
     raises: DimensionError
-  a-shift-over-data-with-no-edge:
-    why: "A file accepted by one door and refused by the next is the bug these close (#193)."
-    spec: *edges
-    patch: { constraints.k.expression: "p <= shift(cap, along=g, offset=1)" }
-    says: "leaves the vacated positions with no value"
-    raises: SchemaError
-  a-named-offset-with-no-edge:
-    why: "A file accepted by one door and refused by the next is the bug these close (#193)."
-    spec: *edges
-    patch: { constraints.k.expression: "p <= shift(p, along=t, offset=lead)" }
-    says: "a named offset cannot leave its vacated positions absent yet"
-    raises: SchemaError
-  a-nonzero-edge-over-a-variable:
-    why: "A file accepted by one door and refused by the next is the bug these close (#193)."
-    spec: *edges
-    patch: { constraints.k.expression: "p <= shift(p, along=t, offset=1, edge=2)" }
-    says: "over a variable only edge=0 is allowed"
-    raises: SchemaError
-  a-numeric-edge-on-a-window:
-    why: "A file accepted by one door and refused by the next is the bug these close (#193)."
-    spec: *edges
-    patch: { constraints.k.expression: "p <= sum_back(p, along=t, window=2, edge=0)" }
-    says: "takes 'wrap' or nothing"
-    raises: SchemaError
-  a-fractional-amount:
-    why: "A file accepted by one door and refused by the next is the bug these close (#193)."
-    spec: *edges
-    patch: { constraints.k.expression: "p <= shift(p, along=t, offset=1.5, edge='wrap')" }
-    says: "must be a whole number"
-    raises: SchemaError
-  a-zero-window:
-    why: "A negative literal once slipped past the load-time test (#222)."
-    spec: *edges
-    patch: { constraints.k.expression: "p <= sum_back(p, along=t, window=0)" }
-    says: "at least 1"
-    raises: SchemaError
-  a-fractional-window:
-    why: "A negative literal once slipped past the load-time test (#222)."
-    spec: *edges
-    patch: { constraints.k.expression: "p <= sum_back(p, along=t, window=1.5)" }
-    says: "at least 1"
-    raises: SchemaError
-  a-negative-window:
-    why: "A negative literal once slipped past the load-time test (#222)."
-    spec: *edges
-    patch: { constraints.k.expression: "p <= sum_back(p, along=t, window=-2)" }
-    says: "at least 1"
-    raises: SchemaError
-  an-entry-over-the-members:
-    spec: PAIRED
-    patch: { constraints.probe: { dims: [connection, assignment], expression: flow + on <= 1 } }
-    says: "dims: [period, port, unit], and spread each operand onto them: at(<operand>, by=assignment[period, unit]) and at(<operand>, by=connection[port, unit])"
-    rewrite: { constraints.probe: { dims: [period, port, unit], expression: "at(flow, by=connection[port, unit]) + at(on, by=assignment[period, unit]) <= 1" } }
-  an-alias-of-the-shared-member:
-    spec: PAIRED
-    patch: { variables.x: { dims: [connection, assignment] } }
-    says: "connection_unit: {alias: unit} and connection: {over: [connection_unit, port]}"
-    rewrite: { dimensions.connection_unit: { alias: unit }, dimensions.connection: { over: [connection_unit, port] }, variables.x: { dims: [connection, assignment] } }
   an-alias-of-the-shared-member-beside-the-member:
     spec: PAIRED
     patch: { variables.x: { dims: [connection, assignment, unit] } }
@@ -622,3 +568,360 @@ verdicts:
     patch: { parameters.open: { dims: [connection], dtype: bool }, variables.w: { dims: [unit, port], where: open } }
     says: "Spread the operand onto its members: at(open, by=connection[port, unit])."
     rewrite: { parameters.open: { dims: [connection], dtype: bool }, variables.w: { dims: [unit, port], where: "at(open, by=connection[port, unit])" } }
+  an-ordered-dimension: { patch: { variables.p.where: g < 'b' }, says: ["'g' has dtype 'str', on which < is not defined", Select members by their place with position(g) < n] }
+  an-unordered-dimension:
+    patch: { dimensions.g: { dtype: str }, variables.p.where: g > 'b' }
+    says: ["'g' has dtype 'str', on which > is not defined", "Compare it with == or !=, or precompute the comparison as a boolean parameter."]
+  a-label-not-in-one-of-through-an-alias-names-the-dimension-that-lists-them:
+    patch: { dimensions.h: { one_of: [north, south] }, dimensions.from_h: { alias: h }, variables.r.dims: [from_h], variables.r.where: from_h == 'west' }
+    says: ["'west' is not a label of 'from_h', an alias of 'h', which allows only", add 'west' to the one_of of 'h'.]
+  a-mistake-in-one-of-is-refused-no-label: { patch: { dimensions.h: { one_of: [] } }, message: "dimensions.h.one_of: lists no label. List at least one, or leave one_of out." }
+  a-mistake-in-one-of-is-refused-a-duplicate: { patch: { dimensions.h: { one_of: [north, north] } }, message: "dimensions.h.one_of: lists 'north' twice. List each label once." }
+  a-mistake-in-one-of-is-refused-a-number: { patch: { dimensions.h: { one_of: [2030, north] } }, message: "dimensions.h.one_of: takes only strings, and 2030 is not one. Quote it: '2030'." }
+  a-side-outside-the-frame: { patch: { parameters.d: { dims: [h] }, variables.p.where: c > d * 2 }, says: "a comparison of expressions reads dims ['h'] outside the declared dims ['g']" }
+  a-read-landing-outside-the-frame-names-the-mapping:
+    patch: { constraints.cap: { dims: [h], where: "at(r, by=g[h])", expression: r <= 1 } }
+    says: a condition read through 'g' reads dims ['g'] outside the declared dims ['h']
+  a-partition-through-a-dimension-with-no-mapping:
+    patch: { dimensions.rel: { over: [g, h], missing: refused }, objective: { expression: "sum(shift(p, along=g, offset=1, edge=0, within=rel[h]))" } }
+    says: ["'rel' has no mapping, so it makes no groups", "Declare the mapping to group by under mappings: rel:."]
+  where-compares-a-dimension-with-members:
+    patch: { dimensions.rel: { over: [g, h], missing: refused }, variables.q.where: rel == 'x' }
+    says: "'rel' compares a label of 'rel', and 'rel' lists its members, so it has no label to compare"
+  dims-repeats-a-dim: { patch: { variables.p.dims: [g, g] }, says: Variable 'p' names dimension 'g' twice }
+  dims-repeat-a-dim: { patch: { parameters.c.dims: [g, g] }, says: Parameter 'c' names dimension 'g' twice }
+  a-dimension-declaring-its-members: { patch: { dimensions.g.values: [a, b] }, says: [unknown key 'values' in a dimension entry, Valid keys] }
+  a-dimension-as-a-value: { patch: { objective: { expression: "sum(g + p, over=g)" } }, says: "'g' is a dimension, and a dimension is not a value" }
+  dims-two-dimensions-that-share-a-member:
+    patch:
+      {
+        dimensions.region: {},
+        dimensions.plant: {},
+        dimensions.site: {},
+        dimensions.supply: { over: [region, plant] },
+        dimensions.demand: { over: [region, site] },
+        dimensions.unit: {},
+        dimensions.port: {},
+        dimensions.connection: { over: [unit, port] },
+        variables.x: { dims: [supply, demand] },
+      }
+    says: "Variable 'x' lists 'demand' and 'supply' in dims:, which share 'region'. A dimension with members is opaque, so the entry would pair every demand with every supply, whatever their region. Write the entry over the members, dims: [plant, region, site], with where: demand[region, site] AND supply[plant, region]. If every pair is meant, let supply list its own alias of the shared member: supply_region: {alias: region} and supply: {over: [plant, supply_region]}."
+  dims-of-a-constraint-two-dimensions-that-share-a-member:
+    patch:
+      {
+        dimensions.region: {},
+        dimensions.plant: {},
+        dimensions.site: {},
+        dimensions.supply: { over: [region, plant] },
+        dimensions.demand: { over: [region, site] },
+        dimensions.unit: {},
+        dimensions.port: {},
+        dimensions.connection: { over: [unit, port] },
+        constraints.c: { dims: [supply, demand], expression: 0 <= 1 },
+      }
+    says: "Constraint 'c' lists 'demand' and 'supply' in dims:, which share 'region'. A dimension with members is opaque, so the entry would pair every demand with every supply, whatever their region. Write the entry over the members, dims: [plant, region, site], and spread each operand onto them: at(<operand>, by=demand[region, site]) and at(<operand>, by=supply[plant, region]). If every pair is meant, let supply list its own alias of the shared member: supply_region: {alias: region} and supply: {over: [plant, supply_region]}."
+  dims-a-dimension-beside-its-own-member:
+    patch:
+      {
+        dimensions.region: {},
+        dimensions.plant: {},
+        dimensions.site: {},
+        dimensions.supply: { over: [region, plant] },
+        dimensions.demand: { over: [region, site] },
+        dimensions.unit: {},
+        dimensions.port: {},
+        dimensions.connection: { over: [unit, port] },
+        variables.x: { dims: [connection, unit] },
+      }
+    says: Variable 'x' lists 'connection' and its member 'unit' in dims:, so the entry would pair every connection with every unit. Drop 'unit' from dims:, and read it at each connection as connection[unit], as in at(<operand>, by=connection[unit]).
+  dims-three-dimensions-that-share-a-member:
+    patch:
+      {
+        dimensions.region: {},
+        dimensions.plant: {},
+        dimensions.site: {},
+        dimensions.supply: { over: [region, plant] },
+        dimensions.demand: { over: [region, site] },
+        dimensions.unit: {},
+        dimensions.port: {},
+        dimensions.connection: { over: [unit, port] },
+        dimensions.depot: { over: [region, unit] },
+        variables.x: { dims: [supply, demand, depot] },
+      }
+    says: "Variable 'x' lists 'demand', 'depot' and 'supply' in dims:, which share 'region'. A dimension with members is opaque, so the entry would pair every demand with every depot and every supply, whatever their region. Write the entry over the members, dims: [plant, region, site, unit], with where: demand[region, site] AND depot[region, unit] AND supply[plant, region]. If every pair is meant, let depot and supply list their own alias of the shared member: depot_region: {alias: region}, depot: {over: [depot_region, unit]}, supply_region: {alias: region} and supply: {over: [plant, supply_region]}."
+  dims-two-dimensions-that-share-an-alias:
+    patch:
+      {
+        dimensions.region: {},
+        dimensions.plant: {},
+        dimensions.site: {},
+        dimensions.supply: { over: [supply_region, plant] },
+        dimensions.demand: { over: [supply_region, site] },
+        dimensions.unit: {},
+        dimensions.port: {},
+        dimensions.connection: { over: [unit, port] },
+        dimensions.supply_region: { alias: region },
+        variables.x: { dims: [supply, demand] },
+      }
+    says: "Variable 'x' lists 'demand' and 'supply' in dims:, which share 'supply_region'. A dimension with members is opaque, so the entry would pair every demand with every supply, whatever their supply_region. Write the entry over the members, dims: [plant, site, supply_region], with where: demand[site, supply_region] AND supply[plant, supply_region]. If every pair is meant, let supply list its own alias of the shared member: supply_supply_region: {alias: region} and supply: {over: [plant, supply_supply_region]}."
+  an-expression-over-two-dimensions-that-share-a-member:
+    patch:
+      {
+        dimensions.region: {},
+        dimensions.plant: {},
+        dimensions.site: {},
+        dimensions.supply: { over: [region, plant] },
+        dimensions.demand: { over: [region, site] },
+        dimensions.unit: {},
+        dimensions.port: {},
+        dimensions.connection: { over: [unit, port] },
+        variables.s: { dims: [supply] },
+        variables.d: { dims: [demand] },
+        objective: { sense: minimize, expression: sum(s * d) },
+      }
+    says: "The objective: s * d is over 'demand' and 'supply', which share 'region'. A dimension with members is opaque, so the expression would pair every demand with every supply, whatever their region. Spread each operand onto its members: at(d, by=demand[region, site]) and at(s, by=supply[plant, region]). If every pair is meant, let supply list its own alias of the shared member: supply_region: {alias: region} and supply: {over: [plant, supply_region]}."
+  a-join-that-adds-a-member-beside-its-dimension:
+    patch:
+      {
+        dimensions.region: {},
+        dimensions.plant: {},
+        dimensions.site: {},
+        dimensions.supply: { over: [region, plant] },
+        dimensions.demand: { over: [region, site] },
+        dimensions.unit: {},
+        dimensions.port: {},
+        dimensions.connection: { over: [unit, port] },
+        mappings.site.unit: { dim: unit },
+        variables.f: { dims: [connection, site] },
+        expressions: { e: "sum(f, over=site, by=site[unit])" },
+      }
+    says: "Named expression 'e': sum(by=site[unit]) is over 'connection' and its member 'unit', so the expression would pair every connection with every unit. Sum 'connection' out of the operand first, or group by a column over another dimension."
+  an-alias-of-a-dimension-with-members:
+    patch:
+      {
+        dimensions.region: {},
+        dimensions.plant: {},
+        dimensions.site: {},
+        dimensions.supply: { over: [region, plant] },
+        dimensions.demand: { over: [region, site] },
+        dimensions.unit: {},
+        dimensions.port: {},
+        dimensions.connection: { over: [unit, port] },
+        dimensions.c2: { alias: connection },
+      }
+    says: "Dimension 'c2': alias: 'connection' is a dimension with members. Declare 'c2' with the same members instead: c2: {over: [port, unit]}."
+  a-when-may-not-test-a-dim-outside-the-frame:
+    spec: *cased-base
+    patch: { expressions.headroom: { dims: [generator], cases: { opening: { when: position(snapshot) == 0, expression: p_max } }, otherwise: 0 } }
+    says: where-dimension 'snapshot' reads dims ['snapshot'] outside the declared dims
+    raises: DimensionError
+  a-fill-label-is-checked-against-the-labels-an-alias-reads:
+    patch: { dimensions.h.one_of: [north, south], dimensions.zone: { alias: h }, mappings.g.zone: { dim: zone }, parameters.c.missing: { by: "g[zone]", fill: { nort: 0 } } }
+    says: "fill: names 'nort', which is not a label of g[zone]. Did you mean 'north'?"
+  a-bare-dimension:
+    patch: { dimensions.h.one_of: [north, south], parameters.c.missing: { by: g, fill: { north: 0, south: -1 }, otherwise: 1 } }
+    says: "Parameter 'c': missing: by: g names the dimension and none of its columns. Write by: g[<column>], with a column of 'g': ['h']."
+  a-dimension-with-members-and-no-mapping:
+    patch: { dimensions.h.one_of: [north, south], dimensions.pair: { over: [g, h], missing: refused }, parameters.c.missing: { by: "pair[h]", fill: { north: 0, south: -1 }, otherwise: 1 } }
+    says: "names 'pair', which has no mapping, so it gives a coordinate no label. Declare one under mappings: pair:."
+  key-off-the-frame:
+    patch: { dimensions.h.one_of: [north, south], parameters.c.dims: [h], parameters.c.missing: { by: "g[h]", fill: { north: 0, south: -1 }, otherwise: 1 } }
+    says: names 'g', which is keyed by ['g'], and the parameter is not over them
+  label-off-one-of:
+    patch: { dimensions.h.one_of: [north, sout], parameters.c.missing: { by: "g[h]", fill: { north: 0, south: -1 }, otherwise: 1 } }
+    says: "fill: names 'south', which is not a label of g[h]. Did you mean 'sout'?"
+  a-dimension-with-no-labels:
+    patch: { dimensions.h.one_of: null, parameters.c.missing: { by: "g[h]", fill: { north: 0, south: -1 }, otherwise: 1 } }
+    says: "Parameter 'c': missing: by: g[h] reads dimension 'h', which lists no labels, so fill: cannot be checked. Declare one_of on 'h'."
+  an-alias-of-a-dimension-with-no-labels:
+    patch: { dimensions.h.one_of: null, dimensions.zone: { alias: h }, mappings.g.zone: { dim: zone }, parameters.c.missing: { by: "g[zone]", fill: { north: 0, south: -1 }, otherwise: 1 } }
+    says: "Parameter 'c': missing: by: g[zone] reads dimension 'zone', an alias of 'h', which lists no labels, so fill: cannot be checked. Declare one_of on 'h'."
+  an-alias-of-a-dimension-of-dtype-int:
+    patch: { dimensions.h: { alias: yr }, dimensions.yr: { dtype: int }, parameters.c.missing: { by: "g[h]", fill: { north: 0, south: -1 }, otherwise: 1 } }
+    says: "Parameter 'c': missing: by: g[h] reads dimension 'h', an alias of 'yr', of dtype int, and one_of takes only str labels, so fill: cannot be checked. Name a column over a str dimension that declares one_of."
+  a-dimension-with-members:
+    patch:
+      {
+        dimensions.h.one_of: [north, south],
+        dimensions.b: { one_of: [north, south] },
+        dimensions.pair: { over: [h, b] },
+        mappings.g.pair: { dim: pair },
+        parameters.c.missing: { by: "g[pair]", fill: { north: 0, south: -1 }, otherwise: 1 },
+      }
+    says: "Parameter 'c': missing: by: g[pair] reads dimension 'pair', whose label is a tuple of its members, and a tuple takes no one_of, so fill: cannot be checked. Name a column over a str dimension that declares one_of."
+  a-lookup-at-one-member-of-an-operand-over-both:
+    spec: PLACED
+    patch: { expressions.e: "at(sold, by=placement[zone, period])" }
+    says: [is over 'placement' and its member 'generator', "at(sold, by=placement[period, zone, generator])"]
+    unsaid: "..."
+    rewrite: { expressions.e: "at(sold, by=placement[period, zone, generator])" }
+  a-sum-of-an-operand-over-one-member-only:
+    spec: PLACED
+    patch: { expressions.e: "sum(size, over=generator, by=placement[zone])" }
+    says: [the operand is over 'generator' and not over 'period', "sum(at(size, by=placement[generator]), over=placement, by=placement[zone])"]
+    unsaid: "..."
+    rewrite: { expressions.e: "sum(at(size, by=placement[generator]), over=placement, by=placement[zone])" }
+  a-lookup-that-lands-on-the-dimension-beside-the-members:
+    spec: PLACED
+    patch: { expressions.e: "p + at(limit, by=placement[zone])" }
+    says:
+      ["p is over 'generator' and 'period', the members of 'placement', and at(limit, by=placement[zone]) is over 'placement'", "at(at(limit, by=placement[zone]), by=placement[generator, period])"]
+    unsaid: "..."
+    rewrite: { expressions.e: "at(at(limit, by=placement[zone]), by=placement[generator, period])" }
+  a-sum-over-the-dimension-of-an-operand-over-the-members:
+    spec: PLACED
+    patch: { expressions.e: "sum(p + 2 * p, over=placement)" }
+    says: ["The operand is over 'generator' and 'period', the members of 'placement'", "sum(p + (2 * p), over=[generator, period])"]
+    unsaid: "..."
+    rewrite: { expressions.e: "sum(p + (2 * p), over=[generator, period])" }
+edge:
+  "7": { spec: BASE, expression: "7", dims: [] }
+  "cost": { spec: BASE, expression: cost, dims: [generator] }
+  "p": { spec: BASE, expression: p, dims: [generator, snapshot] }
+  "-p": { spec: BASE, expression: -p, dims: [generator, snapshot] }
+  "p * cost": { spec: BASE, expression: p * cost, dims: [generator, snapshot] }
+  "sum(p)": { spec: BASE, expression: sum(p), dims: [] }
+  "sum(p * cost)": { spec: BASE, expression: sum(p * cost), dims: [] }
+  "sum(p, over=generator)": { spec: BASE, expression: "sum(p, over=generator)", dims: [snapshot] }
+  "sum(p * cost, over=generator)": { spec: BASE, expression: "sum(p * cost, over=generator)", dims: [snapshot] }
+  a-list-of-one-is-that-dim: { spec: BASE, expression: "sum(p, over=[generator])", dims: [snapshot] }
+  "sum(p, over=generator, by=generator[bus])": { spec: BASE, expression: "sum(p, over=generator, by=generator[bus])", dims: [bus, snapshot] }
+  "shift(p, along=snapshot, offset=1, edge='wrap')": { spec: BASE, expression: "shift(p, along=snapshot, offset=1, edge='wrap')", dims: [generator, snapshot] }
+  "shift(p, along=snapshot, offset=spinup, edge='wrap')": { spec: BASE, expression: "shift(p, along=snapshot, offset=spinup, edge='wrap')", dims: [generator, snapshot] }
+  "sum_back(p, along=snapshot, window=spinup)": { spec: BASE, expression: "sum_back(p, along=snapshot, window=spinup)", dims: [generator, snapshot] }
+  a-by-makes-an-offset-over-another-dim-readable-one-lag-per-group:
+    spec: BASE
+    expression: shift(p, along=snapshot, offset=bus_lead, edge='wrap', within=snapshot[bus])
+    dims: [generator, snapshot]
+  a-by-makes-a-width-over-another-dim-readable-one-window-per-group: { spec: BASE, expression: "sum_back(p, along=snapshot, window=bus_lead, within=snapshot[bus])", dims: [generator, snapshot] }
+  a-scalar-broadcasts: { spec: BASE, expression: p + 1, dims: [generator, snapshot] }
+  the-same-table-read-along-its-other-key: { spec: BASE, expression: "sum(p, over=snapshot, by=gen_zone[zone])", dims: [generator, zone] }
+  a-window-grouped-by-both-value-columns-named: { spec: BASE, expression: "sum_back(p, along=generator, window=2, within=generator[gen_bz_bus, zone])", dims: [generator, snapshot] }
+  a-to-list-lands-on-a-product-from-one-table: { spec: BASE, expression: "sum(p, over=generator, by=generator[gen_bz_bus, zone])", dims: [bus, snapshot, zone] }
+  a-from-list-reads-two-value-columns-at-once: { spec: BASE, expression: "at(bz, by=generator[gen_bz_bus, zone])", dims: [generator] }
+  a-value-column-not-named-is-not-read: { spec: BASE, expression: "sum(p, over=generator, by=generator[gen_bz_bus])", dims: [bus, snapshot] }
+  a-map-into-its-own-dimension-keeps-the-frame: { spec: BASE, expression: "sum(p, over=snapshot, by=snapshot[rep])", dims: [generator, snapshot] }
+  a-plain-sum-over-a-list: { spec: BASE, expression: "sum(p, over=[generator, snapshot])", dims: [] }
+  a-shift-over-data-with-no-edge:
+    why: "A file accepted by one door and refused by the next is the bug these close (#193)."
+    spec: *edges
+    patch: { constraints.k.expression: "p <= shift(cap, along=g, offset=1)" }
+    says: "leaves the vacated positions with no value"
+    raises: SchemaError
+  a-named-offset-with-no-edge:
+    why: "A file accepted by one door and refused by the next is the bug these close (#193)."
+    spec: *edges
+    patch: { constraints.k.expression: "p <= shift(p, along=t, offset=lead)" }
+    says: "a named offset cannot leave its vacated positions absent yet"
+    raises: SchemaError
+  a-nonzero-edge-over-a-variable:
+    why: "A file accepted by one door and refused by the next is the bug these close (#193)."
+    spec: *edges
+    patch: { constraints.k.expression: "p <= shift(p, along=t, offset=1, edge=2)" }
+    says: "over a variable only edge=0 is allowed"
+    raises: SchemaError
+  a-numeric-edge-on-a-window:
+    why: "A file accepted by one door and refused by the next is the bug these close (#193)."
+    spec: *edges
+    patch: { constraints.k.expression: "p <= sum_back(p, along=t, window=2, edge=0)" }
+    says: "takes 'wrap' or nothing"
+    raises: SchemaError
+  a-fractional-amount:
+    why: "A file accepted by one door and refused by the next is the bug these close (#193)."
+    spec: *edges
+    patch: { constraints.k.expression: "p <= shift(p, along=t, offset=1.5, edge='wrap')" }
+    says: "must be a whole number"
+    raises: SchemaError
+  a-zero-window:
+    why: "A negative literal once slipped past the load-time test (#222)."
+    spec: *edges
+    patch: { constraints.k.expression: "p <= sum_back(p, along=t, window=0)" }
+    says: "at least 1"
+    raises: SchemaError
+  a-fractional-window:
+    why: "A negative literal once slipped past the load-time test (#222)."
+    spec: *edges
+    patch: { constraints.k.expression: "p <= sum_back(p, along=t, window=1.5)" }
+    says: "at least 1"
+    raises: SchemaError
+  a-negative-window:
+    why: "A negative literal once slipped past the load-time test (#222)."
+    spec: *edges
+    patch: { constraints.k.expression: "p <= sum_back(p, along=t, window=-2)" }
+    says: "at least 1"
+    raises: SchemaError
+  a-name-the-operand-does-not-declare-is-reported-rather-than-walked-under-a-count:
+    why: The operand is asked for its dims, and a walk over an unresolved node asserts rather than refusing (#590).
+    where: count(nope, over=g) >= 2
+    says: "'nope' not found"
+  under-a-translation:
+    why: The operand is asked for its dims, and a walk over an unresolved node asserts rather than refusing (#590).
+    where: shift(nope, along=g, offset=1)
+    says: "'nope' not found"
+  a-name-the-operand-does-not-declare-is-reported-rather-than-walked-under-a-read:
+    why: The operand is asked for its dims, and a walk over an unresolved node asserts rather than refusing (#590).
+    where: at(nope, by=g[h])
+    says: "'nope' not found"
+  an-or-whose-branches-each-test-the-set-the-other-spread-needs-is-refused:
+    why: "where: A OR B with an at spread onto each set kept only the rows of A AND B, and nothing said so (#1092)."
+    spec: TWO_SETS
+    patch:
+      {
+        constraints.exclusive:
+          { dims: [unit, port, period], where: "connection[port, unit] OR assignment[period, unit]", expression: "at(sent, by=connection[port, unit]) + at(busy, by=assignment[period, unit]) <= 1" },
+      }
+    says:
+      [
+        "where: is an OR, and a branch of it does not test 'connection[port, unit]', where at(sent, by=connection[port, unit]) is absent and the row with it. That branch adds no row there. Keep those rows at 0 with at(sent, by=connection[port, unit], missing=0), or test 'connection[port, unit]' in every branch.",
+        "a branch of it does not test 'assignment[period, unit]'",
+      ]
+  an-or-with-an-unfilled-spread-under-a-product-is-refused:
+    why: "where: A OR B with an at spread onto each set kept only the rows of A AND B, and nothing said so (#1092)."
+    spec: TWO_SETS
+    patch: { constraints.exclusive: { dims: [unit, port, period], where: "connection[port, unit] OR assignment[period, unit]", expression: "z + 2 * at(sent, by=connection[port, unit]) <= 1" } }
+    says: ["a branch of it does not test 'connection[port, unit]'"]
+  an-or-whose-spreads-are-both-summed-loads:
+    spec: TWO_SETS
+    patch:
+      {
+        constraints.exclusive:
+          {
+            dims: [unit, port, period],
+            where: "connection[port, unit] OR assignment[period, unit]",
+            expression: "sum(sent, over=connection, by=connection[port, unit]) + sum(busy, over=assignment, by=assignment[period, unit]) <= 1",
+          },
+      }
+  a-spread-under-a-where-with-no-or-loads:
+    spec: TWO_SETS
+    patch:
+      {
+        constraints.exclusive:
+          { dims: [unit, port, period], where: "connection[port, unit] AND assignment[period, unit]", expression: "at(sent, by=connection[port, unit]) + at(busy, by=assignment[period, unit]) <= 1" },
+      }
+  an-or-with-a-spread-under-a-sum-loads:
+    spec: TWO_SETS
+    patch:
+      { constraints.exclusive: { dims: [unit, port, period], where: "connection[port, unit] OR assignment[period, unit]", expression: "z + sum(at(sent, by=connection[port, unit]), over=port) <= 1" } }
+  an-or-with-a-lookup-that-spreads-nothing-loads:
+    spec: TWO_SETS
+    patch: { constraints.exclusive: { dims: [unit, port, period], where: "connection[port, unit] OR assignment[period, unit]", expression: "z + at(price, by=unit[region]) <= 1" } }
+  a-label-not-in-one-of-compared-equal-is-refused:
+    why: A dimension that lists its labels under one_of refuses a condition naming another (#519).
+    patch: { dimensions.h: { one_of: [north, south] }, variables.r.where: h == 'west' }
+    says: ["'west' is not a label of 'h', which allows only ['north', 'south']", add 'west' to the one_of of 'h']
+  a-label-not-in-one-of-compared-not-equal-is-refused:
+    why: A dimension that lists its labels under one_of refuses a condition naming another (#519).
+    patch: { dimensions.h: { one_of: [north, south] }, variables.r.where: h != 'west' }
+    says: ["'west' is not a label of 'h', which allows only ['north', 'south']", add 'west' to the one_of of 'h']
+  an-unquoted-label-not-in-one-of-is-refused:
+    why: A dimension that lists its labels under one_of refuses a condition naming another (#519).
+    patch: { dimensions.h: { one_of: [north, south] }, variables.r.where: h == west }
+    says: ["'west' is not a label of 'h', which allows only ['north', 'south']", add 'west' to the one_of of 'h']
+  a-label-not-in-one-of-compared-with-a-mapping-column-is-refused:
+    why: A dimension that lists its labels under one_of refuses a condition naming another (#519).
+    patch: { dimensions.h: { one_of: [north, south] }, variables.p.where: "g[h] == 'west'" }
+    says: ["'west' is not a label of 'h', which allows only ['north', 'south']", add 'west' to the one_of of 'h']
+  a-label-not-in-one-of-unequal-to-a-mapping-column-is-refused:
+    why: A dimension that lists its labels under one_of refuses a condition naming another (#519).
+    patch: { dimensions.h: { one_of: [north, south] }, variables.p.where: "g[h] != 'west'" }
+    says: ["'west' is not a label of 'h', which allows only ['north', 'south']", add 'west' to the one_of of 'h']
