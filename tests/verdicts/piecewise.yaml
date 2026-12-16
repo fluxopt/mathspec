@@ -317,3 +317,7 @@ refusals:
   a-rule-decided-without-data-sos-type-a-list: { patch: { sos.s: { variable: p, along: g, type: [1] } }, says: "sos type is [1]. Write type: 1 or 2." }
   sos-type-a-boolean: { patch: { sos.s: { variable: p, along: g, type: true } }, says: "sos type is True. Write type: 1 or 2." }
   sos-type-a-float: { patch: { sos.s: { variable: p, along: g, type: 1.0 } }, says: "sos type is 1.0. Write type: 1 or 2." }
+  refused-written-x_bp:
+    spec: tests/expand/curve-lp-points/before.yaml
+    patch: { parameters.x_bp.missing: refused }
+    says: ["'x_bp' is refused where a row is missing, and it is a values parameter of", "Declare missing: absent, or a value of its dtype"]
