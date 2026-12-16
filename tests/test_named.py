@@ -536,14 +536,6 @@ class TestContract:
         assert 'cannot be told apart before the data arrives' in refusal
         assert 'Count from one end only' in refusal
 
-    def test_a_group_is_named_as_the_group_it_is(self, spec: Spec):
-        cases = {
-            'first': 'position(snapshot, within=snapshot[period]) == 0',
-            'last': 'position(snapshot, within=snapshot[period]) == -1',
-        }
-        [refusal] = refusals(spec, cases)
-        assert 'within each snapshot[period] group' in refusal
-
     def test_a_comparison_of_real_expressions_keeps_the_plain_refusal(self, spec: Spec):
         [refusal] = refusals(spec, {'over': 'capacity > soc_initial', 'under': 'capacity <= soc_initial'})
         assert 'it compares expressions, whose values only the data decides' in refusal
@@ -715,6 +707,178 @@ class TestContract:
         with pytest.raises(LanguageError, match=r"add a term to 'injection', and no other fragment reads it"):
             merge([merge([FLEET, DEMAND]), BALANCE])
 
+    def test_a_file_adds_its_own_part_as_a_term_of_what_it_reads(self):
+        composed = merge([SLACK_TERM, FLEET, DEMAND])
+        assert (
+            composed.expressions['injection'].expression == 'slack_injection + generator_injection + demand_injection'
+        )
+        assert composed.expressions['injection'].description == INJECTION
+
+    def test_a_cased_term_is_added_like_any_other(self):
+        cased = _demand(
+            body={'dims': BUS_FRAME, 'cases': {'peak': {'when': 'load > 5', 'expression': '-load'}}, 'otherwise': '0'}
+        )
+        composed = merge([BALANCE, cased, FLEET])
+        assert composed.expressions['injection'].expression == 'demand_injection + generator_injection'
+        assert composed.program.expressions['demand_injection'].in_math
+
+    @pytest.mark.parametrize(
+        ('cases', 'claim'),
+        [
+            pytest.param(
+                {
+                    'first_ts': 'not cyclic and position(snapshot) == 0',
+                    'all_other_ts': '(not cyclic and position(snapshot) != 0) or cyclic',
+                },
+                'the two regimes are exact complements, spelled as the issue spells them less '
+                "`cyclic_state_of_charge == True`, which is a load error: a bool's bare name is its value",
+                id='the-storage-split-from-the-issue',
+            ),
+            pytest.param(
+                {'battery': "kind == 'battery'", 'hydrogen': "kind == 'h2'"},
+                'a storage carries one kind, so two labels are apart where a propositional reading invents a '
+                'storage that is both',
+                id='a-category-split',
+            ),
+            pytest.param(
+                {'first': 'position(snapshot) == 0', 'rest': 'position(snapshot) > 0'},
+                'no row sits at rank 0 and past it at once, whatever order the coordinates arrive in (#32)',
+                id='an-ordering-on-a-position',
+            ),
+            pytest.param(
+                {'final_two': 'position(snapshot) >= -2', 'earlier': 'position(snapshot) < -2'},
+                'a rank is inside the last two or before them: ranks run away from -1, and nothing follows it',
+                id='a-band-counted-from-the-back',
+            ),
+            pytest.param(
+                {'small': 'capacity and capacity <= 10', 'large': 'capacity and capacity > 10'},
+                'a capacity is at most 10 or above it, with the absent capacity a region of its own',
+                id='numeric-bands',
+            ),
+            pytest.param(
+                {'new': 'age < 1', 'old': 'age > 0'},
+                '`age` is declared int, so the bands are complements over the integers; a midpoint invented in '
+                'the gap is a coordinate the subject cannot take, and the refusal it manufactures names 0.5 — '
+                'a value no data produces, with a rewrite the file has already followed',
+                id='an-integer-admits-no-value-between-its-bands',
+            ),
+        ],
+    )
+    def test_a_pair_that_shares_no_coordinate_is_proved_apart(self, spec: Spec, cases: dict[str, str], claim: str):
+        assert refusals(spec, cases) == [], claim
+
+    def test_a_when_of_true_is_not_a_fallback(self, spec: Spec):
+        cases = {'first': 'position(snapshot) == 0', 'everything': 'True'}
+        assert refusals(spec, cases), 'a case whose `when` is True claims every coordinate'
+
+    @pytest.mark.parametrize(
+        ('call', 'match'),
+        [
+            pytest.param('ws(p, over=generator)', 'expects 2 positional', id='too-few-positionals'),
+            pytest.param('ws(p, cost)', 'keyword argument', id='a-missing-keyword'),
+        ],
+    )
+    def test_a_macro_called_with_the_wrong_number_of_arguments_is_refused(self, call, match):
+        with pytest.raises(LanguageError, match=match):
+            expression_of(call, Namespace(dispatch_with(macros={'ws': WEIGHTED_SUM})), 'expression')
+
+    def test_two_cases_may_not_claim_one_coordinate(self):
+        cases = {
+            'gas': {'when': "generator == 'gas'", 'expression': 'p_max'},
+            'opening': {'when': 'position(snapshot) == 0', 'expression': 'p_max * 2'},
+        }
+        with pytest.raises(SchemaError, match="cases 'gas' and 'opening' both claim the value where"):
+            to_spec(cased(cases))
+
+    @pytest.mark.parametrize(
+        'cases',
+        [
+            pytest.param(
+                {'a': "at(kind == 'a', by=unit[tech])", 'b': "at(kind == 'b', by=unit[tech])"},
+                id='two-labels-through-one-row',
+            ),
+            pytest.param(
+                {'a': "at(kind == 'a', by=unit[tech])", 'rest': "not at(kind == 'a', by=unit[tech])"},
+                id='a-read-and-its-negation',
+            ),
+            pytest.param(
+                {'a': "at(kind == 'a', by=unit[tech])", 'left_out': 'not unit[tech]'},
+                id='a-read-and-the-missing-label',
+            ),
+            pytest.param(
+                {'a': "at(kind == 'a', by=unit[tech]) and cap > 1", 'b': "at(kind == 'b', by=unit[tech])"},
+                id='a-read-beside-an-atom-of-the-unit',
+            ),
+            pytest.param(
+                {
+                    'a': "at(at(kind == 'a', by=tech[parent]), by=unit[tech])",
+                    'b': "at(at(kind == 'b', by=tech[parent]), by=unit[tech])",
+                },
+                id='one-read-inside-another-on-both-sides',
+            ),
+        ],
+    )
+    def test_reads_through_one_row_are_told_apart_by_what_they_read(self, cases: dict[str, str]):
+        """A unit's technology has one kind, so the two cases claim no unit together."""
+        assert refusals(to_spec(TECH_FLEET), cases) == [], 'one row of unit[tech] reaches one kind'
+
+    def test_a_pair_that_cannot_be_decided_is_refused_as_an_overlap_is(self):
+        """`snapshot` declares no `values:`, so 0 and -1 are one row on a one-member axis."""
+        cases = {
+            'opening': {'when': 'position(snapshot) == 0', 'expression': 'p_max'},
+            'closing': {'when': 'position(snapshot) == -1', 'expression': 'p_max * 2'},
+        }
+        with pytest.raises(SchemaError, match='cannot be told apart before the data arrives'):
+            to_spec(cased(cases))
+
+    def test_an_unknown_name_in_a_case_is_a_load_error(self):
+        with pytest.raises(SchemaError, match="case 'opening'"):
+            to_spec(cased({'opening': {'when': 'position(snapshot) == 0', 'expression': 'nonexistent'}}))
+
+    def test_a_case_may_not_compare(self):
+        cases = {'opening': {'when': 'position(snapshot) == 0', 'expression': 'p_max >= 0'}}
+        with pytest.raises(SchemaError, match='the expression holds a comparison operator'):
+            to_spec(cased(cases))
+
+    @pytest.mark.parametrize(
+        'fragment',
+        [
+            pytest.param("cases 'cyclic' and 'battery' both claim the value where", id='both-cases'),
+            pytest.param('cyclic is true', id='a-witness'),
+            pytest.param('Narrow one of the two `when:` strings by the negation of the other', id='the-rewrite'),
+        ],
+    )
+    def test_an_overlap_names_both_cases_a_witness_and_the_rewrite(self, overlap: str, fragment: str):
+        assert fragment in overlap
+
+    def test_the_fallback_is_written_as_the_bare_value(self):
+        """`otherwise:` carries nothing but its value, so a mapping around it would be ceremony."""
+        written = to_spec(cased()).to_dict()['expressions']['headroom']
+        assert written['cases'] == {'opening': {'when': 'position(snapshot) == 0', 'expression': 'p_max'}}, (
+            'a case goes back out as the mapping it came in as'
+        )
+        assert written['otherwise'] == '0'
+
+    def test_a_case_may_name_another_expression(self):
+        model = cased({'opening': {'when': 'position(snapshot) == 0', 'expression': 'spare'}})
+        model['expressions']['spare'] = 'p_max * 2'
+        model['constraints'] = {'cap': {'dims': ['snapshot', 'generator'], 'expression': 'p <= headroom'}}
+        to_spec(model)
+
+    @pytest.mark.parametrize(
+        'cases',
+        [
+            pytest.param({'boundary': 'position(snapshot) == 0'}, id='boundary'),
+            pytest.param({'modular': 'cyclic'}, id='modular'),
+            pytest.param(
+                {'always_on': 'not committable', 'boundary': 'committable and position(snapshot) == 0'}, id='always_on'
+            ),
+        ],
+    )
+    def test_the_ramp_regimes_from_the_issue(self, spec: Spec, cases: dict[str, str]):
+        """The three quantities #2 factors a PyPSA ramp limit into, less each one's `otherwise`."""
+        assert refusals(spec, cases) == [], f'{cases} claims no coordinate twice'
+
 
 class TestRefusals:
     def test_cases_split_by_a_named_condition_are_proved_apart_through_its_condition(self):
@@ -766,55 +930,6 @@ class TestRefusals:
         other = {'dimensions': DIMS, 'parameters': {'retired': {'dims': ['generator'], 'dtype': 'bool'}}}
         with pytest.raises(LanguageError, match=r"fragments '#1' and '#2' both declare the condition 'stands'"):
             merge([CORE, {**other, 'conditions': {'stands': 'NOT retired'}}])
-
-    @pytest.mark.parametrize(
-        ('cases', 'claim'),
-        [
-            pytest.param(
-                {
-                    'first_ts': 'not cyclic and position(snapshot) == 0',
-                    'all_other_ts': '(not cyclic and position(snapshot) != 0) or cyclic',
-                },
-                'the two regimes are exact complements, spelled as the issue spells them less '
-                "`cyclic_state_of_charge == True`, which is a load error: a bool's bare name is its value",
-                id='the-storage-split-from-the-issue',
-            ),
-            pytest.param(
-                {'battery': "kind == 'battery'", 'hydrogen': "kind == 'h2'"},
-                'a storage carries one kind, so two labels are apart where a propositional reading invents a '
-                'storage that is both',
-                id='a-category-split',
-            ),
-            pytest.param(
-                {'first': 'position(snapshot) == 0', 'rest': 'position(snapshot) > 0'},
-                'no row sits at rank 0 and past it at once, whatever order the coordinates arrive in (#32)',
-                id='an-ordering-on-a-position',
-            ),
-            pytest.param(
-                {'final_two': 'position(snapshot) >= -2', 'earlier': 'position(snapshot) < -2'},
-                'a rank is inside the last two or before them: ranks run away from -1, and nothing follows it',
-                id='a-band-counted-from-the-back',
-            ),
-            pytest.param(
-                {'small': 'capacity and capacity <= 10', 'large': 'capacity and capacity > 10'},
-                'a capacity is at most 10 or above it, with the absent capacity a region of its own',
-                id='numeric-bands',
-            ),
-            pytest.param(
-                {'new': 'age < 1', 'old': 'age > 0'},
-                '`age` is declared int, so the bands are complements over the integers; a midpoint invented in '
-                'the gap is a coordinate the subject cannot take, and the refusal it manufactures names 0.5 — '
-                'a value no data produces, with a rewrite the file has already followed',
-                id='an-integer-admits-no-value-between-its-bands',
-            ),
-        ],
-    )
-    def test_a_pair_that_shares_no_coordinate_is_proved_apart(self, spec: Spec, cases: dict[str, str], claim: str):
-        assert refusals(spec, cases) == [], claim
-
-    def test_a_when_of_true_is_not_a_fallback(self, spec: Spec):
-        cases = {'first': 'position(snapshot) == 0', 'everything': 'True'}
-        assert refusals(spec, cases), 'a case whose `when` is True claims every coordinate'
 
     def test_every_overlapping_pair_is_named(self, spec: Spec):
         cases = {'a': 'cyclic', 'b': 'committable', 'c': "kind == 'battery'"}
@@ -930,17 +1045,6 @@ class TestRefusals:
         with pytest.raises(LanguageError) as exc:
             dispatch_with(expressions={'a': 'a + 1'})
         assert str(exc.value).count("Named expression 'a'") == 1, 'the context is prefixed once, not once per pass'
-
-    @pytest.mark.parametrize(
-        ('call', 'match'),
-        [
-            pytest.param('ws(p, over=generator)', 'expects 2 positional', id='too-few-positionals'),
-            pytest.param('ws(p, cost)', 'keyword argument', id='a-missing-keyword'),
-        ],
-    )
-    def test_a_macro_called_with_the_wrong_number_of_arguments_is_refused(self, call, match):
-        with pytest.raises(LanguageError, match=match):
-            expression_of(call, Namespace(dispatch_with(macros={'ws': WEIGHTED_SUM})), 'expression')
 
     def test_a_use_of_a_refused_named_expression_names_it_rather_than_repeating_its_fault(self):
         with pytest.raises(LanguageError) as exc:
@@ -1192,14 +1296,6 @@ class TestRefusals:
         with pytest.raises(LanguageError, match=r"'injection' is a given expression, which prints no line of its own"):
             typeset_line(spec, 'injection', 'latex')
 
-    def test_two_cases_may_not_claim_one_coordinate(self):
-        cases = {
-            'gas': {'when': "generator == 'gas'", 'expression': 'p_max'},
-            'opening': {'when': 'position(snapshot) == 0', 'expression': 'p_max * 2'},
-        }
-        with pytest.raises(SchemaError, match="cases 'gas' and 'opening' both claim the value where"):
-            to_spec(cased(cases))
-
     @pytest.mark.parametrize('deepest_first', [True, False], ids=['declared-deepest-first', 'declared-deepest-last'])
     def test_a_chain_of_named_expressions_is_held_to_the_resolved_depth_and_costs_no_stack(self, deepest_first):
         chain = _chain(150, deepest_first=deepest_first)
@@ -1279,61 +1375,11 @@ class TestRefusals:
             'a line has its two columns equal or different, not both'
         )
 
-    @pytest.mark.parametrize(
-        'cases',
-        [
-            pytest.param(
-                {'a': "at(kind == 'a', by=unit[tech])", 'b': "at(kind == 'b', by=unit[tech])"},
-                id='two-labels-through-one-row',
-            ),
-            pytest.param(
-                {'a': "at(kind == 'a', by=unit[tech])", 'rest': "not at(kind == 'a', by=unit[tech])"},
-                id='a-read-and-its-negation',
-            ),
-            pytest.param(
-                {'a': "at(kind == 'a', by=unit[tech])", 'left_out': 'not unit[tech]'},
-                id='a-read-and-the-missing-label',
-            ),
-            pytest.param(
-                {'a': "at(kind == 'a', by=unit[tech]) and cap > 1", 'b': "at(kind == 'b', by=unit[tech])"},
-                id='a-read-beside-an-atom-of-the-unit',
-            ),
-            pytest.param(
-                {
-                    'a': "at(at(kind == 'a', by=tech[parent]), by=unit[tech])",
-                    'b': "at(at(kind == 'b', by=tech[parent]), by=unit[tech])",
-                },
-                id='one-read-inside-another-on-both-sides',
-            ),
-        ],
-    )
-    def test_reads_through_one_row_are_told_apart_by_what_they_read(self, cases: dict[str, str]):
-        """A unit's technology has one kind, so the two cases claim no unit together."""
-        assert refusals(to_spec(TECH_FLEET), cases) == [], 'one row of unit[tech] reaches one kind'
-
     def test_an_unknown_operator_names_no_construct_the_language_lacks(self):
         """The refusal told the author to "use a declared escape", and the schema has no `escape:` key."""
         with pytest.raises(LanguageError) as exc:
             dispatch_with(constraints={'c': {'dims': ['snapshot'], 'expression': 'my_python_helper(p) <= load'}})
         assert 'escape' not in str(exc.value), 'the message points at a key the closed schema refuses'
-
-    def test_a_pair_that_cannot_be_decided_is_refused_as_an_overlap_is(self):
-        """`snapshot` declares no `values:`, so 0 and -1 are one row on a one-member axis."""
-        cases = {
-            'opening': {'when': 'position(snapshot) == 0', 'expression': 'p_max'},
-            'closing': {'when': 'position(snapshot) == -1', 'expression': 'p_max * 2'},
-        }
-        with pytest.raises(SchemaError, match='cannot be told apart before the data arrives'):
-            to_spec(cased(cases))
-
-    def test_an_unknown_name_in_a_case_is_a_load_error(self):
-        with pytest.raises(SchemaError, match="case 'opening'"):
-            to_spec(cased({'opening': {'when': 'position(snapshot) == 0', 'expression': 'nonexistent'}}))
-
-    def test_a_case_may_not_compare(self):
-        cases = {'opening': {'when': 'position(snapshot) == 0', 'expression': 'p_max >= 0'}}
-        with pytest.raises(SchemaError, match='the expression holds a comparison operator'):
-            to_spec(cased(cases))
 
 
 class TestEdgeCases:
@@ -1367,20 +1413,6 @@ class TestEdgeCases:
         before = copy.deepcopy((CORE, RAMPING))
         merge([CORE, RAMPING])
         assert before == (CORE, RAMPING)
-
-    @pytest.mark.parametrize(
-        'cases',
-        [
-            pytest.param({'boundary': 'position(snapshot) == 0'}, id='boundary'),
-            pytest.param({'modular': 'cyclic'}, id='modular'),
-            pytest.param(
-                {'always_on': 'not committable', 'boundary': 'committable and position(snapshot) == 0'}, id='always_on'
-            ),
-        ],
-    )
-    def test_the_ramp_regimes_from_the_issue(self, spec: Spec, cases: dict[str, str]):
-        """The three quantities #2 factors a PyPSA ramp limit into, less each one's `otherwise`."""
-        assert refusals(spec, cases) == [], f'{cases} claims no coordinate twice'
 
     @pytest.mark.parametrize('seed', [1, 7])
     def test_a_pair_proved_apart_stays_apart_on_a_finer_grid(self, spec: Spec, seed: int):
@@ -1671,21 +1703,6 @@ class TestEdgeCases:
         composed = merge([shared, STORAGE])
         assert composed.expressions['injection'].expression == 'slack + store_injection'
 
-    def test_a_file_adds_its_own_part_as_a_term_of_what_it_reads(self):
-        composed = merge([SLACK_TERM, FLEET, DEMAND])
-        assert (
-            composed.expressions['injection'].expression == 'slack_injection + generator_injection + demand_injection'
-        )
-        assert composed.expressions['injection'].description == INJECTION
-
-    def test_a_cased_term_is_added_like_any_other(self):
-        cased = _demand(
-            body={'dims': BUS_FRAME, 'cases': {'peak': {'when': 'load > 5', 'expression': '-load'}}, 'otherwise': '0'}
-        )
-        composed = merge([BALANCE, cased, FLEET])
-        assert composed.expressions['injection'].expression == 'demand_injection + generator_injection'
-        assert composed.program.expressions['demand_injection'].in_math
-
     def test_the_composed_sum_is_read_over_the_readers_frame(self):
         assert merge([BALANCE, FLEET, DEMAND]).expressions['injection'].dims == tuple(sorted(BUS_FRAME)), (
             'sorted by name'
@@ -1860,17 +1877,6 @@ class TestEdgeCases:
             'the condition is folded'
         )
 
-    @pytest.mark.parametrize(
-        'fragment',
-        [
-            pytest.param("cases 'cyclic' and 'battery' both claim the value where", id='both-cases'),
-            pytest.param('cyclic is true', id='a-witness'),
-            pytest.param('Narrow one of the two `when:` strings by the negation of the other', id='the-rewrite'),
-        ],
-    )
-    def test_an_overlap_names_both_cases_a_witness_and_the_rewrite(self, overlap: str, fragment: str):
-        assert fragment in overlap
-
     def test_a_call_binding_the_dimension_a_partition_steps_along_builds_it(self):
         """The call site is where the formal gets its kind, so the partition is built there."""
         template = 'shift(x, along=d, offset=1, within=g[h])'
@@ -1984,22 +1990,16 @@ class TestEdgeCases:
         assert list(entry.cases) == ['opening'], 'the one case, under the name the file gave it'
         assert entry.otherwise == '0'
 
-    def test_the_fallback_is_written_as_the_bare_value(self):
-        """`otherwise:` carries nothing but its value, so a mapping around it would be ceremony."""
-        written = to_spec(cased()).to_dict()['expressions']['headroom']
-        assert written['cases'] == {'opening': {'when': 'position(snapshot) == 0', 'expression': 'p_max'}}, (
-            'a case goes back out as the mapping it came in as'
-        )
-        assert written['otherwise'] == '0'
-
-    def test_a_case_may_name_another_expression(self):
-        model = cased({'opening': {'when': 'position(snapshot) == 0', 'expression': 'spare'}})
-        model['expressions']['spare'] = 'p_max * 2'
-        model['constraints'] = {'cap': {'dims': ['snapshot', 'generator'], 'expression': 'p <= headroom'}}
-        to_spec(model)
-
     def test_a_macro_may_name_one(self):
         model = cased()
         model['macros'] = {'twice': {'args': ['x'], 'template': 'x * 2'}}
         model['constraints'] = {'cap': {'dims': ['snapshot', 'generator'], 'expression': 'p <= twice(headroom)'}}
         to_spec(model)
+
+    def test_a_group_is_named_as_the_group_it_is(self, spec: Spec):
+        cases = {
+            'first': 'position(snapshot, within=snapshot[period]) == 0',
+            'last': 'position(snapshot, within=snapshot[period]) == -1',
+        }
+        [refusal] = refusals(spec, cases)
+        assert 'within each snapshot[period] group' in refusal
