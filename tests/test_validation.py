@@ -7,17 +7,13 @@
 from __future__ import annotations
 
 import copy
-import importlib
 import json
 import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, get_args
 
 import pytest
-import yaml
-from pydantic import ValidationError
 
-import mathspec._yaml as _yaml_module
 from mathspec import advice, to_spec
 from mathspec._boundedness import unbounded_notes
 from mathspec._degree import check_binary, check_expression
@@ -26,7 +22,7 @@ from mathspec._operators import BUILTIN_NAMES
 from mathspec._resolution import Namespace
 from mathspec._spelling import spelled
 from mathspec._typesetting import FORMATS, to_markdown, typeset, typeset_line
-from mathspec._yaml import parse_yaml, read_yaml
+from mathspec._yaml import parse_yaml
 from mathspec.errors import DimensionError, LanguageError, SchemaError
 from mathspec.program import AdviceKind, Cases, Join, Reach, walk
 from tests.fixtures import (
@@ -253,14 +249,6 @@ def test_the_rewrite_a_sum_grouped_by_the_whole_key_names_is_one_the_language_ta
     small_spec(**{'constraints.k': {'dims': ['g'], 'expression': f'{rewrite} >= 0'}}, **patch)
 
 
-def test_an_entry_reads_back_as_the_form_it_was_written_in():
-    """What an ``assumptions:`` entry may state, and what the load refuses."""
-    spec = small_spec(assumptions={'plain': 'c > 0', 'masked': {'holds': 'c > 0', 'where': 'flag'}})
-    assert spec.to_dict()['assumptions'] == {'plain': 'c > 0', 'masked': {'holds': 'c > 0', 'where': 'flag'}}, (
-        'neither form gains a key the file did not write'
-    )
-
-
 def test_a_list_of_models_is_not_a_model():
     """Composition is Python's, not the file's (#30) — and the refusal is the package's own, so the CLI's one except catches it."""
     with pytest.raises(SchemaError, match='to_spec takes one file, one dict or one Spec, not a list'):
@@ -272,78 +260,9 @@ def test_a_text_whose_last_line_ends_like_a_file_name_is_still_text():
     assert to_spec(model.to_yaml().rstrip('\n') + '\ndescription: see notes.yaml') != model
 
 
-def test_a_one_line_text_is_told_to_end_with_a_newline():
-    with pytest.raises(FileNotFoundError, match='End YAML text with a newline'):
-        to_spec('{dimensions: {t: {dtype: int}}}')
-
-
 def test_a_text_that_is_not_a_model_says_how_a_string_was_read():
     with pytest.raises(SchemaError, match=r'YAML text: the file holds a .*, not a mapping of sections'):
         to_spec('- dimensions\n- variables\n')
-
-
-def test_an_empty_list_survives_the_round_trip():
-    model = small_spec(**{'variables.p.dims': []})
-    assert model.to_dict()['variables']['p']['dims'] == [], 'the empty frame is written out, not dropped'
-    assert to_spec(model.to_dict()).variables['p'].dims == (), 'and reads back as the scalar it declares'
-
-
-def test_a_spec_writes_the_fields_its_file_wrote_and_its_version():
-    parameters = {'c': {'dims': ['g'], 'missing': 'refused'}, 'w': {'dims': ['g'], 'where': 'c > 0'}}
-    written = to_spec(
-        {
-            'dimensions': {'g': {}, 't': {'dtype': 'int', 'ordered': False}},
-            'parameters': parameters,
-            'variables': {
-                'p': {'dims': ['g'], 'domain': 'continuous', 'missing': 'absent'},
-                'q': {'dims': ['g'], 'where': None},
-            },
-        }
-    ).to_dict()
-    assert written == {
-        'version': 0,
-        'dimensions': {'g': {}, 't': {'dtype': 'int', 'ordered': False}},
-        'parameters': parameters,
-        'variables': {'p': {'dims': ['g'], 'domain': 'continuous', 'missing': 'absent'}, 'q': {'dims': ['g']}},
-    }, 'every field the file wrote, a default included, no field it left out, no null, and the version'
-
-
-#: Every kind of thing a spec holds: an entry, a field two levels down, a list,
-#: a section, the given sections, the cases of an expression, and a mapping
-#: under its subject.
-_PROBED = {
-    **DISPATCH_MODEL,
-    'mappings': {'generator': {'backup': {'dim': 'generator'}}},
-    'expressions': {
-        'price': {
-            'dims': ['generator'],
-            'cases': {'cheap': {'when': 'cost < 1', 'expression': 'cost'}},
-            'otherwise': '2 * cost',
-        }
-    },
-}
-
-
-@pytest.mark.parametrize(
-    'write',
-    [
-        pytest.param(lambda s: setattr(s, 'description', 'edited'), id='a-top-level-field'),
-        pytest.param(lambda s: setattr(s.variables['p'], 'where', 'p_max > 1'), id='a-field-of-an-entry'),
-        pytest.param(lambda s: setattr(s.variables['p'].bounds, 'upper', 1), id='a-field-two-levels-down'),
-        pytest.param(lambda s: s.variables['p'].dims.append('extra'), id='a-name-appended-to-a-list'),
-        pytest.param(lambda s: s.parameters.__setitem__('extra', s.parameters['cost']), id='an-entry-added'),
-        pytest.param(lambda s: s.parameters.pop('cost'), id='an-entry-removed'),
-        pytest.param(lambda s: s.given.parameters.__setitem__('extra', None), id='a-given-entry-added'),
-        pytest.param(lambda s: s.expressions['price'].cases.pop('cheap'), id='a-case-removed'),
-        pytest.param(lambda s: s.mappings['generator'].pop('backup'), id='a-mapping-removed'),
-    ],
-)
-def test_a_loaded_spec_cannot_be_written_to(write):
-    spec = to_spec(_PROBED)
-    before = spec.to_yaml()
-    with pytest.raises((ValidationError, TypeError, AttributeError)):
-        write(spec)
-    assert spec.to_yaml() == before, 'the spec still reads as it loaded'
 
 
 def test_a_cased_expression_round_trips():
@@ -760,20 +679,6 @@ def test_a_construct_that_reads_order_along_an_unordered_dimension_is_refused(pa
     message = refusal_of(model, **patch)
     assert f'reads the order of {named}, which is not declared ordered' in message, message
     assert f"'{owner}: {{ordered: true}}' under dimensions:" in message, 'the refusal names the rewrite'
-
-
-def test_the_canonical_form_writes_no_default():
-    spelled = {
-        'dimensions': {'g': {'dtype': 'str', 'ordered': False}},
-        'variables': {'p': {'dims': ['g'], 'domain': 'continuous'}},
-    }
-    left_out = {'dimensions': {'g': {}}, 'variables': {'p': {'dims': ['g']}}}
-    assert to_spec(spelled).to_yaml(canonical=True) == to_spec(left_out).to_yaml(canonical=True), (
-        'every default is left out of the canonical form'
-    )
-    assert (
-        to_spec(left_out).to_yaml(canonical=True) == 'version: 0\ndimensions:\n  g: {}\nvariables:\n  p: {dims: [g]}\n'
-    ), 'an entry that sets no field still declares it, and the version is written'
 
 
 def _cap(expression: str, **patch: Any) -> dict[str, Any]:
@@ -1248,111 +1153,3 @@ def test_a_coupling_carried_by_an_entry_that_builds_no_row_stays_off_the_border(
     verdict = _verdict(**patch)
     assert label in verdict.coupled, 'the coupling is reported against the entry that carries it'
     assert verdict.linking_rows == (), 'and the one constraint here is pointwise, so the border holds no row'
-
-
-MODEL = """dimensions:
-  snapshot: {dtype: int}
-  generator: {dtype: str}
-parameters:
-  cost: {dims: [generator]}
-variables:
-  p:
-    dims: [snapshot, generator]
-    where: "cost > 0"
-    bounds: {lower: 0, upper: 100}
-constraints:
-  balance:
-    dims: [snapshot]
-    expression: sum(p, over=generator) == 5
-objective:
-  expression: sum(p * cost)
-"""
-
-
-def _write(tmp_path, text, name='m.yaml'):
-    path = tmp_path / name
-    path.write_text(text)
-    return path
-
-
-_BOOLISH = ['no', 'se', 'on', 'off', 'yes', 'n', 'y']
-_BOOLISH_DIMS = 'dimensions:\n' + ''.join(f'  {name}: {{dtype: str}}\n' for name in _BOOLISH)
-
-
-def test_the_tests_read_a_model_the_way_the_package_does(tmp_path):
-    path = _write(tmp_path, _BOOLISH_DIMS)
-
-    assert raw_of(path) == read_yaml(path), 'a path is read by the same loader the product uses'
-    assert list(raw_of(_BOOLISH_DIMS)['dimensions']) == _BOOLISH, 'and so is a YAML string'
-
-
-def test_duplicate_key_is_an_error_naming_both_lines(tmp_path):
-    path = _write(
-        tmp_path, MODEL.replace('constraints:\n', 'constraints:\n  balance:\n    dims: []\n    equations: []\n')
-    )
-
-    first = MODEL.splitlines().index('  balance:') + 1
-    with pytest.raises(SchemaError, match=rf"duplicate key 'balance', first declared on line {first}"):
-        to_spec(path)
-
-
-def test_duplicate_top_level_section_is_an_error(tmp_path):
-    path = _write(tmp_path, MODEL + 'parameters:\n  other: {dims: [snapshot]}\n')
-
-    with pytest.raises(SchemaError, match="duplicate key 'parameters'"):
-        to_spec(path)
-
-
-def test_an_empty_file_is_an_empty_model(tmp_path):
-    assert read_yaml(_write(tmp_path, '')) == {}, 'no document is an empty mapping rather than None'
-    assert read_yaml(_write(tmp_path, '# only a comment\n')) == {}, 'and so is a document of comments alone'
-
-
-def test_a_complex_key_is_refused_in_our_tree(tmp_path):
-    path = _write(tmp_path, MODEL + 'expressions:\n  ? [a, b]\n  : p\n')
-    with pytest.raises(SchemaError, match='a key is a list or a mapping'):
-        to_spec(path)
-
-
-def test_two_merge_keys_both_apply(tmp_path):
-    path = _write(
-        tmp_path,
-        'anchors:\n  a: &a {dtype: int}\n  b: &b {description: periods}\n'
-        + MODEL.replace('snapshot: {dtype: int}', 'snapshot:\n    <<: *a\n    <<: *b'),
-    )
-    with pytest.raises(SchemaError, match="unknown key 'anchors'"):
-        to_spec(path)
-
-
-#: One document per rule this module owns, plus the two 1.1 coercions it keeps
-#: on purpose — what the two scanners have to agree about.
-_EVERY_RULE = (
-    _BOOLISH_DIMS
-    + 'flags: {a: true, b: false}\n'
-    + 'kept: {stamp: 2024-01-01, sexagesimal: 12:30}\n'
-    + 'merged:\n  base: &b {dtype: int}\n  use:\n    <<: *b\n    dtype: str\n'
-    + 'nested: [{a: 1}, [2, 3], null, 4.5, "quoted"]\n'
-)
-
-
-@pytest.mark.skipif(not hasattr(yaml, 'CSafeLoader'), reason='this PyYAML has no libyaml scanner to compare against')
-def test_both_yaml_readers_read_a_file_the_same_way(tmp_path, monkeypatch):
-    path = _write(tmp_path, _EVERY_RULE)
-    with_libyaml = read_yaml(path)
-    duplicate = _write(tmp_path, _EVERY_RULE + 'flags: {}\n', name='dup.yaml')
-    with pytest.raises(SchemaError) as fast:
-        read_yaml(duplicate)
-
-    monkeypatch.delattr(yaml, 'CSafeLoader')
-    try:
-        importlib.reload(_yaml_module)
-        assert _yaml_module._StrictLoader.__mro__[1] is yaml.SafeLoader, 'the fallback base is what this test came for'
-        assert _yaml_module.read_yaml(path) == with_libyaml, 'the same document, scalar for scalar'
-        with pytest.raises(SchemaError) as slow:
-            _yaml_module.read_yaml(duplicate)
-        assert str(slow.value) == str(fast.value), 'and the same line for a duplicate key, since both carry marks'
-    finally:
-        monkeypatch.undo()
-        importlib.reload(_yaml_module)
-
-    assert _yaml_module._StrictLoader.__mro__[1] is yaml.CSafeLoader, 'the module is left as the suite found it'

@@ -27,16 +27,20 @@ WORDS = frozenset(
     {'why', 'spec', 'patch', 'where', 'expression', 'dims', 'says', 'unsaid', 'message', 'raises', 'rewrite'}
 )
 REFUSAL = frozenset({'says', 'unsaid', 'message', 'raises'})
+#: A row's tier, as the classes of a test module name it: what the page promises, what it refuses, and its edge cases.
+TIERS = ('contract', 'refusals', 'edge')
 
 
 def _entries() -> list[Any]:
     entries = []
     for path in sorted((ROOT / 'tests' / 'verdicts').glob('*.yaml')):
         document = read_yaml(path)
-        assert set(document) <= {'models', 'verdicts'}, f'{path.name} holds a section the runner does not read'
-        for name, entry in document['verdicts'].items():
-            assert set(entry) <= WORDS, f'{path.stem}/{name}: {sorted(set(entry) - WORDS)} is no word of a verdict'
-            entries.append(pytest.param(path.stem, entry, id=f'{path.stem}/{name}'))
+        assert set(document) <= {'models', 'verdicts', *TIERS}, f'{path.name} holds a section the runner does not read'
+        for tier in ('verdicts', *TIERS):
+            for name, entry in (document.get(tier) or {}).items():
+                label = f'{path.stem}/{name}' if tier == 'verdicts' else f'{path.stem}/{tier}/{name}'
+                assert set(entry) <= WORDS, f'{label}: {sorted(set(entry) - WORDS)} is no word of a verdict'
+                entries.append(pytest.param(path.stem, entry, id=label))
     return entries
 
 
@@ -50,7 +54,7 @@ def _model(spec: str | dict[str, Any] | None, module: str = 'validation') -> dic
         return read_yaml(ROOT / spec)
     model = getattr(fixtures, spec, None)
     if model is None:
-        model = getattr(importlib.import_module(f'tests.test_{module}'), spec)
+        model = getattr(importlib.import_module(f'tests.test_{module.replace("-", "_")}'), spec)
     return fixtures.raw_of(model) if isinstance(model, str) else model
 
 

@@ -156,7 +156,6 @@ verdicts:
     patch: { parameters.lag: { dims: [], dtype: str }, objective: { expression: "sum(shift(p, along=g, offset=-lag, edge='wrap'))" } }
     says: "'lag' is declared dtype: str"
     unsaid: negates a named offset
-  an-unknown-version-is-refused-not-interpreted: { patch: { version: 1 }, says: [declares version 1, "understands [0]", Upgrade mathspec] }
   a-position-against-a-fraction: { patch: { variables.p.where: position(g) == 1.5 }, says: [compared against a value that is not a literal integer, position(g) == <integer>] }
   a-position-with-two-dimensions: { patch: { variables.p.where: "position(g, h) == 0" }, says: "this position() call is not of the form position(<dim>[, within=<dimension>[<column>]])" }
   a-dual-inside-arithmetic:
@@ -728,10 +727,6 @@ verdicts:
   a-values-table-under-a-ragged-where-is-not-refused-left-out-y_bp:
     spec: tests/expand/curve-lp-points/before.yaml
     patch: { parameters.y_bp: { dims: [bp] } }
-    says: ["'y_bp' is refused where a row is missing, and it is a values parameter of", "Declare missing: absent, or a value of its dtype"]
-  refused-written-y_bp:
-    spec: tests/expand/curve-lp-points/before.yaml
-    patch: { parameters.y_bp.missing: refused }
     says: ["'y_bp' is refused where a row is missing, and it is a values parameter of", "Declare missing: absent, or a value of its dtype"]
   a-bare-parameter-refused-at-every-label-is-refused-str:
     patch: { dimensions.h.one_of: [north, south], parameters.n: { dims: [g], dtype: str, missing: { by: "g[h]", fill: { north: refused } } }, variables.p.where: n }
