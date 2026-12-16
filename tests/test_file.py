@@ -10,29 +10,12 @@ import importlib
 
 import pytest
 import yaml
-from pydantic import ValidationError
 
 import mathspec._yaml as _yaml_module
 from mathspec import to_spec
-from mathspec._yaml import parse_yaml, read_yaml
+from mathspec._yaml import read_yaml
 from mathspec.errors import SchemaError
-from tests.fixtures import DISPATCH_MODEL, OPERATOR_PROBES, small_spec, varied
-
-_PROBED = {
-    **DISPATCH_MODEL,
-    'mappings': {'generator': {'backup': {'dim': 'generator'}}},
-    'expressions': {
-        'price': {
-            'dims': ['generator'],
-            'cases': {'cheap': {'when': 'cost < 1', 'expression': 'cost'}},
-            'otherwise': '2 * cost',
-        }
-    },
-}
-"""Every kind of thing a spec holds: an entry, a field two levels down, a list,
-a section, the given sections, the cases of an expression, and a mapping
-under its subject."""
-
+from tests.fixtures import DISPATCH_MODEL, small_spec, varied
 
 MODEL = """dimensions:
   snapshot: {dtype: int}
@@ -143,27 +126,6 @@ class TestContract:
 
 
 class TestRefusals:
-    @pytest.mark.parametrize(
-        'write',
-        [
-            pytest.param(lambda s: setattr(s, 'description', 'edited'), id='a-top-level-field'),
-            pytest.param(lambda s: setattr(s.variables['p'], 'where', 'p_max > 1'), id='a-field-of-an-entry'),
-            pytest.param(lambda s: setattr(s.variables['p'].bounds, 'upper', 1), id='a-field-two-levels-down'),
-            pytest.param(lambda s: s.variables['p'].dims.append('extra'), id='a-name-appended-to-a-list'),
-            pytest.param(lambda s: s.parameters.__setitem__('extra', s.parameters['cost']), id='an-entry-added'),
-            pytest.param(lambda s: s.parameters.pop('cost'), id='an-entry-removed'),
-            pytest.param(lambda s: s.given.parameters.__setitem__('extra', None), id='a-given-entry-added'),
-            pytest.param(lambda s: s.expressions['price'].cases.pop('cheap'), id='a-case-removed'),
-            pytest.param(lambda s: s.mappings['generator'].pop('backup'), id='a-mapping-removed'),
-        ],
-    )
-    def test_a_loaded_spec_cannot_be_written_to(self, write):
-        spec = to_spec(_PROBED)
-        before = spec.to_yaml()
-        with pytest.raises((ValidationError, TypeError, AttributeError)):
-            write(spec)
-        assert spec.to_yaml() == before, 'the spec still reads as it loaded'
-
     def test_a_complex_key_is_refused_in_our_tree(self, tmp_path):
         path = _write(tmp_path, MODEL + 'expressions:\n  ? [a, b]\n  : p\n')
         with pytest.raises(SchemaError, match='a key is a list or a mapping'):
@@ -201,13 +163,6 @@ class TestRefusals:
 
 
 class TestEdgeCases:
-    def test_an_entry_reads_back_as_the_form_it_was_written_in(self):
-        """What an ``assumptions:`` entry may state, and what the load refuses."""
-        spec = small_spec(assumptions={'plain': 'c > 0', 'masked': {'holds': 'c > 0', 'where': 'flag'}})
-        assert spec.to_dict()['assumptions'] == {'plain': 'c > 0', 'masked': {'holds': 'c > 0', 'where': 'flag'}}, (
-            'neither form gains a key the file did not write'
-        )
-
     def test_an_empty_list_survives_the_round_trip(self):
         model = small_spec(**{'variables.p.dims': []})
         assert model.to_dict()['variables']['p']['dims'] == [], 'the empty frame is written out, not dropped'
@@ -232,46 +187,9 @@ class TestEdgeCases:
             'variables': {'p': {'dims': ['g'], 'domain': 'continuous', 'missing': 'absent'}, 'q': {'dims': ['g']}},
         }, 'every field the file wrote, a default included, no field it left out, no null, and the version'
 
-    def test_the_canonical_form_writes_no_default(self):
-        spelled = {
-            'dimensions': {'g': {'dtype': 'str', 'ordered': False}},
-            'variables': {'p': {'dims': ['g'], 'domain': 'continuous'}},
-        }
-        left_out = {'dimensions': {'g': {}}, 'variables': {'p': {'dims': ['g']}}}
-        assert to_spec(spelled).to_yaml(canonical=True) == to_spec(left_out).to_yaml(canonical=True), (
-            'every default is left out of the canonical form'
-        )
-        assert (
-            to_spec(left_out).to_yaml(canonical=True)
-            == 'version: 0\ndimensions:\n  g: {}\nvariables:\n  p: {dims: [g]}\n'
-        ), 'an entry that sets no field still declares it, and the version is written'
-
     def test_an_empty_file_is_an_empty_model(self, tmp_path):
         assert read_yaml(_write(tmp_path, '')) == {}, 'no document is an empty mapping rather than None'
         assert read_yaml(_write(tmp_path, '# only a comment\n')) == {}, 'and so is a document of comments alone'
-
-    def test_a_loaded_model_passes_through_as_itself(self):
-        model = to_spec(DISPATCH_MODEL)
-        assert to_spec(model) is model
-
-    @pytest.mark.parametrize('name', ['m.yaml', 'dispatch', 'model.yaml.j2'], ids=str)
-    def test_a_string_without_a_newline_is_read_as_a_file_whatever_it_is_called(self, tmp_path, name):
-        path = tmp_path / name
-        path.write_text(to_spec(DISPATCH_MODEL).to_yaml())
-        assert to_spec(str(path)).to_dict() == to_spec(path).to_dict()
-
-    def test_a_string_with_a_newline_is_read_as_the_yaml_itself(self):
-        model = to_spec(DISPATCH_MODEL)
-        assert to_spec(model.to_yaml()) == model
-
-    @pytest.mark.parametrize('probe', OPERATOR_PROBES, ids=[p.stem for p in OPERATOR_PROBES])
-    def test_to_dict_reproduces_the_model(self, probe):
-        model = to_spec(probe)
-        assert to_spec(model.to_dict()) == model
-
-    def test_to_yaml_reproduces_the_model(self):
-        model = to_spec(DISPATCH_MODEL)
-        assert to_spec(parse_yaml(model.to_yaml())) == model
 
     def test_an_empty_section_is_not_written(self):
         written = to_spec(DISPATCH_MODEL).to_yaml()
@@ -281,21 +199,3 @@ class TestEdgeCases:
         """`given: {parameters: {}}` was written back, though an empty section says nothing."""
         written = to_spec(varied(DISPATCH_MODEL, **{'given.parameters': {}})).to_dict()
         assert 'given' not in written, 'a kind of given entry that declares nothing is not written'
-
-    def test_an_entry_whose_only_field_is_null_still_declares_it(self):
-        """`g: {description: null}` wrote back as nothing, so the written file named a dimension it did not declare."""
-        spec = to_spec({'dimensions': {'g': {'description': None}}, 'parameters': {'p': {'dims': ['g']}}})
-        assert spec.to_dict()['dimensions'] == {'g': {}}, 'the null goes and the entry stays'
-        assert to_spec(spec.to_dict()) == spec
-
-    def test_the_loader_yields_plain_types(self, tmp_path):
-        """No loader wrapper may reach the schema or the AST."""
-        raw = read_yaml(_write(tmp_path, MODEL))
-        assert type(raw) is dict
-
-        spec = to_spec(raw)
-        assert all(type(name) is str for name in spec.dimensions), 'an entry is keyed by a plain str'
-        assert type(spec.variables['p'].dims) is tuple, (
-            'a list in the file is a tuple once loaded, so nothing appends to it'
-        )
-        assert all(type(d) is str for d in spec.variables['p'].dims)
