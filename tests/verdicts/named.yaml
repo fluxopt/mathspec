@@ -318,6 +318,26 @@ refusals:
     patch:
       { expressions.e: { dims: [g], cases: { "on": { when: flag, expression: "shift(c, along=g, offset=1, edge=0)" } }, otherwise: "1" }, constraints.cap: { dims: [g], expression: p / (e) <= 1 } }
     says: ["the divisor is 0 where shift(along=g, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
+  an-uncalled-macro-template-names-an-unknown-constraint:
+    patch: { constraints.lim: { dims: [g], expression: p <= c }, macros.shadow: { args: [x], template: dual(nope) + x } }
+    says: ["dual(nope): 'nope' is not a declared constraint", or a formal argument of this macro]
+  a-dual-written-inside-the-objective:
+    patch: { constraints.lim: { dims: [g], expression: p <= c }, objective: { sense: minimize, expression: sum(p) + dual(lim) } }
+    says: [a dual exists only after a solve, so it cannot stand here]
+  a-dual-smuggled-through-a-macro-into-a-constraint:
+    patch: { constraints.lim: { dims: [g], expression: shadow(lim) <= c }, macros.shadow: { args: [x], template: dual(x) } }
+    says: [a dual exists only after a solve, so it cannot stand here]
+  the-two-forms-do-not-mix-neither: { spec: CASED_BASE, patch: { expressions.headroom: { description: nothing at all } }, says: "has neither `expression:` nor `cases:`", raises: SchemaError }
+  a-constraint-naming-it-carries-the-declared-frame:
+    spec: CASED_BASE
+    patch:
+      {
+        expressions.headroom: { dims: [snapshot, generator], cases: { opening: { when: position(snapshot) == 0, expression: p_max } }, otherwise: 0 },
+        constraints.spare: { dims: [generator], expression: p <= headroom },
+      }
+    says: snapshot
+    raises: DimensionError
+  a-boolean-is-still-not-an-expression: { patch: { expressions.always: { expression: true } }, says: valid string, raises: SchemaError }
 edge:
   a-dimension-name-2:
     why: "A macro nothing calls is checked too: #441's refusal reaches the template, by the same signature."
@@ -347,3 +367,5 @@ edge:
     why: A dimension that lists its labels under one_of refuses a condition naming another (#519).
     patch: { dimensions.h: { one_of: [north, south] }, conditions.west: h == 'west' }
     says: ["'west' is not a label of 'h', which allows only ['north', 'south']", add 'west' to the one_of of 'h']
+  macro-formals-are-not-mistaken-for-dimensions:
+    patch: { macros.ws: { args: [array, weights], kwargs: [over], template: "sum(array * weights, over=over)" }, objective: { sense: minimize, expression: "ws(p, c, over=g)" } }
