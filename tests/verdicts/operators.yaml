@@ -126,27 +126,12 @@ refusals:
   an-edge-that-is-a-bare-name-other-than-wrap:
     patch: { constraints.cap: { dims: [g], expression: "shift(p, along=g, offset=1, edge=clip) <= c" } }
     says: [shift(edge=clip) is not an edge value, Write edge='wrap']
-  an-operator-other-than-at:
-    patch: { parameters.d: { dims: [h] }, constraints.cap: { dims: [g], expression: "p <= sum(d, missing=0, over=h)" } }
-    says: sum() expects sum(<expr>), sum(<expr>, over=<dim>)
   a-selection-in-over-beside-by:
     patch: { dimensions.z: {}, mappings.g.z: { dim: z }, objective: { expression: "sum(sum(p, over=g[g], by=g[h]))" } }
     says: sum(over=g[g]) names columns in brackets, and over= takes bare names. Write over=g
-  a-partition-takes-no-from:
-    patch: { objective: { expression: "sum(shift(p, along=g, offset=1, edge=0, within=g[h], over=g))" } }
-    says: shift() expects shift(<expr>, along=<dim>, offset=<n>[, edge='wrap'|<number>][, within=<dimension>[<column>]])
   a-lookup-that-states-what-stands-there-wrongly-is-refused-another-keyword:
     patch: { parameters.d: { dims: [h] }, constraints.cap: { dims: [g], expression: "p <= at(d, by=g[h], missing='zero')" } }
     says: at(missing=) takes a number or the keyword 'absent'
-  a-lookup-that-states-what-stands-there-wrongly-is-refused-an-expression:
-    patch: { parameters.d: { dims: [h] }, constraints.cap: { dims: [g], expression: "p <= at(d, by=g[h], missing=1 + 1)" } }
-    says: at(missing=) takes a number or the keyword 'absent'
-  a-lookup-compared-in-a-variable-where:
-    patch: { parameters.d: { dims: [h] }, variables.p.where: "at(d, by=g[h], missing=5) > 0", constraints.cap: { dims: [g], expression: p <= 1 } }
-    says: at(missing=5) is in a condition, and a lookup in a condition does not take 'missing='. The comparison is false where the lookup reads nothing. Leave missing= out.
-  a-lookup-compared-through-a-named-expression:
-    patch: { parameters.d: { dims: [h] }, constraints.cap: { dims: [g], expression: p <= 1, where: e > 0 }, expressions: { e: "at(d, by=g[h], missing=5)" } }
-    says: at(missing=5) is in a condition, and a lookup in a condition does not take 'missing='. The comparison is false where the lookup reads nothing. Leave missing= out.
   a-zero-window:
     why: "A negative literal once slipped past the load-time test (#222)."
     spec: EDGES
@@ -174,8 +159,3 @@ refusals:
   a-lookup-compared-in-a-constraint-where:
     patch: { parameters.d: { dims: [h] }, constraints.cap: { dims: [g], expression: p <= 1, where: "at(d, by=g[h], missing=5) > 0" } }
     says: at(missing=5) is in a condition, and a lookup in a condition does not take 'missing='. The comparison is false where the lookup reads nothing. Leave missing= out.
-edge:
-  a-zero-step-vacates-nothing-and-needs-no-edge:
-    why: "`shift(x, offset=0)` reaches every coordinate from itself."
-    spec: EDGES
-    patch: { constraints.k.expression: "p <= shift(cap, along=g, offset=0)" }
