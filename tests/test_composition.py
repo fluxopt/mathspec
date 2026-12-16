@@ -16,24 +16,22 @@ import mathspec.spec as spec_module
 from mathspec import advice, merge, override, rename, to_markdown, to_spec, typeset
 from mathspec._typesetting import FORMATS
 from mathspec.errors import LanguageError, SchemaError
-from tests.fixtures import BALANCE, DISPATCH_MODEL, section, varied
+from tests.fixtures import BALANCE, DISPATCH_MODEL, raw_of, section, varied
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 
-SUPPLY = {
-    'description': 'A fleet of generators, each on one port.',
-    'dimensions': {'snapshot': {'dtype': 'int'}, 'port': {'dtype': 'str'}, 'generator': {'dtype': 'str'}},
-    'mappings': {'generator': {'port': {'dim': 'port'}}},
-    'given': {'variables': {'flow': {'dims': ['snapshot', 'port'], 'description': 'what a port puts into its bus'}}},
-    'parameters': {'gen_cost': {'dims': ['generator']}, 'gen_p_max': {'dims': ['generator']}},
-    'variables': {'gen_p': {'dims': ['snapshot', 'generator'], 'bounds': {'lower': 0, 'upper': 'gen_p_max'}}},
-    'constraints': {
-        'gen_injects': {'dims': ['snapshot', 'generator'], 'expression': 'at(flow, by=generator[port]) == gen_p'}
-    },
-    'objective': {'sense': 'minimize', 'expression': 'sum(gen_p * gen_cost)'},
-}
+SUPPLY = raw_of("""
+description: "A fleet of generators, each on one port."
+dimensions: { snapshot: { dtype: int }, port: { dtype: str }, generator: { dtype: str } }
+mappings: { generator: { port: { dim: port } } }
+given: { variables: { flow: { dims: [snapshot, port], description: what a port puts into its bus } } }
+parameters: { gen_cost: { dims: [generator] }, gen_p_max: { dims: [generator] } }
+variables: { gen_p: { dims: [snapshot, generator], bounds: { lower: 0, upper: gen_p_max } } }
+constraints: { gen_injects: { dims: [snapshot, generator], expression: "at(flow, by=generator[port]) == gen_p" } }
+objective: { sense: minimize, expression: sum(gen_p * gen_cost) }
+""")
 
 SURFACE = {
     'dimensions': {'snapshot': {'dtype': 'int'}, 'port': {'dtype': 'str'}, 'bus': {'dtype': 'str'}},
@@ -43,15 +41,13 @@ SURFACE = {
 }
 
 
-DEMAND = {
-    'dimensions': {'snapshot': {'dtype': 'int'}, 'port': {'dtype': 'str'}, 'demand': {'dtype': 'str'}},
-    'mappings': {'demand': {'port': {'dim': 'port'}}},
-    'given': {'variables': {'flow': {'dims': ['snapshot', 'port']}}},
-    'parameters': {'dem_load': {'dims': ['snapshot', 'demand']}},
-    'constraints': {
-        'dem_withdraws': {'dims': ['snapshot', 'demand'], 'expression': 'at(flow, by=demand[port]) == -dem_load'}
-    },
-}
+DEMAND = raw_of("""
+dimensions: { snapshot: { dtype: int }, port: { dtype: str }, demand: { dtype: str } }
+mappings: { demand: { port: { dim: port } } }
+given: { variables: { flow: { dims: [snapshot, port] } } }
+parameters: { dem_load: { dims: [snapshot, demand] } }
+constraints: { dem_withdraws: { dims: [snapshot, demand], expression: "at(flow, by=demand[port]) == -dem_load" } }
+""")
 
 LIBRARY = [SURFACE, SUPPLY, DEMAND]
 
@@ -624,17 +620,16 @@ def test_a_fragment_that_reads_what_it_builds_is_refused(given, says):
 
 #: A layer over a model this language never sees: it reads a column and the
 #: dual of a row family, and adds one constraint of its own.
-LAYER = {
-    'description': 'A carbon cap laid over a model that already exists.',
-    'dimensions': {'snapshot': {'dtype': 'int'}, 'bus': {'dtype': 'str'}},
-    'given': {
-        'variables': {'p': {'dims': ['snapshot', 'bus']}},
-        'constraints': {'balance': {'dims': ['snapshot', 'bus'], 'description': 'the host clears each bus'}},
-    },
-    'parameters': {'rate': {'dims': ['bus']}},
-    'constraints': {'cap': {'dims': [], 'expression': 'sum(p * rate) <= 100'}},
-    'expressions': {'price': {'expression': 'dual(balance)'}},
-}
+LAYER = raw_of("""
+description: A carbon cap laid over a model that already exists.
+dimensions: { snapshot: { dtype: int }, bus: { dtype: str } }
+given:
+  variables: { p: { dims: [snapshot, bus] } }
+  constraints: { balance: { dims: [snapshot, bus], description: the host clears each bus } }
+parameters: { rate: { dims: [bus] } }
+constraints: { cap: { dims: [], expression: sum(p * rate) <= 100 } }
+expressions: { price: { expression: dual(balance) } }
+""")
 
 
 def test_the_dual_takes_its_frame_from_the_given_entry():
@@ -684,21 +679,17 @@ def test_a_dimension_only_a_given_entry_indexes_is_in_use():
 
 #: A cost file: it reads the fleet's output and its price, and declares
 #: neither. The price is data the fleet file declares.
-PRICED = {
-    'dimensions': {'snapshot': {'dtype': 'int'}, 'generator': {'dtype': 'str'}},
-    'given': {
-        'parameters': {
-            'gen_cost': {'dims': ['generator'], 'description': 'what one unit of output costs'},
-            'gen_on': {'dims': ['generator'], 'dtype': 'bool'},
-        },
-        'variables': {'gen_p': {'dims': ['snapshot', 'generator']}},
-    },
-    'parameters': {'weight': {'dims': ['snapshot']}},
-    'objective': {'sense': 'minimize', 'expression': 'sum(gen_p * gen_cost * weight)'},
-    'constraints': {
-        'off_units_idle': {'dims': ['snapshot', 'generator'], 'where': 'not gen_on', 'expression': 'gen_p <= 0'}
-    },
-}
+PRICED = raw_of("""
+dimensions: { snapshot: { dtype: int }, generator: { dtype: str } }
+given:
+  parameters:
+    gen_cost: { dims: [generator], description: what one unit of output costs }
+    gen_on: { dims: [generator], dtype: bool }
+  variables: { gen_p: { dims: [snapshot, generator] } }
+parameters: { weight: { dims: [snapshot] } }
+objective: { sense: minimize, expression: sum(gen_p * gen_cost * weight) }
+constraints: { off_units_idle: { dims: [snapshot, generator], where: not gen_on, expression: gen_p <= 0 } }
+""")
 
 
 def test_a_fragment_reads_a_parameter_it_does_not_declare():
@@ -713,15 +704,14 @@ def test_a_given_parameter_prints_under_the_given_heading():
 
 
 #: The fleet file, which declares the data `PRICED` reads.
-FLEET = {
-    'dimensions': {'snapshot': {'dtype': 'int'}, 'generator': {'dtype': 'str'}},
-    'parameters': {
-        'gen_cost': {'dims': ['generator']},
-        'gen_on': {'dims': ['generator'], 'dtype': 'bool'},
-        'gen_p_max': {'dims': ['generator']},
-    },
-    'variables': {'gen_p': {'dims': ['snapshot', 'generator'], 'bounds': {'lower': 0, 'upper': 'gen_p_max'}}},
-}
+FLEET = raw_of("""
+dimensions: { snapshot: { dtype: int }, generator: { dtype: str } }
+parameters:
+  gen_cost: { dims: [generator] }
+  gen_on: { dims: [generator], dtype: bool }
+  gen_p_max: { dims: [generator] }
+variables: { gen_p: { dims: [snapshot, generator], bounds: { lower: 0, upper: gen_p_max } } }
+""")
 
 
 def test_merge_folds_a_given_parameter_into_the_entry():
@@ -814,37 +804,30 @@ def test_a_given_expression_a_sibling_introduces_as_a_variable_is_refused():
 
 #: One class written over placeholder names: the `unit` dimension and the
 #: `unit_` entries. Every place a name can stand appears once.
-UNIT = {
-    'dimensions': {'snapshot': {'dtype': 'int', 'ordered': True}, 'unit': {'dtype': 'str'}, 'bus': {'dtype': 'str'}},
-    'mappings': {'unit': {'bus': {'dim': 'bus'}, 'bus0': {'dim': 'bus'}}},
-    'given': {'expressions': {'total_cost': {'dims': []}}},
-    'parameters': {
-        'unit_p_max': {'dims': ['unit'], 'description': 'the most a unit_p reaches'},
-        'unit_cost': {'dims': ['snapshot', 'unit'], 'dtype': 'float'},
-    },
-    'conditions': {'unit_on': {'condition': 'unit_p_max > 0'}},
-    'variables': {
-        'unit_p': {'dims': ['snapshot', 'unit'], 'where': 'unit_on', 'bounds': {'lower': 0, 'upper': 'unit_p_max'}}
-    },
-    'expressions': {
-        'unit_spend': {'expression': 'sum(unit_p * unit_cost)', 'adds_to': 'total_cost'},
-        'unit_previous': {
-            'dims': ['snapshot', 'unit'],
-            'cases': {'unit_p': {'when': 'position(snapshot) == 0', 'expression': 0}},
-            'otherwise': 'shift(unit_p, along=snapshot, offset=1)',
-        },
-        'unit_at_bus': 'sum(unit_p, over=unit, by=unit[bus])',
-        'unit_at_end': 'sum(unit_p, over=unit, by=unit[bus0])',
-    },
-    'constraints': {
-        'unit_ramp': {'dims': ['snapshot', 'unit'], 'expression': 'unit_p - unit_previous\n<= unit_twice(unit_p_max)'}
-    },
-    'assumptions': {'unit_bounded': {'holds': 'unit_p_max < 1000', 'where': 'unit_on'}},
-    'macros': {
-        'unit_twice': {'args': ['unit_p'], 'template': '2 * unit_p'},
-        'unit_scaled': {'args': ['x'], 'template': 'x * unit_cost'},
-    },
-}
+UNIT = raw_of(r"""
+dimensions: { snapshot: { dtype: int, ordered: true }, unit: { dtype: str }, bus: { dtype: str } }
+mappings: { unit: { bus: { dim: bus }, bus0: { dim: bus } } }
+given: { expressions: { total_cost: { dims: [] } } }
+parameters:
+  unit_p_max: { dims: [unit], description: the most a unit_p reaches }
+  unit_cost: { dims: [snapshot, unit], dtype: float }
+conditions: { unit_on: { condition: unit_p_max > 0 } }
+variables: { unit_p: { dims: [snapshot, unit], where: unit_on, bounds: { lower: 0, upper: unit_p_max } } }
+expressions:
+  unit_spend: { expression: sum(unit_p * unit_cost), adds_to: total_cost }
+  unit_previous:
+    dims: [snapshot, unit]
+    cases: { unit_p: { when: position(snapshot) == 0, expression: 0 } }
+    otherwise: "shift(unit_p, along=snapshot, offset=1)"
+  unit_at_bus: "sum(unit_p, over=unit, by=unit[bus])"
+  unit_at_end: "sum(unit_p, over=unit, by=unit[bus0])"
+constraints:
+  unit_ramp: { dims: [snapshot, unit], expression: "unit_p - unit_previous\n<= unit_twice(unit_p_max)" }
+assumptions: { unit_bounded: { holds: unit_p_max < 1000, where: unit_on } }
+macros:
+  unit_twice: { args: [unit_p], template: 2 * unit_p }
+  unit_scaled: { args: [x], template: x * unit_cost }
+""")
 
 #: The placeholder names, as a class takes them.
 PLACEHOLDERS = (

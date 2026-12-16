@@ -47,17 +47,12 @@ DISPATCH_MODEL: dict[str, Any] = {
 #: label parameter, a variable on each frame — one entry of every kind
 #: a rule can name, and no objective, so a test adds what it judges. `p` and `r`
 #: share no dimension, which is what a rule about *different* dims needs.
-SMALL_MODEL: dict[str, Any] = {
-    'dimensions': {'g': {'dtype': 'str', 'ordered': True}, 'h': {'dtype': 'str', 'ordered': True}},
-    'mappings': {'g': {'h': {'dim': 'h'}}},
-    'parameters': {
-        'c': {'dims': ['g']},
-        'k': {'dims': []},
-        'flag': {'dims': ['g'], 'dtype': 'bool'},
-        'tag': {'dims': ['g'], 'dtype': 'str'},
-    },
-    'variables': {'p': {'dims': ['g']}, 'q': {'dims': ['g', 'h']}, 'r': {'dims': ['h']}},
-}
+SMALL_MODEL: dict[str, Any] = parse_yaml("""
+dimensions: { g: { dtype: str, ordered: true }, h: { dtype: str, ordered: true } }
+mappings: { g: { h: { dim: h } } }
+parameters: { c: { dims: [g] }, k: { dims: [] }, flag: { dims: [g], dtype: bool }, tag: { dims: [g], dtype: str } }
+variables: { p: { dims: [g] }, q: { dims: [g, h] }, r: { dims: [h] } }
+""")
 
 #: The frame a bus balance runs over, and the balance itself: a fragment that
 #: reads `injection` under `given:` and defines none of the injections.

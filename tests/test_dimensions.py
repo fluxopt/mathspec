@@ -36,7 +36,7 @@ from mathspec.program import (
     WindowSum,
     children,
 )
-from tests.fixtures import EXAMPLES, SMALL_MODEL, SPECS, expression_of, spec_of, varied, where_of
+from tests.fixtures import EXAMPLES, SMALL_MODEL, SPECS, expression_of, raw_of, spec_of, varied, where_of
 
 if TYPE_CHECKING:
     from mathspec.spec import Spec
@@ -52,42 +52,36 @@ EXPRESSION_NODES = get_args(Expression)
 #: translations step along; `spinup` and `horizon` are the named amount that
 #: obeys the position rules and the one that spans that axis; `bus_lead` is
 #: over a dim `p` does not carry, so it is readable only through a `by=`.
-BASE = {
-    'dimensions': {
-        'snapshot': {'dtype': 'int', 'ordered': True},
-        'generator': {'dtype': 'str', 'ordered': True},
-        'bus': {'dtype': 'str'},
-        'zone': {'dtype': 'str'},
-        'gen_zone': {'over': ['generator', 'snapshot'], 'missing': 'refused'},
-    },
-    'mappings': {
-        'generator': {
-            'bus': {'dim': 'bus'},
-            'gen_bz_bus': {'dim': 'bus'},
-            'zone': {'dim': 'zone'},
-            'b0': {'dim': 'bus'},
-            'b1': {'dim': 'bus'},
-        },
-        'snapshot': {'bus': {'dim': 'bus'}, 'rep': {'dim': 'snapshot'}},
-        'gen_zone': {'zone': {'dim': 'zone'}},
-    },
-    'parameters': {
-        'p_max': {'dims': ['generator']},
-        'cost': {'dims': ['generator']},
-        'load': {'dims': ['snapshot', 'bus']},
-        'zone_cap': {'dims': ['zone']},
-        'zone_load': {'dims': ['snapshot', 'zone']},
-        'bz': {'dims': ['bus', 'zone']},
-        'spinup': {'dims': ['generator'], 'dtype': 'int'},
-        'horizon': {'dims': ['snapshot'], 'dtype': 'int'},
-        'bus_lead': {'dims': ['bus'], 'dtype': 'int'},
-    },
-    'variables': {'p': {'dims': ['snapshot', 'generator'], 'bounds': {'lower': 0, 'upper': 'p_max'}}},
-    'constraints': {
-        'balance': {'dims': ['snapshot', 'bus'], 'expression': 'sum(p, over=generator, by=generator[bus]) == load'}
-    },
-    'objective': {'sense': 'minimize', 'expression': 'sum(p * cost)'},
-}
+BASE = raw_of("""
+dimensions:
+  snapshot: { dtype: int, ordered: true }
+  generator: { dtype: str, ordered: true }
+  bus: { dtype: str }
+  zone: { dtype: str }
+  gen_zone: { over: [generator, snapshot], missing: refused }
+mappings:
+  generator:
+    bus: { dim: bus }
+    gen_bz_bus: { dim: bus }
+    zone: { dim: zone }
+    b0: { dim: bus }
+    b1: { dim: bus }
+  snapshot: { bus: { dim: bus }, rep: { dim: snapshot } }
+  gen_zone: { zone: { dim: zone } }
+parameters:
+  p_max: { dims: [generator] }
+  cost: { dims: [generator] }
+  load: { dims: [snapshot, bus] }
+  zone_cap: { dims: [zone] }
+  zone_load: { dims: [snapshot, zone] }
+  bz: { dims: [bus, zone] }
+  spinup: { dims: [generator], dtype: int }
+  horizon: { dims: [snapshot], dtype: int }
+  bus_lead: { dims: [bus], dtype: int }
+variables: { p: { dims: [snapshot, generator], bounds: { lower: 0, upper: p_max } } }
+constraints: { balance: { dims: [snapshot, bus], expression: "sum(p, over=generator, by=generator[bus]) == load" } }
+objective: { sense: minimize, expression: sum(p * cost) }
+""")
 
 
 def _spec(**overrides) -> Spec:
@@ -323,38 +317,31 @@ def test_a_condition_compares_the_label_an_alias_reads():
 
 #: The example of #1011: `connection` lists (unit, port) pairs, `trade` lists
 #: two regions through an alias, and `active` is a sparse set with an ordered member.
-MODEL: dict[str, Any] = {
-    'dimensions': {
-        'unit': {},
-        'port': {},
-        'bus': {},
-        'region': {},
-        'snapshot': {'dtype': 'int', 'ordered': True},
-        'period': {'dtype': 'int', 'ordered': True},
-        'connection': {'over': ['unit', 'port']},
-        'from_region': {'alias': 'region'},
-        'trade': {'over': ['from_region', 'region']},
-        'active': {'over': ['unit', 'period'], 'missing': 'absent'},
-    },
-    'mappings': {'connection': {'bus': {'dim': 'bus'}}},
-    'parameters': {
-        'capacity': {'dims': ['unit']},
-        'rating': {'dims': ['unit', 'port']},
-        'tariff': {'dims': ['region']},
-        'load': {'dims': ['bus', 'snapshot']},
-    },
-    'variables': {
-        'flow': {'dims': ['connection', 'snapshot'], 'bounds': {'lower': 0}},
-        'shipped': {'dims': ['trade'], 'bounds': {'lower': 0}},
-    },
-    'constraints': {
-        'limit': {'dims': ['connection', 'snapshot'], 'expression': 'flow <= at(capacity, by=connection[unit])'},
-        'balance': {
-            'dims': ['bus', 'snapshot'],
-            'expression': 'sum(flow, over=connection, by=connection[bus]) == load',
-        },
-    },
-}
+MODEL = raw_of("""
+dimensions:
+  unit: {}
+  port: {}
+  bus: {}
+  region: {}
+  snapshot: { dtype: int, ordered: true }
+  period: { dtype: int, ordered: true }
+  connection: { over: [unit, port] }
+  from_region: { alias: region }
+  trade: { over: [from_region, region] }
+  active: { over: [unit, period], missing: absent }
+mappings: { connection: { bus: { dim: bus } } }
+parameters:
+  capacity: { dims: [unit] }
+  rating: { dims: [unit, port] }
+  tariff: { dims: [region] }
+  load: { dims: [bus, snapshot] }
+variables:
+  flow: { dims: [connection, snapshot], bounds: { lower: 0 } }
+  shipped: { dims: [trade], bounds: { lower: 0 } }
+constraints:
+  limit: { dims: [connection, snapshot], expression: "flow <= at(capacity, by=connection[unit])" }
+  balance: { dims: [bus, snapshot], expression: "sum(flow, over=connection, by=connection[bus]) == load" }
+""")
 
 
 FRAGMENT: dict[str, Any] = {
@@ -712,30 +699,22 @@ def test_rename_reaches_the_members_and_the_implied_table():
 # --- the flat view: an entry over the members reads the dimension table by its members ---
 
 #: `flow` lists `unit` and `port` apart, and `connection` says which pairs exist.
-FLAT: dict[str, Any] = {
-    'dimensions': {
-        'unit': {},
-        'port': {},
-        'bus': {},
-        'area': {},
-        'snapshot': {'dtype': 'int', 'ordered': True},
-        'connection': {'over': ['unit', 'port'], 'missing': 'absent'},
-    },
-    'mappings': {
-        'connection': {'bus': {'dim': 'bus'}, 'backup': {'dim': 'bus', 'missing': 'absent'}},
-        'snapshot': {'season': {'dim': 'area'}},
-    },
-    'parameters': {'load': {'dims': ['bus', 'snapshot']}, 'cap': {'dims': ['bus']}},
-    'variables': {
-        'flow': {'dims': ['unit', 'port', 'snapshot'], 'where': 'connection[port, unit]', 'bounds': {'lower': 0}}
-    },
-    'constraints': {
-        'balance': {
-            'dims': ['bus', 'snapshot'],
-            'expression': 'sum(flow, over=[unit, port], by=connection[bus]) == load',
-        }
-    },
-}
+FLAT = raw_of("""
+dimensions:
+  unit: {}
+  port: {}
+  bus: {}
+  area: {}
+  snapshot: { dtype: int, ordered: true }
+  connection: { over: [unit, port], missing: absent }
+mappings:
+  connection: { bus: { dim: bus }, backup: { dim: bus, missing: absent } }
+  snapshot: { season: { dim: area } }
+parameters: { load: { dims: [bus, snapshot] }, cap: { dims: [bus] } }
+variables: { flow: { dims: [unit, port, snapshot], where: "connection[port, unit]", bounds: { lower: 0 } } }
+constraints:
+  balance: { dims: [bus, snapshot], expression: "sum(flow, over=[unit, port], by=connection[bus]) == load" }
+""")
 _PAIRS = ['unit', 'port', 'snapshot']
 
 

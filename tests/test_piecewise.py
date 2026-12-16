@@ -390,36 +390,25 @@ def test_segment_lines_carry_the_mask_that_no_weight_can_hand_them():
 #: fluxopt's converter: one curve per generator, tying however many flows the
 #: mapping gives it. The link that carries `flow` walks the mapping from the
 #: curve's `generator` to its own `flow`.
-WALKED = {
-    'dimensions': {
-        'snapshot': {'dtype': 'int'},
-        'generator': {'dtype': 'str'},
-        'flow': {'dtype': 'str'},
-        'bp': {'dtype': 'int', 'ordered': True},
-    },
-    'mappings': {'flow': {'generator': {'dim': 'generator'}}},
-    'parameters': {
-        'load': {'dims': ['snapshot']},
-        'bp_power': {'dims': ['flow', 'bp']},
-        'bp_fuel': {'dims': ['generator', 'bp']},
-    },
-    'variables': {
-        'power': {'dims': ['flow', 'snapshot'], 'bounds': {'lower': 0}},
-        'fuel': {'dims': ['generator', 'snapshot'], 'bounds': {'lower': 0}},
-    },
-    'piecewise': {
-        'coupling': {
-            'along': 'bp',
-            'dims': ['generator', 'snapshot'],
-            'links': {
-                'power': {'expression': 'power', 'values': 'bp_power', 'by': 'flow[generator]'},
-                'fuel': ['fuel', 'bp_fuel'],
-            },
-        }
-    },
-    'constraints': {'balance': {'dims': ['snapshot'], 'expression': 'sum(power, over=flow) == load'}},
-    'objective': {'sense': 'minimize', 'expression': 'sum(fuel)'},
-}
+WALKED = raw_of("""
+dimensions:
+  snapshot: { dtype: int }
+  generator: { dtype: str }
+  flow: { dtype: str }
+  bp: { dtype: int, ordered: true }
+mappings: { flow: { generator: { dim: generator } } }
+parameters: { load: { dims: [snapshot] }, bp_power: { dims: [flow, bp] }, bp_fuel: { dims: [generator, bp] } }
+variables:
+  power: { dims: [flow, snapshot], bounds: { lower: 0 } }
+  fuel: { dims: [generator, snapshot], bounds: { lower: 0 } }
+piecewise:
+  coupling:
+    along: bp
+    dims: [generator, snapshot]
+    links: { power: { expression: power, values: bp_power, by: "flow[generator]" }, fuel: [fuel, bp_fuel] }
+constraints: { balance: { dims: [snapshot], expression: "sum(power, over=flow) == load" } }
+objective: { sense: minimize, expression: sum(fuel) }
+""")
 #: The values tables of the walked curve under a ragged ``where:``, which stop where the curve stops.
 WALKED_RAGGED = {'parameters.bp_power.missing': 0, 'parameters.bp_fuel.missing': 0}
 
@@ -643,16 +632,15 @@ def test_a_ragged_mask_reaches_a_walked_link_as_the_count_of_its_curves_breakpoi
 
 
 #: A flow has a generator at each snapshot `run` lists, so the walk reads the curve at a run's generator and snapshot.
-RUNS = {
-    'dimensions.run': {'over': ['flow', 'snapshot'], 'missing': 'refused'},
-    'mappings.run.generator': {'dim': 'generator'},
-    'parameters.bp_run': {'dims': ['run', 'bp']},
-    'piecewise.coupling.links.power': {
-        'expression': 'at(power, by=run[flow, snapshot])',
-        'values': 'bp_run',
-        'by': 'run[snapshot, generator]',
-    },
-}
+RUNS = raw_of("""
+dimensions.run: { over: [flow, snapshot], missing: refused }
+mappings.run.generator: { dim: generator }
+parameters.bp_run: { dims: [run, bp] }
+piecewise.coupling.links.power:
+  expression: "at(power, by=run[flow, snapshot])"
+  values: bp_run
+  by: "run[snapshot, generator]"
+""")
 
 
 def test_a_mask_over_one_dim_the_walk_reads_at_reaches_the_walked_row_through_that_column():
@@ -958,24 +946,17 @@ PICKED = varied(
 )
 
 #: The curve of `examples/sos.yaml`, as a dict a test can vary.
-CURVE = {
-    'dimensions': {'snapshot': {'dtype': 'int'}, 'bp': {'dtype': 'int', 'ordered': True}},
-    'parameters': {'load': {'dims': ['snapshot']}, 'bp_x': {'dims': ['bp']}, 'bp_y': {'dims': ['bp']}},
-    'variables': {
-        'p': {'dims': ['snapshot'], 'bounds': {'lower': 0, 'upper': 100}},
-        'op_cost': {'dims': ['snapshot'], 'bounds': {'lower': 0}},
-    },
-    'piecewise': {
-        'cost_curve': {
-            'along': 'bp',
-            'dims': ['snapshot'],
-            'method': 'sos2',
-            'links': {'p': ['p', 'bp_x'], 'op_cost': ['op_cost', 'bp_y']},
-        }
-    },
-    'constraints': {'balance': {'dims': ['snapshot'], 'expression': 'p == load'}},
-    'objective': {'sense': 'minimize', 'expression': 'sum(op_cost, over=snapshot)'},
-}
+CURVE = raw_of("""
+dimensions: { snapshot: { dtype: int }, bp: { dtype: int, ordered: true } }
+parameters: { load: { dims: [snapshot] }, bp_x: { dims: [bp] }, bp_y: { dims: [bp] } }
+variables:
+  p: { dims: [snapshot], bounds: { lower: 0, upper: 100 } }
+  op_cost: { dims: [snapshot], bounds: { lower: 0 } }
+piecewise:
+  cost_curve: { along: bp, dims: [snapshot], method: sos2, links: { p: [p, bp_x], op_cost: [op_cost, bp_y] } }
+constraints: { balance: { dims: [snapshot], expression: p == load } }
+objective: { sense: minimize, expression: "sum(op_cost, over=snapshot)" }
+""")
 
 
 def test_a_bound_looked_up_through_an_absent_mapping_is_absent_where_the_mapping_has_no_row():

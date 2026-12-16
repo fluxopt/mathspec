@@ -33,7 +33,7 @@ from mathspec.program import (
     ParameterComparison,
     ParameterDefined,
 )
-from tests.fixtures import SMALL_MODEL, varied
+from tests.fixtures import SMALL_MODEL, raw_of, varied
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -204,24 +204,19 @@ def test_the_fixtures_are_never_changed():
 
 #: A storage model carrying one atom of every kind a `when` can be built from.
 #: Every axis takes its coordinates from data, so nothing here sizes one.
-STORAGE: dict[str, Any] = {
-    'dimensions': {
-        'snapshot': {'dtype': 'int', 'ordered': True},
-        'storage': {'ordered': True},
-        'period': {'dtype': 'int'},
-    },
-    'mappings': {'snapshot': {'period': {'dim': 'period'}}},
-    'parameters': {
-        'cyclic': {'dims': ['storage'], 'dtype': 'bool'},
-        'committable': {'dims': ['storage'], 'dtype': 'bool'},
-        'kind': {'dims': ['storage'], 'dtype': 'str', 'missing': 'absent'},
-        'soc_initial': {'dims': ['storage']},
-        'capacity': {'dims': ['storage']},
-        'age': {'dims': ['storage'], 'dtype': 'int'},
-    },
-    'variables': {'soc': {'dims': ['snapshot', 'storage']}},
-    'constraints': {'balance': {'dims': ['snapshot', 'storage'], 'expression': 'soc == 1'}},
-}
+STORAGE = raw_of("""
+dimensions: { snapshot: { dtype: int, ordered: true }, storage: { ordered: true }, period: { dtype: int } }
+mappings: { snapshot: { period: { dim: period } } }
+parameters:
+  cyclic: { dims: [storage], dtype: bool }
+  committable: { dims: [storage], dtype: bool }
+  kind: { dims: [storage], dtype: str, missing: absent }
+  soc_initial: { dims: [storage] }
+  capacity: { dims: [storage] }
+  age: { dims: [storage], dtype: int }
+variables: { soc: { dims: [snapshot, storage] } }
+constraints: { balance: { dims: [snapshot, storage], expression: soc == 1 } }
+""")
 
 
 #: A line has a label at each end, or none, and each comparison on an end reads that one label.

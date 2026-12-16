@@ -15,7 +15,7 @@ from mathspec._typesetting import FORMATS, to_markdown, to_typst, typeset_symbol
 from mathspec._typesetting.format import OPERATOR_NAMES, number
 from mathspec._typesetting.symbols import _derive_name_symbol, chosen_expressions
 from mathspec.errors import LanguageError, SchemaError
-from tests.fixtures import DISPATCH_MODEL, EXAMPLES, OPERATOR_PROBES, varied
+from tests.fixtures import DISPATCH_MODEL, EXAMPLES, OPERATOR_PROBES, raw_of, varied
 from tests.fixtures import DISPATCH_MODEL as DISPATCH
 from tests.typesetting import golden
 from tests.typesetting.fixtures import EVERY_FORMAT, LATEX, TYPST_SYMBOLS
@@ -208,26 +208,18 @@ def test_every_operator_probe_renders(path, name: FormatName, fmt: Format):
 #: Two dimension tables a call can leave a column unread. A sum between the two
 #: members of `zoning` reads no mapping at all, and a sum that consumes one
 #: of the two mappings of `generator` leaves the other one.
-UNREAD = {
-    'dimensions': {
-        'snapshot': {'dtype': 'int', 'ordered': True},
-        'generator': {'dtype': 'str', 'ordered': True},
-        'zone': {'dtype': 'str'},
-        'bus': {'dtype': 'str'},
-        'technology': {'dtype': 'str'},
-        'zoning': {'over': ['generator', 'snapshot'], 'missing': 'refused'},
-    },
-    'mappings': {
-        'zoning': {'zone': {'dim': 'zone'}},
-        'generator': {'bus': {'dim': 'bus'}, 'technology': {'dim': 'technology'}},
-    },
-    'parameters': {'cap': {'dims': []}},
-    'variables': {
-        'p': {'dims': ['snapshot', 'generator']},
-        'f': {'dims': ['generator', 'bus']},
-        'u': {'dims': ['generator']},
-    },
-}
+UNREAD = raw_of("""
+dimensions:
+  snapshot: { dtype: int, ordered: true }
+  generator: { dtype: str, ordered: true }
+  zone: { dtype: str }
+  bus: { dtype: str }
+  technology: { dtype: str }
+  zoning: { over: [generator, snapshot], missing: refused }
+mappings: { zoning: { zone: { dim: zone } }, generator: { bus: { dim: bus }, technology: { dim: technology } } }
+parameters: { cap: { dims: [] } }
+variables: { p: { dims: [snapshot, generator] }, f: { dims: [generator, bus] }, u: { dims: [generator] } }
+""")
 
 
 def _grouped(dims: list[str], expression: str) -> str:
@@ -246,16 +238,15 @@ def test_a_value_column_the_call_consumes_is_a_condition_like_a_produced_one():
 
 #: Two frames over generators, a mapping onto buses and a boolean mask — what the
 #: scope and bracketing cases are written against.
-BUSES = {
-    'dimensions': {
-        'snapshot': {'dtype': 'int', 'ordered': True},
-        'generator': {'dtype': 'str', 'ordered': True},
-        'bus': {'dtype': 'str'},
-    },
-    'mappings': {'generator': {'bus_of': {'dim': 'bus'}}},
-    'parameters': {'load': {'dims': ['snapshot']}, 'k': {'dims': []}, 'flag': {'dims': ['snapshot'], 'dtype': 'bool'}},
-    'variables': {'p': {'dims': ['snapshot', 'generator']}, 'q': {'dims': ['snapshot', 'generator']}},
-}
+BUSES = raw_of("""
+dimensions:
+  snapshot: { dtype: int, ordered: true }
+  generator: { dtype: str, ordered: true }
+  bus: { dtype: str }
+mappings: { generator: { bus_of: { dim: bus } } }
+parameters: { load: { dims: [snapshot] }, k: { dims: [] }, flag: { dims: [snapshot], dtype: bool } }
+variables: { p: { dims: [snapshot, generator] }, q: { dims: [snapshot, generator] } }
+""")
 
 
 def _row(expression: str, where: str | None = None, **patch: object) -> str:
@@ -376,25 +367,21 @@ def test_an_assumption_is_an_entry_a_line_may_be_asked_for():
 
 
 #: One curve, varied per case: two links pinned to it, over one breakpoint dim.
-_CURVE = {
-    'dimensions': {'snapshot': {'dtype': 'int', 'ordered': True}, 'bp': {'dtype': 'int', 'ordered': True}},
-    'parameters': {
-        'bp_x': {'dims': ['bp']},
-        'bp_y': {'dims': ['bp']},
-        'reaches': {'dims': ['bp'], 'dtype': 'bool'},
-        'committable': {'dims': ['snapshot'], 'dtype': 'bool'},
-    },
-    'variables': {
-        'p': {'dims': ['snapshot'], 'bounds': {'lower': 0, 'upper': 100}},
-        'op_cost': {'dims': ['snapshot'], 'bounds': {'lower': 0}},
-        'on': {'dims': ['snapshot'], 'domain': 'binary'},
-        'warm': {'dims': ['snapshot'], 'domain': 'binary', 'where': 'committable'},
-    },
-    'piecewise': {
-        'curve': {'along': 'bp', 'dims': ['snapshot'], 'links': {'p': ['p', 'bp_x'], 'op_cost': ['op_cost', 'bp_y']}}
-    },
-    'objective': {'sense': 'minimize', 'expression': 'sum(op_cost, over=snapshot)'},
-}
+_CURVE = raw_of("""
+dimensions: { snapshot: { dtype: int, ordered: true }, bp: { dtype: int, ordered: true } }
+parameters:
+  bp_x: { dims: [bp] }
+  bp_y: { dims: [bp] }
+  reaches: { dims: [bp], dtype: bool }
+  committable: { dims: [snapshot], dtype: bool }
+variables:
+  p: { dims: [snapshot], bounds: { lower: 0, upper: 100 } }
+  op_cost: { dims: [snapshot], bounds: { lower: 0 } }
+  on: { dims: [snapshot], domain: binary }
+  warm: { dims: [snapshot], domain: binary, where: committable }
+piecewise: { curve: { along: bp, dims: [snapshot], links: { p: [p, bp_x], op_cost: [op_cost, bp_y] } } }
+objective: { sense: minimize, expression: "sum(op_cost, over=snapshot)" }
+""")
 
 
 def test_a_gate_that_does_not_exist_everywhere_prints_the_two_arms_the_expansion_writes_two_rows_for():

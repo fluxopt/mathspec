@@ -619,13 +619,12 @@ _BY = {'by': 'g[h]', 'fill': {'north': 0, 'south': -1}, 'otherwise': 1}
 _LABELS = {'dimensions.h.one_of': ['north', 'south']}
 
 
-_NOT_ABOVE_NOR_BELOW = {
-    'expressions.level': {
-        'dims': ['g'],
-        'cases': {'low': {'when': 'NOT c > -1', 'expression': 1}, 'high': {'when': 'NOT c < 1', 'expression': 2}},
-        'otherwise': 0,
-    }
-}
+_NOT_ABOVE_NOR_BELOW = raw_of("""
+expressions.level:
+  dims: [g]
+  cases: { low: { when: NOT c > -1, expression: 1 }, high: { when: NOT c < 1, expression: 2 } }
+  otherwise: 0
+""")
 
 
 @pytest.mark.parametrize(
@@ -771,15 +770,14 @@ def test_a_dimension_with_members_says_whether_every_combination_is_listed(decla
 
 #: One dimension every construct below reads the order of, and a breakpoint
 #: dimension for the two formulations; neither declares its order.
-UNORDERED: dict[str, Any] = {
-    'dimensions': {'t': {'dtype': 'int'}, 'bp': {'dtype': 'int'}},
-    'parameters': {'on': {'dims': ['t'], 'dtype': 'bool'}, 'bp_x': {'dims': ['bp']}, 'bp_y': {'dims': ['bp']}},
-    'variables': {
-        'x': {'dims': ['t'], 'bounds': {'lower': 0, 'upper': 1}},
-        'y': {'dims': ['t'], 'bounds': {'lower': 0, 'upper': 1}},
-        'z': {'dims': ['bp'], 'bounds': {'lower': 0, 'upper': 1}},
-    },
-}
+UNORDERED = raw_of("""
+dimensions: { t: { dtype: int }, bp: { dtype: int } }
+parameters: { on: { dims: [t], dtype: bool }, bp_x: { dims: [bp] }, bp_y: { dims: [bp] } }
+variables:
+  x: { dims: [t], bounds: { lower: 0, upper: 1 } }
+  y: { dims: [t], bounds: { lower: 0, upper: 1 } }
+  z: { dims: [bp], bounds: { lower: 0, upper: 1 } }
+""")
 
 _READS_ORDER = [
     pytest.param(
@@ -873,23 +871,18 @@ def test_a_lookup_states_what_stands_where_it_reads_nothing(expression, fill):
 
 #: A unit with ports and periods, a set of each pair, a variable over each set, `z` over the whole frame, and a
 #: price looked up at the region of each unit.
-_TWO_SETS: dict[str, Any] = {
-    'dimensions': {
-        'unit': {},
-        'port': {},
-        'period': {},
-        'region': {},
-        'connection': {'over': ['unit', 'port']},
-        'assignment': {'over': ['unit', 'period']},
-    },
-    'variables': {
-        'sent': {'dims': ['connection']},
-        'busy': {'dims': ['assignment']},
-        'z': {'dims': ['unit', 'port', 'period']},
-    },
-    'mappings': {'unit': {'region': {'dim': 'region'}}},
-    'parameters': {'price': {'dims': ['region']}, 'cost': {'dims': ['connection']}},
-}
+_TWO_SETS = raw_of("""
+dimensions:
+  unit: {}
+  port: {}
+  period: {}
+  region: {}
+  connection: { over: [unit, port] }
+  assignment: { over: [unit, period] }
+variables: { sent: { dims: [connection] }, busy: { dims: [assignment] }, z: { dims: [unit, port, period] } }
+mappings: { unit: { region: { dim: region } } }
+parameters: { price: { dims: [region] }, cost: { dims: [connection] } }
+""")
 
 
 def _exclusive(where: str, expression: str) -> dict[str, Any]:
@@ -912,22 +905,15 @@ def test_a_spread_in_a_divisor_is_told_to_test_its_set_not_to_fill():
 
 
 #: A dimension with members and a mapping, and entries over the dimension and over its members.
-_PLACED: dict[str, Any] = {
-    'dimensions': {
-        'generator': {},
-        'period': {},
-        'zone': {},
-        'bus': {},
-        'placement': {'over': ['generator', 'period']},
-    },
-    'mappings': {'placement': {'zone': {'dim': 'zone'}}},
-    'parameters': {'price': {'dims': ['zone', 'period']}, 'limit': {'dims': ['zone']}, 'size': {'dims': ['generator']}},
-    'variables': {
-        'built': {'dims': ['placement']},
-        'p': {'dims': ['generator', 'period'], 'where': 'placement[generator, period]'},
-        'sold': {'dims': ['generator', 'period', 'zone']},
-    },
-}
+_PLACED = raw_of("""
+dimensions: { generator: {}, period: {}, zone: {}, bus: {}, placement: { over: [generator, period] } }
+mappings: { placement: { zone: { dim: zone } } }
+parameters: { price: { dims: [zone, period] }, limit: { dims: [zone] }, size: { dims: [generator] } }
+variables:
+  built: { dims: [placement] }
+  p: { dims: [generator, period], where: "placement[generator, period]" }
+  sold: { dims: [generator, period, zone] }
+""")
 
 
 SPEC = spec_of(SMALL_MODEL)
@@ -1214,23 +1200,17 @@ def test_the_note_names_the_rewrite():
 
 FIXTURE = Path(__file__).resolve().parent / 'fixtures' / 'every_program_node.yaml'
 
-BASE: dict[str, Any] = {
-    'dimensions': {
-        'h': {'dtype': 'int', 'ordered': True},
-        'u': {'dtype': 'str', 'ordered': True},
-        'zone': {'dtype': 'str'},
-        'day': {'dtype': 'int'},
-    },
-    'mappings': {'u': {'zone': {'dim': 'zone'}}, 'h': {'day': {'dim': 'day'}}},
-    'parameters': {
-        'cost': {'dims': ['u']},
-        'budget': {'dims': []},
-        'width': {'dims': ['u'], 'dtype': 'int'},
-        'cap': {'dims': ['zone']},
-    },
-    'variables': {'p': {'dims': ['h', 'u'], 'bounds': {'lower': 0}}},
-    'objective': {'sense': 'minimize', 'expression': 'sum(p * cost)'},
-}
+BASE = raw_of("""
+dimensions:
+  h: { dtype: int, ordered: true }
+  u: { dtype: str, ordered: true }
+  zone: { dtype: str }
+  day: { dtype: int }
+mappings: { u: { zone: { dim: zone } }, h: { day: { dim: day } } }
+parameters: { cost: { dims: [u] }, budget: { dims: [] }, width: { dims: [u], dtype: int }, cap: { dims: [zone] } }
+variables: { p: { dims: [h, u], bounds: { lower: 0 } } }
+objective: { sense: minimize, expression: sum(p * cost) }
+""")
 
 
 def _verdict(dimension: str = 'h', **patch: Any):
@@ -1336,14 +1316,13 @@ def test_a_reduction_over_several_axes_couples_every_one_of_them():
 #: every window of `h` reads, `cap` is a row one coordinate of `h` holds on its
 #: own, `budget` is a row the horizon ties together, and `peak` is a row the
 #: horizon does not index at all.
-BORDER: dict[str, Any] = {
-    'variables': {'p': {'dims': ['h', 'u'], 'bounds': {'lower': 0}}, 'built': {'dims': ['u'], 'bounds': {'lower': 0}}},
-    'constraints': {
-        'cap': {'dims': ['h', 'u'], 'expression': 'p <= built'},
-        'budget': {'dims': ['u'], 'expression': 'sum(p, over=h) <= built'},
-        'peak': {'dims': ['u'], 'expression': 'built <= budget'},
-    },
-}
+BORDER = raw_of("""
+variables: { p: { dims: [h, u], bounds: { lower: 0 } }, built: { dims: [u], bounds: { lower: 0 } } }
+constraints:
+  cap: { dims: [h, u], expression: p <= built }
+  budget: { dims: [u], expression: "sum(p, over=h) <= built" }
+  peak: { dims: [u], expression: built <= budget }
+""")
 
 
 def test_the_border_of_a_block_form_is_what_no_one_block_holds():

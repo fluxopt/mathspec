@@ -54,7 +54,7 @@ from mathspec.program import (
     walk_regions,
 )
 from mathspec.spec import Spec
-from tests.fixtures import EXAMPLES, SMALL_MODEL, expanded, expression_of, spec_of, varied, where_of
+from tests.fixtures import EXAMPLES, SMALL_MODEL, expanded, expression_of, raw_of, spec_of, varied, where_of
 
 DISPATCH_YAML = EXAMPLES / 'dispatch.yaml'
 
@@ -455,22 +455,19 @@ def test_the_footprint_says_which_position_a_quadratic_stands_in():
     assert _footprint_of('p <= 1', 'sum(p, over=g)').quadratic == frozenset(), 'affine throughout is the empty set'
 
 
-CASED = {
-    'dimensions': {'t': {'dtype': 'int', 'ordered': True}, 'g': {'dtype': 'str', 'ordered': True}},
-    'parameters': {'committable': {'dims': ['g'], 'dtype': 'bool'}, 'initial': {'dims': ['g']}},
-    'variables': {'status': {'dims': ['t', 'g'], 'domain': 'binary'}},
-    'expressions': {
-        'previous': {
-            'dims': ['t', 'g'],
-            'cases': {
-                'always_on': {'when': 'not committable', 'expression': 1},
-                'boundary': {'when': 'committable and position(t) == 0', 'expression': 'initial'},
-            },
-            'otherwise': 'shift(status, along=t, offset=1)',
-        }
-    },
-    'constraints': {'no_restart': {'dims': ['t', 'g'], 'expression': 'status - previous <= 1'}},
-}
+CASED = raw_of("""
+dimensions: { t: { dtype: int, ordered: true }, g: { dtype: str, ordered: true } }
+parameters: { committable: { dims: [g], dtype: bool }, initial: { dims: [g] } }
+variables: { status: { dims: [t, g], domain: binary } }
+expressions:
+  previous:
+    dims: [t, g]
+    cases:
+      always_on: { when: not committable, expression: 1 }
+      boundary: { when: committable and position(t) == 0, expression: initial }
+    otherwise: "shift(status, along=t, offset=1)"
+constraints: { no_restart: { dims: [t, g], expression: status - previous <= 1 } }
+""")
 
 
 def _cases_in(program: Program) -> Cases:
