@@ -437,3 +437,7 @@ SMALL_SPEC = spec_of(SMALL_MODEL)
 
 def small_expression(text: str):
     return expression_of(text, Namespace(SMALL_SPEC), 'test')
+
+
+def probe_constraint(expression: str, dims: list[str]) -> dict[str, Any]:
+    return {'constraints.probe': {'dims': dims, 'expression': expression}}

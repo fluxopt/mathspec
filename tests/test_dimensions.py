@@ -49,6 +49,7 @@ from tests.fixtures import (
     base_spec,
     dims_of,
     dims_with,
+    probe_constraint,
     spec_of,
     varied,
     where_of,
@@ -286,10 +287,6 @@ def _refusal(**patch: Any) -> str:
     return str(caught.value)
 
 
-def _constraint(expression: str, dims: list[str]) -> dict[str, Any]:
-    return {'constraints.probe': {'dims': dims, 'expression': expression}}
-
-
 def test_a_dimension_with_members_has_a_table_of_its_name():
     program = to_spec(MODEL).program
     connection = program.dimensions['connection']
@@ -436,7 +433,7 @@ def test_a_dimension_with_an_ordered_member_is_read_at_a_tuple():
 )
 def test_at_spreads_an_operand_over_the_dimension_onto_its_members(by):
     """Rule 6 of #1011: `at` by every member of the dimension its operand is over was refused as a lookup that joins on what the operand lacks."""
-    patch = _constraint(f'w <= at(flow, by={by})', ['unit', 'port', 'snapshot'])
+    patch = probe_constraint(f'w <= at(flow, by={by})', ['unit', 'port', 'snapshot'])
     spread = to_spec(varied(SPREAD, **patch)).program.constraints['probe'].rhs
     assert isinstance(spread, Join)
     assert spread.dims == ('port', 'snapshot', 'unit'), 'the dimension goes and its members arrive'
@@ -446,7 +443,7 @@ def test_at_spreads_an_operand_over_the_dimension_onto_its_members(by):
 
 
 def test_a_sum_by_every_member_still_adds_up():
-    patch = _constraint('w <= sum(flow, over=connection, by=connection[unit, port])', ['unit', 'port', 'snapshot'])
+    patch = probe_constraint('w <= sum(flow, over=connection, by=connection[unit, port])', ['unit', 'port', 'snapshot'])
     summed = to_spec(varied(SPREAD, **patch)).program.constraints['probe'].rhs
     assert isinstance(summed, Sum)
     assert isinstance(summed.operand, Join)
@@ -492,7 +489,7 @@ def _curve(x: str, x_dims: list[str], by: str | None = None) -> dict[str, Any]:
 )
 def test_a_spread_loads_in_a_constraint(expression, frame):
     """Rule 6 of #1011: each of these was refused, as an `at` that joins on a member the operand lacks."""
-    row = to_spec(varied(SPREAD, **_constraint(expression, frame))).program.constraints['probe']
+    row = to_spec(varied(SPREAD, **probe_constraint(expression, frame))).program.constraints['probe']
     assert sorted_dims(row.lhs.dims, row.rhs.dims) == tuple(sorted(frame)), 'the row is over its dims: and no more'
 
 
