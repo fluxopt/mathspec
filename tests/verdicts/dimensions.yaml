@@ -582,21 +582,6 @@ refusals:
     patch: { constraints.read: { dims: [generator], where: "at(cost > 0, by=generator[bus])", expression: "sum(p, over=snapshot) <= 1" } }
     says: ["joins on ['bus'], which the condition does not carry"]
     raises: DimensionError
-  an-operand-over-every-member-meets-the-dimension:
-    spec: SPREAD
-    patch: { constraints.probe: { dims: [unit, port, snapshot], expression: w <= flow } }
-    says: ["w is over 'port' and 'unit', the members of 'connection', and flow is over 'connection'", "The entry is over the members, so write at(flow, by=connection[port, unit])"]
-    raises: DimensionError
-  a-constraint-over-the-members-reads-the-dimension:
-    spec: SPREAD
-    patch: { constraints.probe: { dims: [unit, port, snapshot], expression: flow >= 0 } }
-    says: ["carries dims ['connection'] that are not in its dims", "at(flow, by=connection[port, unit])"]
-    raises: DimensionError
-  a-named-expression-over-the-members-reads-the-dimension:
-    spec: SPREAD
-    patch: { expressions.e: { dims: [unit, port, snapshot], expression: 2 * flow } }
-    says: ["the body carries dims ['connection']", "at(flow, by=connection[port, unit])"]
-    raises: DimensionError
   a-bound-over-the-dimension:
     spec: SPREAD
     patch: { variables.w.bounds.upper: limit }
@@ -736,10 +721,6 @@ refusals:
     patch: { parameters.open: { dims: [connection], dtype: bool }, variables.w: { dims: [unit, port], where: open } }
     says: "Spread the operand onto its members: at(open, by=connection[port, unit])."
     rewrite: { parameters.open: { dims: [connection], dtype: bool }, variables.w: { dims: [unit, port], where: "at(open, by=connection[port, unit])" } }
-  an-ordered-dimension: { patch: { variables.p.where: g < 'b' }, says: ["'g' has dtype 'str', on which < is not defined", Select members by their place with position(g) < n] }
-  an-unordered-dimension:
-    patch: { dimensions.g: { dtype: str }, variables.p.where: g > 'b' }
-    says: ["'g' has dtype 'str', on which > is not defined", "Compare it with == or !=, or precompute the comparison as a boolean parameter."]
   a-side-outside-the-frame: { patch: { parameters.d: { dims: [h] }, variables.p.where: c > d * 2 }, says: "a comparison of expressions reads dims ['h'] outside the declared dims ['g']" }
   a-read-landing-outside-the-frame-names-the-mapping:
     patch: { constraints.cap: { dims: [h], where: "at(r, by=g[h])", expression: r <= 1 } }

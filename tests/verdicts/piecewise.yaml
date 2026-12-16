@@ -71,6 +71,14 @@ contract:
     spec: tests/expand/curve-lp-points/before.yaml
     patch: { parameters.y_bp.missing: refused }
     says: ["'y_bp' is refused where a row is missing, and it is a values parameter of", "Declare missing: absent, or a value of its dtype"]
+  a-values-table-under-a-ragged-where-is-not-refused-left-out-x_bp:
+    spec: tests/expand/curve-lp-points/before.yaml
+    patch: { parameters.x_bp: { dims: [bp] } }
+    says: ["'x_bp' is refused where a row is missing, and it is a values parameter of", "Declare missing: absent, or a value of its dtype"]
+  a-values-table-under-a-ragged-where-is-not-refused-left-out-y_bp:
+    spec: tests/expand/curve-lp-points/before.yaml
+    patch: { parameters.y_bp: { dims: [bp] } }
+    says: ["'y_bp' is refused where a row is missing, and it is a values parameter of", "Declare missing: absent, or a value of its dtype"]
 refusals:
   a-link-reading-a-refused-expression:
     spec: DISPATCH_MODEL

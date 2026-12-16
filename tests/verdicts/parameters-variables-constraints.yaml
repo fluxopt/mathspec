@@ -137,10 +137,6 @@ refusals:
     patch: { constraints.lim: { dims: [g], expression: p <= c }, expressions: { price: dual(1 + 1) } }
     says: [dual() takes the name of a declared constraint, dual(<constraint>)]
   a-parameter-name-is-not-a-constraint: { patch: { constraints.lim: { dims: [g], expression: p <= c }, expressions: { price: dual(c) } }, says: "dual(c): 'c' is not a declared constraint" }
-  an-inequality-on-a-str-or-a-bool-is-refused-parameter:
-    patch: { variables.p.where: tag >= 'b' }
-    says: ["'tag' has dtype 'str', on which >= is not defined", "Compare it with == or !=, or precompute the comparison as a boolean parameter."]
-  an-inequality-on-a-str-or-a-bool-is-refused-bool-parameter: { patch: { variables.p.where: flag > 0 }, says: ["'flag' has dtype 'bool', on which > is not defined", "'flag' or 'not flag'"] }
   a-dtype-other-than-str:
     patch: { dimensions.h: { dtype: int, one_of: [north] } }
     message: "dimensions.h.one_of: is on a dimension of dtype int, and one_of takes only str labels. Write dtype: str, or leave one_of out."
@@ -156,9 +152,6 @@ refusals:
     says: "'lag' is declared dtype: str"
     unsaid: negates a named offset
   a-position-against-a-fraction: { patch: { variables.p.where: position(g) == 1.5 }, says: [compared against a value that is not a literal integer, position(g) == <integer>] }
-  a-dual-inside-arithmetic:
-    patch: { variables.p.where: dual(x) * 2 > 0, constraints.x: { dims: [g], expression: p <= c } }
-    says: [one side reads a dual, Test only parameters and dimension coordinates]
   a-bound-that-looks-up-a-variable: { patch: { variables.p.bounds: { upper: "at(r, by=g[h])" } }, says: "bounds.upper: 'r' is not a declared parameter" }
   a-bound-that-does-not-parse: { patch: { parameters.ch: { dims: [h] }, variables.p.bounds: { upper: "at(ch, by=g[h]" } }, says: "Variable 'p' bounds.upper: Cannot parse 'at(ch, by=g[h]'" }
   a-bound-naming-nothing: { patch: { variables.p.bounds: { upper: nope } }, says: "'nope' is not a declared parameter" }

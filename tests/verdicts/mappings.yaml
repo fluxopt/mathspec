@@ -82,9 +82,6 @@ refusals:
     says: sum(over=g[g]) names columns in brackets, and over= takes bare names. Write over=g
     unsaid: already a scalar
   a-quoted-mapping: { patch: { objective: { expression: "sum(p, over=g, by='g[h]')" } }, says: sum(by=...) takes columns of one dimension }
-  an-inequality-on-a-str-or-a-bool-is-refused-mapping-column:
-    patch: { variables.p.where: "g[h] > 'b'" }
-    says: ["'g[h]' has dtype 'str', on which > is not defined", "Compare it with == or !=, or precompute the comparison as a boolean parameter."]
   two-mapping-columns:
     patch: { mappings.g.lk2: { dim: h }, variables.p.where: "g[h] < g[lk2]" }
     says: ["compares two columns over 'h', of dtype 'str', on which < is not defined", "Compare them with == or !=, or precompute the comparison as a boolean parameter."]
@@ -107,7 +104,6 @@ refusals:
   mapping-under-a-subject-that-is-no-dimension: { patch: { mappings.z.h: { dim: h } }, says: ["mappings: 'z' is no declared dimension", "Dimensions: g, h."] }
   mapping-under-a-parameter: { patch: { mappings.c.h: { dim: h } }, says: "mappings: 'c' is no declared dimension" }
   mapping-named-after-its-subject: { patch: { mappings.g.g: { dim: h } }, says: ["Mapping 'g[g]' has the name of its subject", "g: {<name>: {dim: h}}"] }
-  mapping-with-a-name-no-expression-could-write: { patch: { mappings.g.to bus: { dim: h } }, says: ["Mapping 'g[to bus]': 'to bus' is not a name.", Start it with a letter or an underscore] }
   mapping-onto-undeclared: { patch: { mappings.g.x: { dim: z } }, says: "Mapping 'g[x]' references undeclared dimension 'z'" }
   mapping-written-as-a-bare-dimension-name: { patch: { mappings.g.x: h }, says: ["mapping 'g[x]' is written as the bare name 'h'", "Write x: {dim: h}."] }
   mapping-named-after-a-dimension-it-is-not-onto: { patch: { dimensions.z: {}, mappings.g.z: { dim: h } }, says: "Mapping 'g[z]' is named after dimension 'z', but its dim: is 'h'" }
@@ -177,7 +173,6 @@ refusals:
         dimensions.pair.over: { unit: unit, port: port },
       }
     says: "dimensions.pair.over: takes a list of dimensions, not a mapping. List the dimensions: over: [unit, port]."
-  a-formal-and-a-mapping-are-names-too-a-mapping: { patch: { mappings.g.true: { dim: h } }, says: ["Mapping 'g[true]': 'true' is not a name.", Start it with a letter or an underscore] }
   a-mapping-missing-that-reads-nothing-is-refused-null: { patch: { mappings.g.second: { dim: h, missing: null } }, says: "missing: null on a mapping says nothing" }
   a-misspelled-dim-of-a-mapping-is-an-undeclared-dimension-and-nothing-else:
     patch: { mappings.g.h.dim: hh }

@@ -117,9 +117,6 @@ refusals:
     patch: { macros.m: { args: [x], template: x + nope }, constraints.c: { dims: [g], expression: p <= also_nope } }
     says: ["'nope' not found", "Constraint 'c': 'also_nope' not found"]
   a-named-expression: { patch: { expressions: { e: nope }, constraints.c: { dims: [g], expression: p <= also_nope } }, says: ["'nope' not found", "Constraint 'c': 'also_nope' not found"] }
-  an-inequality-on-a-str-or-a-bool-is-refused-named-condition:
-    patch: { variables.p.where: late, conditions: { late: g <= 'b' } }
-    says: ["'g' has dtype 'str', on which <= is not defined", position(g) <= n]
   a-constraint-refuses-a-term-that-is-no-number-greater: { patch: { constraints.cap: { dims: [g], expression: p > 0 } }, says: "'>' is not a constraint sense. Write '>=' instead." }
   a-constraint-refuses-a-term-that-is-no-number-not-equal: { patch: { constraints.cap: { dims: [g], expression: p != 0 } }, says: ["'!=' is not a constraint sense", "move the != test to where:"] }
   a-constraint-refuses-a-term-that-is-no-number-a-list: { patch: { constraints.cap: { dims: [g], expression: "p + [g] <= c" } }, says: ["[g] is a list of names", only as an operator argument] }
@@ -219,9 +216,6 @@ refusals:
       }
     says: "Named expression 'headroom', otherwise: 'nope' not found"
     unsaid: case 'otherwise'
-  a-formal-and-a-mapping-are-names-too-a-formal: { patch: { macros.m: { args: [not], template: not * 2 } }, says: [formal 'not' is not a name., Start it with a letter or an underscore] }
-  a-keyword-formal: { patch: { macros.m: { args: [x], kwargs: ["true"], template: x * true } }, says: [formal 'true' is not a name., Start it with a letter or an underscore] }
-  a-formal-of-two-names: { patch: { macros.m: { args: [x-y], template: x-y } }, says: [formal 'x-y' is not a name., Start it with a letter or an underscore] }
   cases-is-not-fill: { patch: { dimensions.h.one_of: [north, south], parameters.c.missing: { by: "g[h]", fill: { north: 0, south: -1 }, otherwise: 1, cases: {} } }, says: unknown key 'cases' }
   a-fraction-otherwise-on-an-integer:
     patch: { dimensions.h.one_of: [north, south], parameters.c.missing: { by: "g[h]", fill: { north: 0, south: -1 }, otherwise: 1.5 }, parameters.c.dtype: int }
@@ -278,13 +272,6 @@ refusals:
           },
       }
     says: "10648 regions to check exceeds the budget of 8192, because a missing row of 'p1', 'p2' and 'p3' reads as one of several values. Give fewer distinct values under fill: and otherwise:, or split the cases by the label that sets the value."
-  a-zero-filled-shift-through-a-named-expression-in-a-divisor-is-refused:
-    patch: { expressions.e: "shift(c, along=g, offset=1, edge=0)", constraints.cap: { dims: [g], expression: p / (e) <= 1 } }
-    says: ["the divisor is 0 where shift(along=g, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
-  a-zero-filled-shift-in-a-case-in-a-divisor-is-refused:
-    patch:
-      { expressions.e: { dims: [g], cases: { "on": { when: flag, expression: "shift(c, along=g, offset=1, edge=0)" } }, otherwise: "1" }, constraints.cap: { dims: [g], expression: p / (e) <= 1 } }
-    says: ["the divisor is 0 where shift(along=g, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
   the-two-forms-do-not-mix-neither: { spec: CASED_BASE, patch: { expressions.headroom: { description: nothing at all } }, says: "has neither `expression:` nor `cases:`", raises: SchemaError }
   a-constraint-naming-it-carries-the-declared-frame:
     spec: CASED_BASE

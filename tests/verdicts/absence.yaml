@@ -96,7 +96,6 @@ refusals:
   where-two-tables-with-different-keys:
     patch: { dimensions.z: {}, dimensions.lz: { over: [g, z], missing: refused }, mappings.lz.other: { dim: h }, variables.q.where: "g[h] != lz[other]" }
     says: compares columns of dimension tables keyed over different dimensions
-  where-against-a-variable: { patch: { variables.p.where: c > q }, says: [compares against variable, Test only parameters and dimension coordinates] }
   where-a-bare-int-parameter-under-refused:
     patch: { parameters.n: { dims: [g], dtype: int }, variables.p.where: n }
     says: ["'n' is declared dtype: int, and missing: refuses every missing row", "Declare `missing: absent` or a value, or compare the value"]
@@ -106,20 +105,11 @@ refusals:
   where-a-shifted-condition-along-a-parameter:
     patch: { variables.p.where: "shift(flag, along=c, offset=1)" }
     says: ["shift(<condition>, along=) is not a declared dimension", Name a declared dimension]
-  where-a-variable-on-the-left: { patch: { variables.p.where: r > 0 }, says: [where references variable 'r', Test only parameters and dimension coordinates] }
   an-arm-the-data-cannot-decide-is-refused-admits-no-row:
     spec: CASED_BASE
     patch: { expressions.headroom: { dims: [snapshot, generator], cases: { opening: { when: "False", expression: p_max } }, otherwise: 0 } }
     says: this arm never applies
     raises: SchemaError
-  a-values-table-under-a-ragged-where-is-not-refused-left-out-x_bp:
-    spec: tests/expand/curve-lp-points/before.yaml
-    patch: { parameters.x_bp: { dims: [bp] } }
-    says: ["'x_bp' is refused where a row is missing, and it is a values parameter of", "Declare missing: absent, or a value of its dtype"]
-  a-values-table-under-a-ragged-where-is-not-refused-left-out-y_bp:
-    spec: tests/expand/curve-lp-points/before.yaml
-    patch: { parameters.y_bp: { dims: [bp] } }
-    says: ["'y_bp' is refused where a row is missing, and it is a values parameter of", "Declare missing: absent, or a value of its dtype"]
   a-mask-over-a-dimension-the-parameter-lacks: { patch: { parameters.k.where: flag }, says: "Parameter 'k': where-parameter 'flag' reads dims ['g'] outside the declared dims []" }
   absent-and-a-value:
     spec: UP
@@ -151,36 +141,6 @@ refusals:
   a-divisor-filled-with-zero:
     patch: { parameters.d: { dims: [h] }, constraints.cap: { dims: [g], expression: "p / at(d, by=g[h], missing=0) <= 1" } }
     says: the divisor is 0 where the at(missing=0) through 'g' reads nothing. Leave missing= out, so the row drops there, or write a value other than 0.
-  a-shift-filled-with-zero-in-a-divisor-is-refused:
-    patch: { constraints.cap: { dims: [g], expression: "p / (shift(c, along=g, offset=1, edge=0)) <= 1" } }
-    says: ["the divisor is 0 where shift(along=g, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
-  a-shift-ahead-filled-with-zero-in-a-divisor-is-refused:
-    patch: { constraints.cap: { dims: [g], expression: "p / (shift(c, along=g, offset=-1, edge=0)) <= 1" } }
-    says: ["the divisor is 0 where shift(along=g, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
-  a-zero-filled-shift-times-a-factor-in-a-divisor-is-refused:
-    patch: { constraints.cap: { dims: [g], expression: "p / (2 * shift(c, along=g, offset=1, edge=0)) <= 1" } }
-    says: ["the divisor is 0 where shift(along=g, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
-  a-negated-zero-filled-shift-in-a-divisor-is-refused:
-    patch: { constraints.cap: { dims: [g], expression: "p / (-shift(c, along=g, offset=1, edge=0)) <= 1" } }
-    says: ["the divisor is 0 where shift(along=g, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
-  a-zero-filled-shift-over-a-number-in-a-divisor-is-refused:
-    patch: { constraints.cap: { dims: [g], expression: "p / (shift(c, along=g, offset=1, edge=0) / 2) <= 1" } }
-    says: ["the divisor is 0 where shift(along=g, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
-  a-zero-filled-shift-squared-in-a-divisor-is-refused:
-    patch: { constraints.cap: { dims: [g], expression: "p / (shift(c, along=g, offset=1, edge=0) ** 2) <= 1" } }
-    says: ["the divisor is 0 where shift(along=g, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
-  a-summed-zero-filled-shift-in-a-divisor-is-refused:
-    patch: { constraints.cap: { dims: [g], expression: "p / (sum(shift(c, along=g, offset=1, edge=0), over=g)) <= 1" } }
-    says: ["the divisor is 0 where shift(along=g, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
-  a-zero-filled-shift-shifted-again-in-a-divisor-is-refused:
-    patch: { constraints.cap: { dims: [g], expression: "p / (shift(shift(c, along=g, offset=1, edge=0), along=g, offset=1, edge=1)) <= 1" } }
-    says: ["the divisor is 0 where shift(along=g, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
-  a-sum-of-zero-filled-shifts-in-a-divisor-is-refused:
-    patch: { constraints.cap: { dims: [g], expression: "p / (shift(c, along=g, offset=1, edge=0) + shift(c, along=g, offset=1, edge=0)) <= 1" } }
-    says: ["the divisor is 0 where shift(along=g, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
-  a-zero-filled-shift-looked-up-in-a-divisor-is-refused:
-    patch: { parameters.d: { dims: [h] }, constraints.cap: { dims: [g], expression: "p / (at(shift(d, along=h, offset=1, edge=0), by=g[h])) <= 1" } }
-    says: ["the divisor is 0 where shift(along=h, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
   a-variable-missing-is-not-blamed-for-a-where-that-failed-to-load: { patch: { variables.p.where: 3, variables.p.missing: 0 }, unsaid: "needs a `where:`" }
   a-divisor-that-a-fill-reads-as-zero-is-refused-a-label:
     patch: { dimensions.h.one_of: [north, south], parameters.c.missing: { by: "g[h]", fill: { north: 0, south: -1 }, otherwise: 1 }, constraints.cap: { dims: [g], expression: p / c <= 1 } }
