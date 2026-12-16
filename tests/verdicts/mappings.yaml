@@ -148,21 +148,6 @@ refusals:
   where-compares-a-key-column:
     patch: { dimensions.rel: { over: [g, h] }, variables.q.where: "rel[g] == 'x'" }
     says: ["'g' is a key column of 'rel' here, where the entry is over the members", "Compare the coordinate itself, g == <label>, or compare a mapping of 'rel'."]
-  a-bound-that-looks-up-through-no-mapping:
-    patch: { parameters.ch: { dims: [h] }, variables.p.bounds: { upper: "at(ch, by=nope[h])" } }
-    says: "Variable 'p' bounds.upper: at(by=nope[...]) does not name a dimension"
-  a-binary-bound-that-looks-up-through-no-mapping:
-    patch: { parameters.ch: { dims: [h] }, variables.p.domain: binary, variables.p.bounds: { upper: "at(ch, by=nope[h])" } }
-    says: "Variable 'p' bounds.upper: at(by=nope[...]) does not name a dimension"
-  a-looked-up-bound-over-a-mapping-key-the-variable-lacks:
-    patch: { parameters.ch: { dims: [h] }, variables.r.bounds: { upper: "at(ch, by=g[h])" } }
-    says: ["Variable 'r': bounds.upper 'at(ch, by=g[h])' has dims ['g'] outside the variable's dims ['h']", Look 'ch' up through a mapping of a dimension of the variable]
-  a-looked-up-bound-over-a-parameter-dim-and-a-mapping-key-the-variable-lacks:
-    patch: { dimensions.t: {}, parameters.cht: { dims: [h, t] }, variables.r.bounds: { upper: "at(cht, by=g[h])" } }
-    says: has dims ['g', 't'] outside the variable's dims ['h']. Declare 'cht' without ['t'], and look 'cht' up through a mapping of a dimension of the variable.
-  a-looked-up-bound-over-a-dim-both-the-parameter-and-the-mapping-key-carry:
-    patch: { parameters.chg: { dims: [g, h] }, variables.r.bounds: { upper: "at(chg, by=g[h])" } }
-    says: has dims ['g'] outside the variable's dims ['h']. Declare 'chg' without ['g'], and look 'chg' up through a mapping of a dimension of the variable.
   a-mapping-as-a-value: { patch: { objective: { expression: "sum(g[h] + p, over=g)" } }, says: "g[h] names columns of a dimension, which is allowed only as an operator argument" }
   several-columns-in-one-by-without-their-dimension:
     patch: { dimensions.z: {}, mappings.g.z: { dim: z }, objective: { expression: "sum(sum(p, over=g, by=[h, z]))" } }

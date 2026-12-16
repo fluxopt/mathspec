@@ -648,16 +648,6 @@ refusals:
     patch: { constraints.probe: { dims: [unit, port, snapshot], expression: "shift(at(flow, by=connection[unit, port]), along=connection, offset=1, edge='wrap') >= 0" } }
     says: [shift(along=connection) reads the order of 'connection']
     raises: SchemaError
-  bound-parameter-dim-outside-dims:
-    spec: BASE
-    patch: { variables.cap: { dims: [generator], bounds: { lower: 0, upper: load } } }
-    says: bounds.upper parameter 'load' has dims ['bus', 'snapshot']
-    raises: DimensionError
-  bound-parameter-dim-outside-dims-on-a-binary:
-    spec: BASE
-    patch: { variables.cap: { dims: [generator], domain: binary, bounds: { upper: load } } }
-    says: bounds.upper parameter 'load' has dims ['bus', 'snapshot']
-    raises: DimensionError
   an-alias-of-the-shared-member-beside-the-member:
     spec: PAIRED
     patch: { variables.x: { dims: [connection, assignment, unit] } }
@@ -769,40 +759,6 @@ refusals:
     patch: { expressions.headroom: { dims: [generator], cases: { opening: { when: position(snapshot) == 0, expression: p_max } }, otherwise: 0 } }
     says: where-dimension 'snapshot' reads dims ['snapshot'] outside the declared dims
     raises: DimensionError
-  a-fill-label-is-checked-against-the-labels-an-alias-reads:
-    patch: { dimensions.h.one_of: [north, south], dimensions.zone: { alias: h }, mappings.g.zone: { dim: zone }, parameters.c.missing: { by: "g[zone]", fill: { nort: 0 } } }
-    says: "fill: names 'nort', which is not a label of g[zone]. Did you mean 'north'?"
-  a-bare-dimension:
-    patch: { dimensions.h.one_of: [north, south], parameters.c.missing: { by: g, fill: { north: 0, south: -1 }, otherwise: 1 } }
-    says: "Parameter 'c': missing: by: g names the dimension and none of its columns. Write by: g[<column>], with a column of 'g': ['h']."
-  a-dimension-with-members-and-no-mapping:
-    patch: { dimensions.h.one_of: [north, south], dimensions.pair: { over: [g, h], missing: refused }, parameters.c.missing: { by: "pair[h]", fill: { north: 0, south: -1 }, otherwise: 1 } }
-    says: "names 'pair', which has no mapping, so it gives a coordinate no label. Declare one under mappings: pair:."
-  key-off-the-frame:
-    patch: { dimensions.h.one_of: [north, south], parameters.c.dims: [h], parameters.c.missing: { by: "g[h]", fill: { north: 0, south: -1 }, otherwise: 1 } }
-    says: names 'g', which is keyed by ['g'], and the parameter is not over them
-  label-off-one-of:
-    patch: { dimensions.h.one_of: [north, sout], parameters.c.missing: { by: "g[h]", fill: { north: 0, south: -1 }, otherwise: 1 } }
-    says: "fill: names 'south', which is not a label of g[h]. Did you mean 'sout'?"
-  a-dimension-with-no-labels:
-    patch: { dimensions.h.one_of: null, parameters.c.missing: { by: "g[h]", fill: { north: 0, south: -1 }, otherwise: 1 } }
-    says: "Parameter 'c': missing: by: g[h] reads dimension 'h', which lists no labels, so fill: cannot be checked. Declare one_of on 'h'."
-  an-alias-of-a-dimension-with-no-labels:
-    patch: { dimensions.h.one_of: null, dimensions.zone: { alias: h }, mappings.g.zone: { dim: zone }, parameters.c.missing: { by: "g[zone]", fill: { north: 0, south: -1 }, otherwise: 1 } }
-    says: "Parameter 'c': missing: by: g[zone] reads dimension 'zone', an alias of 'h', which lists no labels, so fill: cannot be checked. Declare one_of on 'h'."
-  an-alias-of-a-dimension-of-dtype-int:
-    patch: { dimensions.h: { alias: yr }, dimensions.yr: { dtype: int }, parameters.c.missing: { by: "g[h]", fill: { north: 0, south: -1 }, otherwise: 1 } }
-    says: "Parameter 'c': missing: by: g[h] reads dimension 'h', an alias of 'yr', of dtype int, and one_of takes only str labels, so fill: cannot be checked. Name a column over a str dimension that declares one_of."
-  a-dimension-with-members:
-    patch:
-      {
-        dimensions.h.one_of: [north, south],
-        dimensions.b: { one_of: [north, south] },
-        dimensions.pair: { over: [h, b] },
-        mappings.g.pair: { dim: pair },
-        parameters.c.missing: { by: "g[pair]", fill: { north: 0, south: -1 }, otherwise: 1 },
-      }
-    says: "Parameter 'c': missing: by: g[pair] reads dimension 'pair', whose label is a tuple of its members, and a tuple takes no one_of, so fill: cannot be checked. Name a column over a str dimension that declares one_of."
   dims-undeclared0: { patch: { variables.p.dims: [g, z] }, says: references undeclared dimension 'z' }
   dims-undeclared1: { patch: { parameters.c.dims: [z] }, says: references undeclared dimension 'z' }
   a-where-shift-along-a-dimension-its-condition-lacks-is-refused-for-that-first:

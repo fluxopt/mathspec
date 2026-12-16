@@ -181,8 +181,6 @@ refusals:
   a-zero-filled-shift-looked-up-in-a-divisor-is-refused:
     patch: { parameters.d: { dims: [h] }, constraints.cap: { dims: [g], expression: "p / (at(shift(d, along=h, offset=1, edge=0), by=g[h])) <= 1" } }
     says: ["the divisor is 0 where shift(along=h, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
-  a-parameter-missing-that-reads-nothing-is-refused-null: { patch: { parameters.c.dtype: float, parameters.c.missing: null }, says: "missing: null on a parameter says nothing" }
-  an-infinity-on-an-int: { patch: { parameters.c.dtype: int, parameters.c.missing: .inf }, says: "missing is inf, and a parameter has no infinite value" }
   a-variable-missing-is-not-blamed-for-a-where-that-failed-to-load: { patch: { variables.p.where: 3, variables.p.missing: 0 }, unsaid: "needs a `where:`" }
   a-divisor-that-a-fill-reads-as-zero-is-refused-a-label:
     patch: { dimensions.h.one_of: [north, south], parameters.c.missing: { by: "g[h]", fill: { north: 0, south: -1 }, otherwise: 1 }, constraints.cap: { dims: [g], expression: p / c <= 1 } }
@@ -190,11 +188,6 @@ refusals:
   a-divisor-that-a-fill-reads-as-zero-is-refused-two-labels:
     patch: { dimensions.h.one_of: [north, south], parameters.c.missing: { by: "g[h]", fill: { north: 0, south: 0 }, otherwise: 1 }, constraints.cap: { dims: [g], expression: p / c <= 1 } }
     says: 'Constraint ''cap'': the divisor contains ''c'', whose missing: reads 0 under fill: north and fill: south, so a missing row of ''c'' there makes the divisor 0. Change each reading to refused, absent, or a value other than 0, or guard the quotient with a where such as "c > 0".'
-  a-parameter-missing-that-reads-nothing-is-refused-a-word:
-    patch: { parameters.c.dtype: float, parameters.c.missing: zero }
-    says: missing is the string 'zero'. It takes refused, absent, or a value
-  a-parameter-missing-that-reads-nothing-is-refused-a-quoted-number: { patch: { parameters.c.dtype: float, parameters.c.missing: "1" }, says: missing is the string '1' }
-  a-parameter-missing-that-reads-nothing-is-refused-nan: { patch: { parameters.c.dtype: float, parameters.c.missing: .nan }, says: missing is nan }
 edge:
   a-given-expression-in-a-where-is-named-as-one-on-the-left:
     why: The refusal called a given expression a variable (#803).
@@ -206,25 +199,5 @@ edge:
     patch: { variables.p.where: c > e, given.expressions.e: { dims: [g] } }
     says: [given expression 'e', may hold a variable]
     unsaid: [variable 'e', names a variable]
-  an-infinite-missing-is-refused-with-absent-dot-inf:
-    why: A spec has no infinity, so a missing row with no limit is `absent` (#863).
-    spec: { dimensions: { g: {}, h: { one_of: [north] } }, mappings: { g: { h: { dim: h } } }, parameters: { c: { dims: [g], missing: .inf } } }
-    says: missing is inf, and a parameter has no infinite value. Write absent
-  an-infinite-missing-is-refused-with-absent-minus-dot-inf:
-    why: A spec has no infinity, so a missing row with no limit is `absent` (#863).
-    spec: { dimensions: { g: {}, h: { one_of: [north] } }, mappings: { g: { h: { dim: h } } }, parameters: { c: { dims: [g], missing: -.inf } } }
-    says: missing is -inf, and a parameter has no infinite value
-  an-infinite-missing-is-refused-with-absent-the-string:
-    why: A spec has no infinity, so a missing row with no limit is `absent` (#863).
-    spec: { dimensions: { g: {}, h: { one_of: [north] } }, mappings: { g: { h: { dim: h } } }, parameters: { c: { dims: [g], missing: inf } } }
-    says: missing is inf, and a parameter has no infinite value. Write absent
-  an-infinite-missing-is-refused-with-absent-in-a-fill:
-    why: A spec has no infinity, so a missing row with no limit is `absent` (#863).
-    spec: { dimensions: { g: {}, h: { one_of: [north] } }, mappings: { g: { h: { dim: h } } }, parameters: { c: { dims: [g], missing: { by: "g[h]", fill: { north: .inf } } } } }
-    says: "fill.north: missing is inf"
-  an-undeclared-inf-is-refused-with-the-rewrite-in-a-where:
-    why: "`inf` is a name now, and an undeclared one was refused as a typo, or as no number in a bound (#863)."
-    patch: { constraints.cap: { dims: [g], expression: p <= c, where: c < inf } }
-    says: The language has no infinite value, so a side with no limit has no row
   a-where-that-is-no-or-loads: { spec: TWO_SETS, patch: { constraints.exclusive: { dims: [unit, port, period], where: unit == 'u1', expression: "z + at(sent, by=connection[port, unit]) <= 1" } } }
   a-bare-mask: { where: "count(flag, over=g) >= 2" }

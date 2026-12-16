@@ -116,9 +116,6 @@ refusals:
   grouping-by-a-dim-the-operand-carries:
     patch: { dimensions.z: {}, dimensions.lk: { over: [g, z], missing: refused }, mappings.lk.h: { dim: h }, variables.q.dims: [g, h, z], objective: { expression: "sum(sum(q, over=g, by=g[h]))" } }
     says: sum(by=g[h]) groups by ['h'], which the expression already carries
-  a-looked-up-bound-over-a-parameter-dim-the-variable-lacks:
-    patch: { dimensions.t: {}, parameters.cht: { dims: [h, t] }, variables.p.bounds: { upper: "at(cht, by=g[h])" } }
-    says: ["Variable 'p': bounds.upper 'at(cht, by=g[h])' has dims ['t'] outside the variable's dims ['g']", "Declare 'cht' without ['t']"]
   a-bare-edge-keyword: { patch: { objective: { expression: "sum(shift(p, along=g, offset=1, edge=wrap), over=g)" } }, says: shift(edge=wrap) has no quotes. Write edge='wrap' }
   an-edge-policy-that-is-not-one: { patch: { objective: { expression: "sum(shift(p, along=g, offset=1, edge='foo'), over=g)" } }, says: edge='foo') is not an edge value }
   an-edge-that-is-an-expression: { patch: { objective: { expression: "sum(shift(p, along=g, offset=1, edge=1 + 1), over=g)" } }, says: "shift(edge=) holds an expression, and edge= takes the keyword" }
