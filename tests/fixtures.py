@@ -97,6 +97,18 @@ def _reversed_under(key: str, value: Any) -> Any:
     return sets_reversed(value)
 
 
+def entries_reversed(data: dict[str, Any]) -> dict[str, Any]:
+    """*data* with the entries of every section, and of each kind under ``given:``, in reverse order."""
+
+    def backwards(section: Any) -> Any:
+        return dict(reversed(section.items())) if isinstance(section, dict) else section
+
+    return {
+        key: {kind: backwards(entries) for kind, entries in value.items()} if key == 'given' else backwards(value)
+        for key, value in data.items()
+    }
+
+
 def _reversed(value: Any) -> Any:
     """A list or a mapping in reverse order, and anything else as it is."""
     if isinstance(value, list):
@@ -448,3 +460,29 @@ H_LABELS = {'dimensions.h.one_of': ['north', 'south']}
 
 MISSING_BY_H = {'by': 'g[h]', 'fill': {'north': 0, 'south': -1}, 'otherwise': 1}
 """A `missing:` read by `g[h]`, with a value per label of `h`."""
+
+
+LOOKUPS: dict[str, Any] = varied(
+    FLAT,
+    **{
+        'parameters.tariff': {'dims': ['bus', 'unit']},
+        'parameters.kind': {'dims': ['bus', 'unit'], 'dtype': 'str'},
+        'parameters.rating': {'dims': ['unit', 'port']},
+        'parameters.size': {'dims': ['unit']},
+    },
+)
+"""`FLAT` with operands over a member of `connection`, over both, and over none."""
+
+
+def lookup_cases(first: str, second: str) -> dict[str, Any]:
+    """`LOOKUPS` with an expression of two cases: one reads *first* through `connection[bus]`, one holds *second*."""
+    cases = {
+        'a': {'when': f'at({first}, by=connection[bus])', 'expression': 'flow'},
+        'b': {'when': second, 'expression': '2 * flow'},
+    }
+    return varied(LOOKUPS, **{'expressions.e': {'dims': PAIRS, 'cases': cases, 'otherwise': '0'}})
+
+
+def flat_probe(expression: str, dims: list[str], **keys: Any) -> dict[str, Any]:
+    """`FLAT` with a constraint `probe` over *dims*, of *expression* and any other *keys*."""
+    return varied(FLAT, **{'constraints.probe': {'dims': dims, 'expression': expression, **keys}})

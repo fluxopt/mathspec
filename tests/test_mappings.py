@@ -35,6 +35,7 @@ from tests.fixtures import (
     EXAMPLES,
     FLAT,
     H_LABELS,
+    LOOKUPS,
     MASKED_PAIR,
     MISSING_BY_H,
     MODEL,
@@ -47,6 +48,8 @@ from tests.fixtures import (
     dims_of,
     dims_with,
     expression_of,
+    flat_probe,
+    lookup_cases,
     probe_constraint,
     raw_of,
     refusal_of,
@@ -54,7 +57,6 @@ from tests.fixtures import (
     up_model,
     varied,
 )
-from tests.test_dimensions import _flat_probe
 
 
 def _curve(x: str, x_dims: list[str], by: str | None = None) -> dict[str, Any]:
@@ -69,29 +71,9 @@ def _curve(x: str, x_dims: list[str], by: str | None = None) -> dict[str, Any]:
     }
 
 
-#: `FLAT` with operands over a member of `connection`, over both, and over none.
-LOOKUPS: dict[str, Any] = varied(
-    FLAT,
-    **{
-        'parameters.tariff': {'dims': ['bus', 'unit']},
-        'parameters.kind': {'dims': ['bus', 'unit'], 'dtype': 'str'},
-        'parameters.rating': {'dims': ['unit', 'port']},
-        'parameters.size': {'dims': ['unit']},
-    },
-)
-
-
 _LOCAL = varied(
     LOOKUPS, **{'constraints.limit': {'dims': PAIRS, 'expression': 'flow <= at(tariff, by=connection[bus])'}}
 )
-
-
-def _kinds(first: str, second: str) -> dict[str, Any]:
-    cases = {
-        'a': {'when': f'at({first}, by=connection[bus])', 'expression': 'flow'},
-        'b': {'when': second, 'expression': '2 * flow'},
-    }
-    return varied(LOOKUPS, **{'expressions.e': {'dims': PAIRS, 'cases': cases, 'otherwise': '0'}})
 
 
 SECTIONS = ('dimensions', 'parameters', 'variables', 'expressions', 'macros', 'constraints', 'piecewise', 'sos')
@@ -131,7 +113,7 @@ class TestRefusals:
         with pytest.raises(
             LanguageError, match=r"cases 'a' and 'b' both claim the value where kind through connection\[bus\] is 'a'"
         ):
-            to_spec(_kinds("kind == 'a'", "at(kind != 'b', by=connection[bus])"))
+            to_spec(lookup_cases("kind == 'a'", "at(kind != 'b', by=connection[bus])"))
 
     def test_a_text_that_is_not_a_model_says_how_a_string_was_read(self):
         with pytest.raises(SchemaError, match=r'YAML text: the file holds a .*, not a mapping of sections'):
@@ -557,7 +539,7 @@ class TestEdgeCases:
         ],
     )
     def test_a_sum_of_an_operand_over_the_members_joins_the_flat_view(self, expression, dims, grouped):
-        program = to_spec(_flat_probe(expression, dims)).program
+        program = to_spec(flat_probe(expression, dims)).program
         join = program.constraints['probe'].lhs.operand
         assert isinstance(join, Join)
         assert join.columns.table is program.dimension_tables['connection'].flat
