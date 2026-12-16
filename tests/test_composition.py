@@ -558,15 +558,6 @@ def test_merge_folds_the_given_entry_into_the_one_that_introduces_it():
     assert sorted(to_spec(spec).program.variables) == ['flow', 'gen_p'], 'a composed library lowers like any spec'
 
 
-#: A unit count one file introduces as an integer column over an integer
-#: parameter, and another reads by its frame alone.
-UNITS = {
-    'dimensions': {'generator': {'dtype': 'str'}},
-    'parameters': {'units_max': {'dims': ['generator'], 'dtype': 'int'}},
-    'variables': {'units': {'dims': ['generator'], 'domain': 'integer', 'bounds': {'lower': 0, 'upper': 'units_max'}}},
-}
-
-
 #: A fragment that reads `flow` over `port` alone, and loads so: it only
 #: declares what it reads.
 PORTS_ONLY = {

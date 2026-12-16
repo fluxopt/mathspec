@@ -22,7 +22,9 @@ from tests.fixtures import (
     BALANCE,
     BUS_DIMS,
     BUS_FRAME,
+    DEMAND,
     DISPATCH_MODEL,
+    FLEET,
     INJECTION,
     SMALL_MODEL,
     comparison_of,
@@ -34,7 +36,7 @@ from tests.fixtures import (
 
 WEIGHTED_SUM = {'args': ['array', 'weights'], 'kwargs': ['over'], 'template': 'sum(array * weights, over=over)'}
 
-spec = partial(spec_of, DISPATCH_MODEL)
+dispatch_with = partial(spec_of, DISPATCH_MODEL)
 
 
 def _resolved(text, ns):
@@ -141,12 +143,12 @@ def _bodies(resolved):
     ],
 )
 def test_a_call_expands_to_core_ast(expressions, macros, call, expected):
-    ns = Namespace(spec(expressions=expressions, macros=macros))
+    ns = Namespace(dispatch_with(expressions=expressions, macros=macros))
     assert _bodies(_resolved(call, ns)) == _resolved(expected, ns)
 
 
 def test_a_named_expression_arrives_under_the_node_carrying_its_name():
-    ns = Namespace(spec(expressions={'gen_cost': 'p * cost'}))
+    ns = Namespace(dispatch_with(expressions={'gen_cost': 'p * cost'}))
     resolved = expression_of('sum(gen_cost, over=generator)', ns, 'e')
     frame = ('generator', 'snapshot')
     body = Multiply(VariableReference('p', dims=frame), ParameterReference('cost', dims=('generator',)), dims=frame)
@@ -185,13 +187,13 @@ def test_a_cycle_is_reported_with_the_chain_that_closes_it(expressions, macros, 
     with pytest.raises(
         LanguageError, match=rf'circular expression reference: {chain}\. Remove one reference\.$'
     ) as exc:
-        spec(expressions=expressions, macros=macros)
+        dispatch_with(expressions=expressions, macros=macros)
     assert str(exc.value).count('circular') == 1, 'the cycle is reported once, where it closes'
 
 
 def test_a_refusal_names_its_context_once():
     with pytest.raises(LanguageError) as exc:
-        spec(expressions={'a': 'a + 1'})
+        dispatch_with(expressions={'a': 'a + 1'})
     assert str(exc.value).count("Named expression 'a'") == 1, 'the context is prefixed once, not once per pass'
 
 
@@ -234,14 +236,14 @@ def test_a_call_stands_wherever_its_expansion_may(patch):
 )
 def test_a_macro_called_with_the_wrong_number_of_arguments_is_refused(call, match):
     with pytest.raises(LanguageError, match=match):
-        expression_of(call, Namespace(spec(macros={'ws': WEIGHTED_SUM})), 'expression')
+        expression_of(call, Namespace(dispatch_with(macros={'ws': WEIGHTED_SUM})), 'expression')
 
 
 @pytest.mark.parametrize('name', sorted(OPERATOR_NAMES))
 def test_no_macro_is_named_after_an_operator(name):
     """A macro named `count` loaded, and a where string that called it read the operator (#1057)."""
     with pytest.raises(LanguageError, match=f"Macro '{name}' collides with the built-in operator '{name}'"):
-        spec(macros={name: {'args': ['x'], 'template': 'x * 2'}})
+        dispatch_with(macros={name: {'args': ['x'], 'template': 'x * 2'}})
 
 
 @pytest.mark.parametrize(
@@ -287,7 +289,7 @@ def test_a_formal_stands_where_a_call_site_will_bind_it(formals, template):
 def test_a_formal_inside_a_list_binds_a_name_or_a_list_of_names(call, match):
     macros = {'tot': {'args': ['x'], 'kwargs': ['d'], 'template': 'sum(x, over=[d, snapshot])'}}
     with pytest.raises(LanguageError, match=match):
-        expression_of(call, Namespace(spec(macros=macros)), 'expression')
+        expression_of(call, Namespace(dispatch_with(macros=macros)), 'expression')
 
 
 def test_a_named_expression_is_resolved_once_however_many_uses(monkeypatch):
@@ -301,7 +303,7 @@ def test_a_named_expression_is_resolved_once_however_many_uses(monkeypatch):
         return named(name, *args)
 
     monkeypatch.setattr(resolution, '_named', counted)
-    spec(
+    dispatch_with(
         expressions={'gen_cost': 'p * cost', 'total': 'sum(gen_cost, over=generator) + sum(gen_cost, over=generator)'},
         constraints={'balance': {'dims': ['snapshot'], 'expression': 'sum(gen_cost, over=generator) >= load'}},
     )
@@ -310,7 +312,7 @@ def test_a_named_expression_is_resolved_once_however_many_uses(monkeypatch):
 
 def test_a_use_of_a_refused_named_expression_names_it_rather_than_repeating_its_fault():
     with pytest.raises(LanguageError) as exc:
-        spec(expressions={'a': 'b + 1', 'b': 'nope'})
+        dispatch_with(expressions={'a': 'b + 1', 'b': 'nope'})
     message = str(exc.value)
     assert message.count("'nope' not found") == 1, 'the fault is the entry that holds it'
     assert "Named expression 'a': named expression 'b' does not load" in message
@@ -345,30 +347,6 @@ def test_a_call_site_binds_the_mapping_and_its_columns(template, call):
         'the macro expands to the call written out'
     )
 
-
-#: A generator fleet: what it puts in is its term.
-FLEET = {
-    'dimensions': {**BUS_DIMS, 'generator': {'dtype': 'str'}},
-    'mappings': {'generator': {'bus': {'dim': 'bus'}}},
-    'variables': {'gen_p': {'dims': ['snapshot', 'generator'], 'bounds': {'lower': 0}}},
-    'given': {'expressions': {'injection': {'dims': BUS_FRAME}}},
-    'expressions': {
-        'generator_injection': {
-            'expression': 'sum(gen_p, over=generator, by=generator[bus])',
-            'description': 'what the generators put in',
-            'adds_to': 'injection',
-        }
-    },
-    'objective': {'sense': 'minimize', 'expression': 'sum(gen_p)'},
-}
-
-#: A demand, subtracting what it draws.
-DEMAND = {
-    'dimensions': BUS_DIMS,
-    'parameters': {'load': {'dims': BUS_FRAME}},
-    'given': {'expressions': {'injection': {'dims': BUS_FRAME}}},
-    'expressions': {'demand_injection': {'expression': '-load', 'adds_to': 'injection'}},
-}
 
 #: A store, added in a second merge.
 STORAGE = {

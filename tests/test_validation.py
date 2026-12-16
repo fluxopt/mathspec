@@ -32,29 +32,24 @@ from mathspec.program import AdviceKind, Cases, Join, Reach, walk
 from tests.fixtures import (
     DISPATCH_MODEL,
     EXAMPLES,
+    MASKED_PAIR,
     SMALL_MODEL,
     SPECS,
-    expression_of,
+    TWO_SETS,
+    UP,
+    cased,
     raw_of,
+    refusal_of,
+    small_expression,
+    small_spec,
     spec_of,
+    up_model,
     varied,
     where_of,
 )
 
 if TYPE_CHECKING:
     from mathspec._typesetting import FormatName
-    from mathspec.spec import Spec
-
-
-def _spec(**patch) -> Spec:
-    return to_spec(varied(SMALL_MODEL, **patch))
-
-
-def _refusal(model: dict[str, Any] = SMALL_MODEL, **patch: Any) -> str:
-    """The message `to_spec` refuses *model* patched with — and it has to refuse."""
-    with pytest.raises(LanguageError) as caught:
-        to_spec(varied(model, **patch))
-    return str(caught.value)
 
 
 @pytest.mark.parametrize(
@@ -63,7 +58,7 @@ def _refusal(model: dict[str, Any] = SMALL_MODEL, **patch: Any) -> str:
 )
 def test_the_spec_written_back_out_reads_as_itself(entry):
     """A dimension that lists its labels under ``one_of`` refuses a condition naming another (#519)."""
-    spec = _spec(**{'dimensions.h': entry})
+    spec = small_spec(**{'dimensions.h': entry})
     assert to_spec(parse_yaml(spec.to_yaml())) == spec
     assert ('one_of' in spec.to_yaml()) == ('one_of' in entry), 'one_of is written only where the file lists one'
 
@@ -104,7 +99,7 @@ def test_a_position_the_language_cannot_resolve_is_refused(mask: str, fragments:
 
 
 def test_a_signed_literal_is_a_number_on_a_side():
-    spec = _spec(**{'variables.p.where': 'c > -1 AND c < 10'})
+    spec = small_spec(**{'variables.p.where': 'c > -1 AND c < 10'})
     assert spec.variables['p'].where == 'c > -1 AND c < 10'
 
 
@@ -126,7 +121,7 @@ def test_a_signed_literal_is_a_number_on_a_side():
     ],
 )
 def test_a_where_comparing_expressions_loads(patch, where):
-    spec = _spec(**patch, **{'variables.p.where': where})
+    spec = small_spec(**patch, **{'variables.p.where': where})
     assert spec.variables['p'].where == where
 
 
@@ -158,7 +153,7 @@ def test_a_lone_case_comparing_expressions_loads(fmt: FormatName):
 )
 def test_a_spelling_the_grammar_reads_is_the_condition_it_spells(where, plain):
     """The grammar reads a term wherever a term may stand, and what a place does not take is refused here."""
-    ns = Namespace(_spec())
+    ns = Namespace(small_spec())
     assert where_of(where, ns, 'probe') == where_of(plain, ns, 'probe'), 'the same mask as the plain spelling'
 
 
@@ -228,11 +223,11 @@ def _read_beside(other: str) -> dict[str, Any]:
 
 
 def test_a_read_through_a_mapping_and_its_negation_load_in_a_case_when():
-    assert _spec(**_read_beside('not at(r, by=g[h])')).expressions['pick'].cases, 'the two cases load'
+    assert small_spec(**_read_beside('not at(r, by=g[h])')).expressions['pick'].cases, 'the two cases load'
 
 
 def test_a_count_over_a_list_reduces_every_dim_in_it_away():
-    mask = where_of('count(q, over=[h, g]) >= 1', Namespace(_spec()), 'probe')
+    mask = where_of('count(q, over=[h, g]) >= 1', Namespace(small_spec()), 'probe')
     assert mask is not None
     assert mask.dims == (), "'q' is read over g and h, and both are counted away"
     assert mask.root.over == ('g', 'h'), 'the dims of the count are sorted, whatever the order written'
@@ -251,16 +246,16 @@ def test_a_count_over_a_list_reduces_every_dim_in_it_away():
     ],
 )
 def test_the_rewrite_a_sum_grouped_by_the_whole_key_names_is_one_the_language_takes(operand, call, patch):
-    message = _refusal(**{'constraints.k': {'dims': ['g'], 'expression': f'{call} >= 0'}}, **patch)
+    message = refusal_of(**{'constraints.k': {'dims': ['g'], 'expression': f'{call} >= 0'}}, **patch)
     named = re.search(r'Write (.*?), or group', message)
     assert named is not None, f'the refusal holds out no call to write instead: {message}'
     rewrite = named.group(1).replace('...', operand)
-    _spec(**{'constraints.k': {'dims': ['g'], 'expression': f'{rewrite} >= 0'}}, **patch)
+    small_spec(**{'constraints.k': {'dims': ['g'], 'expression': f'{rewrite} >= 0'}}, **patch)
 
 
 def test_an_entry_reads_back_as_the_form_it_was_written_in():
     """What an ``assumptions:`` entry may state, and what the load refuses."""
-    spec = _spec(assumptions={'plain': 'c > 0', 'masked': {'holds': 'c > 0', 'where': 'flag'}})
+    spec = small_spec(assumptions={'plain': 'c > 0', 'masked': {'holds': 'c > 0', 'where': 'flag'}})
     assert spec.to_dict()['assumptions'] == {'plain': 'c > 0', 'masked': {'holds': 'c > 0', 'where': 'flag'}}, (
         'neither form gains a key the file did not write'
     )
@@ -288,7 +283,7 @@ def test_a_text_that_is_not_a_model_says_how_a_string_was_read():
 
 
 def test_an_empty_list_survives_the_round_trip():
-    model = _spec(**{'variables.p.dims': []})
+    model = small_spec(**{'variables.p.dims': []})
     assert model.to_dict()['variables']['p']['dims'] == [], 'the empty frame is written out, not dropped'
     assert to_spec(model.to_dict()).variables['p'].dims == (), 'and reads back as the scalar it declares'
 
@@ -311,30 +306,6 @@ def test_a_spec_writes_the_fields_its_file_wrote_and_its_version():
         'parameters': parameters,
         'variables': {'p': {'dims': ['g'], 'domain': 'continuous', 'missing': 'absent'}, 'q': {'dims': ['g']}},
     }, 'every field the file wrote, a default included, no field it left out, no null, and the version'
-
-
-#: A model with room for a cased expression: two dimensions, so an arm can be
-#: narrower than the frame, and a variable, so an arm can reach one.
-CASED_BASE = {
-    'dimensions': {'snapshot': {'dtype': 'int', 'ordered': True}, 'generator': {}},
-    'parameters': {'p_max': {'dims': ['generator']}, 'load': {'dims': ['snapshot']}},
-    'variables': {'p': {'dims': ['snapshot', 'generator']}},
-}
-
-#: The one region of a quantity whose `otherwise` carries everything else.
-OPENING = {'opening': {'when': 'position(snapshot) == 0', 'expression': 'p_max'}}
-
-
-def _headroom(entry: dict[str, Any]) -> dict[str, Any]:
-    """`CASED_BASE` with *entry* as its one named expression, `headroom`."""
-    return {**copy.deepcopy(CASED_BASE), 'expressions': {'headroom': entry}}
-
-
-def _cased(cases: dict[str, Any] | None = None, **entry: Any) -> dict[str, Any]:
-    """`_headroom` over a cased entry: `OPENING` or *cases*, an `otherwise:` of 0, and *entry* on top."""
-    return _headroom(
-        {'dims': ['snapshot', 'generator'], 'cases': OPENING if cases is None else cases, 'otherwise': 0, **entry}
-    )
 
 
 #: Every kind of thing a spec holds: an entry, a field two levels down, a list,
@@ -376,7 +347,7 @@ def test_a_loaded_spec_cannot_be_written_to(write):
 
 
 def test_a_cased_expression_round_trips():
-    spec = to_spec(_cased(description='what is spare'))
+    spec = to_spec(cased(description='what is spare'))
     assert to_spec(spec.to_dict()).to_yaml() == spec.to_yaml()
 
 
@@ -386,7 +357,7 @@ def test_two_cases_may_not_claim_one_coordinate():
         'opening': {'when': 'position(snapshot) == 0', 'expression': 'p_max * 2'},
     }
     with pytest.raises(SchemaError, match="cases 'gas' and 'opening' both claim the value where"):
-        to_spec(_cased(cases))
+        to_spec(cased(cases))
 
 
 def test_cases_spelled_apart_load():
@@ -394,23 +365,23 @@ def test_cases_spelled_apart_load():
         'gas': {'when': "generator == 'gas'", 'expression': 'p_max'},
         'opening': {'when': "generator != 'gas' and position(snapshot) == 0", 'expression': 'p_max * 2'},
     }
-    assert list(to_spec(_cased(cases)).expressions['headroom'].cases) == ['gas', 'opening'], (
+    assert list(to_spec(cased(cases)).expressions['headroom'].cases) == ['gas', 'opening'], (
         'both cases load, in the order the file wrote them'
     )
 
 
 def test_the_frame_must_name_declared_dimensions():
     with pytest.raises(SchemaError, match="references undeclared dimension 'region'"):
-        to_spec(_cased(dims=['snapshot', 'region']))
+        to_spec(cased(dims=['snapshot', 'region']))
 
 
 def test_a_fault_in_an_arm_names_the_entry_and_is_reported_once():
-    model = _cased({'opening': {'when': 'position(snapshot) == 0', 'expression': 'nope'}})
+    model = cased({'opening': {'when': 'position(snapshot) == 0', 'expression': 'nope'}})
     model['constraints'] = {
         name: {'dims': ['snapshot', 'generator'], 'expression': f'p <= headroom + {n}'}
         for n, name in enumerate(('cap', 'floor'))
     }
-    message = _refusal(model)
+    message = refusal_of(model)
     assert message.count("'nope' not found") == 1, 'two constraints read it; the fault is reported once'
     assert "Named expression 'headroom', case 'opening'" in message
     for name in ('cap', 'floor'):
@@ -421,7 +392,7 @@ def test_a_fault_in_an_arm_names_the_entry_and_is_reported_once():
 
 def test_a_number_as_an_expression_reads_back_as_the_string_it_is_written_as():
     """`expression: 0` is a constant, and YAML reads it as an int rather than a string."""
-    model = _spec(**{'expressions.always': {'expression': 1.5}})
+    model = small_spec(**{'expressions.always': {'expression': 1.5}})
     assert to_spec(model.to_dict()).expressions['always'].expression == '1.5'
 
 
@@ -449,7 +420,7 @@ def _named(section: str, name: str) -> dict[str, Any]:
 @pytest.mark.parametrize('section', SECTIONS)
 def test_a_word_of_the_language_is_no_name(section: str, name: str):
     """An entry named `true` or `false` loaded, and a read of it was the literal (#1054)."""
-    message = _refusal(_named(section, name))
+    message = refusal_of(_named(section, name))
     assert f'{section}: {name!r} is not a name.' in message, 'the section and the name the file wrote'
     assert 'It may not be one of AND, OR, NOT, True and False' in message, 'and the rule the name breaks'
 
@@ -573,27 +544,22 @@ def test_a_parameter_named_inf_is_a_bound():
     assert spec.program.variables['p'].upper is not None, 'the bound reads the parameter'
 
 
-#: A parameter over the pairs of `g` and `h` that a dimension with members lists, with a fill.
-_MASKED = {
-    'dimensions.pair': {'over': ['g', 'h'], 'missing': 'absent'},
-    'parameters.w': {'dims': ['g', 'h'], 'where': 'pair[g, h]', 'missing': 1},
-}
-
-
 def test_a_masked_parameter_is_not_read_as_its_fill_outside_the_mask():
     cases = {'low': {'when': 'NOT cost > -1', 'expression': 1}, 'high': {'when': 'NOT cost < 1', 'expression': 2}}
     patch = {
         'parameters.cost': {'dims': ['g', 'h'], 'missing': 0},
         'expressions.level': {'dims': ['g', 'h'], 'cases': cases, 'otherwise': 0},
     }
-    assert _spec(**patch).program.expressions['level'] is not None, 'unmasked, a missing row reads 0 and no case holds'
-    masked = {**patch, **_MASKED, 'parameters.cost': {**patch['parameters.cost'], 'where': 'pair[g, h]'}}
-    assert "cases 'high' and 'low' both claim the value where cost has no row" in _refusal(**masked)
+    assert small_spec(**patch).program.expressions['level'] is not None, (
+        'unmasked, a missing row reads 0 and no case holds'
+    )
+    masked = {**patch, **MASKED_PAIR, 'parameters.cost': {**patch['parameters.cost'], 'where': 'pair[g, h]'}}
+    assert "cases 'high' and 'low' both claim the value where cost has no row" in refusal_of(**masked)
 
 
 @pytest.mark.parametrize('fmt', FORMATS)
 def test_the_legend_says_where_a_parameter_has_coordinates(fmt: FormatName):
-    spec = _spec(**_MASKED, **{'variables.q.bounds': {'upper': 'w'}})
+    spec = small_spec(**MASKED_PAIR, **{'variables.q.bounds': {'upper': 'w'}})
     row = next(line for line in typeset(spec, fmt).splitlines() if 'only where' in line)
     assert 'cal(A)' in row or 'mathcal{A}' in row, 'the legend row names the set of pairs the mask reads'
     assert row.index('only where') < row.index('where the data has no row'), 'the mask comes before the fill'
@@ -623,27 +589,7 @@ expressions.level:
     ],
 )
 def test_cases_apart_under_every_reading_of_a_missing_row_load(missing):
-    _spec(**_LABELS, **_NOT_ABOVE_NOR_BELOW, **{'parameters.c.missing': missing})
-
-
-_UP = {
-    'dimensions': {'kind': {'one_of': ['x', 'y']}, 'tech': {}},
-    'mappings': {'tech': {'kind': {'dim': 'kind'}, 'parent': {'dim': 'tech'}}},
-    'variables': {'p': {'dims': ['tech']}},
-    'constraints': {'c': {'dims': ['tech'], 'expression': 'p >= e'}},
-}
-
-
-def _up(fill: dict[str, Any], otherwise: Any, a: str, b: str) -> dict[str, Any]:
-    """`_UP` with `cap` read per label of `tech[kind]`, and cases `a` and `b` over `tech`."""
-    cases = {'a': {'when': a, 'expression': 1}, 'b': {'when': b, 'expression': 2}}
-    return varied(
-        _UP,
-        **{
-            'parameters.cap': {'dims': ['tech'], 'missing': {'by': 'tech[kind]', 'fill': fill, 'otherwise': otherwise}},
-            'expressions.e': {'dims': ['tech'], 'cases': cases, 'otherwise': 0},
-        },
-    )
+    small_spec(**_LABELS, **_NOT_ABOVE_NOR_BELOW, **{'parameters.c.missing': missing})
 
 
 @pytest.mark.parametrize(
@@ -660,7 +606,7 @@ def _up(fill: dict[str, Any], otherwise: Any, a: str, b: str) -> dict[str, Any]:
     ],
 )
 def test_cases_apart_at_one_other_coordinate_load(a, b):
-    to_spec(_up({'x': 0}, 1, a, b))
+    to_spec(up_model({'x': 0}, 1, a, b))
 
 
 def test_cases_apart_under_readings_of_several_parameters_load():
@@ -695,8 +641,8 @@ def test_cases_over_the_budget_without_the_readings_get_the_plain_message(fill, 
         'b': {'when': f'{when} and cap < 0.5', 'expression': 2},
     }
     missing = otherwise if fill is None else {'by': 'tech[kind]', 'fill': fill, 'otherwise': otherwise}
-    message = _refusal(
-        _UP,
+    message = refusal_of(
+        UP,
         **{
             'parameters': {**{n: {'dims': ['tech']} for n in names}, 'cap': {'dims': ['tech'], 'missing': missing}},
             'expressions.e': {'dims': ['tech'], 'cases': cases, 'otherwise': 0},
@@ -711,16 +657,16 @@ def test_a_budget_message_names_a_parameter_read_at_two_coordinates_once():
     a = f'at({unequal}, by=tech[parent]) and {unequal} and q > 0'
     b = f'at({unequal} and cap > 100, by=tech[parent]) and {unequal} and cap > 100 and q < 0'
     spec = varied(
-        _up({label: i for i, label in enumerate(labels[:-1])}, 7, a, b),
+        up_model({label: i for i, label in enumerate(labels[:-1])}, 7, a, b),
         **{'dimensions.kind.one_of': labels, 'parameters.q': {'dims': ['tech']}},
     )
-    message = _refusal(spec)
+    message = refusal_of(spec)
     assert "because a missing row of 'cap' reads as one of several values" in message
 
 
 def test_cases_that_an_absent_reading_lets_both_claim_are_refused():
     missing = {'by': 'g[h]', 'fill': {'north': 0, 'south': 'absent'}, 'otherwise': 1}
-    message = _refusal(**_LABELS, **_NOT_ABOVE_NOR_BELOW, **{'parameters.c.missing': missing})
+    message = refusal_of(**_LABELS, **_NOT_ABOVE_NOR_BELOW, **{'parameters.c.missing': missing})
     assert "cases 'high' and 'low' both claim the value where c has no row" in message
 
 
@@ -811,7 +757,7 @@ def test_a_construct_that_reads_order_along_an_unordered_dimension_is_refused(pa
     model = varied(UNORDERED, dimensions={**aliases, **targets}) if aliased else UNORDERED
     owner = _ALIASED_ORDER[dimension] if aliased else dimension
     named = f"'{dimension}', an alias of '{owner}'" if aliased else f"'{dimension}'"
-    message = _refusal(model, **patch)
+    message = refusal_of(model, **patch)
     assert f'reads the order of {named}, which is not declared ordered' in message, message
     assert f"'{owner}: {{ordered: true}}' under dimensions:" in message, 'the refusal names the rewrite'
 
@@ -856,25 +802,9 @@ def test_a_lookup_states_what_stands_where_it_reads_nothing(expression, fill):
     )
 
 
-#: A unit with ports and periods, a set of each pair, a variable over each set, `z` over the whole frame, and a
-#: price looked up at the region of each unit.
-_TWO_SETS = raw_of("""
-dimensions:
-  unit: {}
-  port: {}
-  period: {}
-  region: {}
-  connection: { over: [unit, port] }
-  assignment: { over: [unit, period] }
-variables: { sent: { dims: [connection] }, busy: { dims: [assignment] }, z: { dims: [unit, port, period] } }
-mappings: { unit: { region: { dim: region } } }
-parameters: { price: { dims: [region] }, cost: { dims: [connection] } }
-""")
-
-
 def _exclusive(where: str, expression: str) -> dict[str, Any]:
     return varied(
-        _TWO_SETS,
+        TWO_SETS,
         **{'constraints.exclusive': {'dims': ['unit', 'port', 'period'], 'where': where, 'expression': expression}},
     )
 
@@ -889,25 +819,6 @@ def test_a_spread_in_a_divisor_is_told_to_test_its_set_not_to_fill():
     message = str(caught.value)
     assert "Test 'connection[port, unit]' in every branch." in message, message
     assert 'missing=0' not in message, 'a divisor filled with 0 is refused'
-
-
-#: A dimension with members and a mapping, and entries over the dimension and over its members.
-_PLACED = raw_of("""
-dimensions: { generator: {}, period: {}, zone: {}, bus: {}, placement: { over: [generator, period] } }
-mappings: { placement: { zone: { dim: zone } } }
-parameters: { price: { dims: [zone, period] }, limit: { dims: [zone] }, size: { dims: [generator] } }
-variables:
-  built: { dims: [placement] }
-  p: { dims: [generator, period], where: "placement[generator, period]" }
-  sold: { dims: [generator, period, zone] }
-""")
-
-
-SPEC = spec_of(SMALL_MODEL)
-
-
-def _ast(text: str):
-    return expression_of(text, Namespace(SPEC), 'test')
 
 
 @pytest.mark.parametrize(
@@ -927,7 +838,7 @@ def _ast(text: str):
     ],
 )
 def test_an_affine_expression_passes_everywhere(text):
-    check_expression(_ast(text), 'test', ceiling=1)
+    check_expression(small_expression(text), 'test', ceiling=1)
 
 
 @pytest.mark.parametrize(
@@ -942,7 +853,7 @@ def test_an_affine_expression_passes_everywhere(text):
 )
 def test_the_affine_ceiling_refuses_and_names_the_rewrite(text, fragment):
     with pytest.raises(LanguageError, match=r'^test: ') as exc:
-        check_expression(_ast(text), 'test', ceiling=1)
+        check_expression(small_expression(text), 'test', ceiling=1)
     assert fragment in str(exc.value)
 
 
@@ -959,7 +870,7 @@ def test_the_affine_ceiling_refuses_and_names_the_rewrite(text, fragment):
 )
 def test_degree_two_is_one_term_against_one_term_and_no_more(text, fragment):
     with pytest.raises(LanguageError) as exc:
-        check_expression(_ast(text), 'test', ceiling=2)
+        check_expression(small_expression(text), 'test', ceiling=2)
     assert fragment in str(exc.value)
 
 
@@ -972,7 +883,7 @@ def test_degree_two_is_one_term_against_one_term_and_no_more(text, fragment):
 )
 def test_the_context_starts_the_sentence_and_an_empty_one_leaves_it_bare(context, opening):
     with pytest.raises(LanguageError, match=opening):
-        check_binary(_ast('p * q'), context, ceiling=1)
+        check_binary(small_expression('p * q'), context, ceiling=1)
 
 
 _GOLDEN = Path(__file__).parent / 'typesetting' / 'golden' / 'model.yaml'
@@ -1023,18 +934,6 @@ TARGET_ONLY = varied(
 
 #: The same with the mapping gone, so nothing reaches ``h`` at all.
 UNREACHED = varied(TARGET_ONLY, mappings={})
-
-#: A curve on ``p``, so the program of the file as written carries a piecewise entry and
-#: the program of its expansion carries the rows. The objective drives ``p``
-#: down unopposed by anything but the curve.
-CURVED = varied(
-    UNREACHED,
-    objective={'sense': 'minimize', 'expression': 'sum(p)'},
-    dimensions={'g': {'dtype': 'str'}, 'h': {'dtype': 'str'}, 'bp': {'dtype': 'int', 'ordered': True}},
-    parameters={'c': {'dims': ['g']}, 'bp_x': {'dims': ['bp']}, 'bp_y': {'dims': ['bp']}},
-    variables={'p': {'dims': ['g']}, 'cost': {'dims': ['g']}},
-    piecewise={'curve': {'along': 'bp', 'dims': ['g'], 'links': {'p': ['p', 'bp_x'], 'cost': ['cost', 'bp_y']}}},
-)
 
 
 def test_a_dimension_nothing_reaches_is_named():

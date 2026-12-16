@@ -965,7 +965,7 @@ verdicts:
     says: ["'g[h] == h' compares the column 'g[h]' against dimension 'h'", "write at(<operand>, by=g[h])", "write sum(<operand>, over=g, by=g[h])"]
   an-or-whose-branches-each-test-the-set-the-other-spread-needs-is-refused:
     why: "where: A OR B with an at spread onto each set kept only the rows of A AND B, and nothing said so (#1092)."
-    spec: _TWO_SETS
+    spec: TWO_SETS
     patch:
       {
         constraints.exclusive:
@@ -978,11 +978,11 @@ verdicts:
       ]
   an-or-with-an-unfilled-spread-under-a-product-is-refused:
     why: "where: A OR B with an at spread onto each set kept only the rows of A AND B, and nothing said so (#1092)."
-    spec: _TWO_SETS
+    spec: TWO_SETS
     patch: { constraints.exclusive: { dims: [unit, port, period], where: "connection[port, unit] OR assignment[period, unit]", expression: "z + 2 * at(sent, by=connection[port, unit]) <= 1" } }
     says: ["a branch of it does not test 'connection[port, unit]'"]
   an-or-whose-spreads-are-both-filled-loads:
-    spec: _TWO_SETS
+    spec: TWO_SETS
     patch:
       {
         constraints.exclusive:
@@ -993,7 +993,7 @@ verdicts:
           },
       }
   an-or-whose-spreads-are-both-summed-loads:
-    spec: _TWO_SETS
+    spec: TWO_SETS
     patch:
       {
         constraints.exclusive:
@@ -1004,7 +1004,7 @@ verdicts:
           },
       }
   an-or-every-branch-of-which-tests-its-set-loads:
-    spec: _TWO_SETS
+    spec: TWO_SETS
     patch:
       {
         constraints.exclusive:
@@ -1015,25 +1015,25 @@ verdicts:
           },
       }
   a-spread-under-a-where-with-no-or-loads:
-    spec: _TWO_SETS
+    spec: TWO_SETS
     patch:
       {
         constraints.exclusive:
           { dims: [unit, port, period], where: "connection[port, unit] AND assignment[period, unit]", expression: "at(sent, by=connection[port, unit]) + at(busy, by=assignment[period, unit]) <= 1" },
       }
   an-or-with-a-spread-under-a-sum-loads:
-    spec: _TWO_SETS
+    spec: TWO_SETS
     patch:
       { constraints.exclusive: { dims: [unit, port, period], where: "connection[port, unit] OR assignment[period, unit]", expression: "z + sum(at(sent, by=connection[port, unit]), over=port) <= 1" } }
-  a-where-that-is-no-or-loads: { spec: _TWO_SETS, patch: { constraints.exclusive: { dims: [unit, port, period], where: unit == 'u1', expression: "z + at(sent, by=connection[port, unit]) <= 1" } } }
+  a-where-that-is-no-or-loads: { spec: TWO_SETS, patch: { constraints.exclusive: { dims: [unit, port, period], where: unit == 'u1', expression: "z + at(sent, by=connection[port, unit]) <= 1" } } }
   an-or-with-a-branch-on-a-label-loads:
-    spec: _TWO_SETS
+    spec: TWO_SETS
     patch: { constraints.exclusive: { dims: [unit, port, period], where: "connection[port, unit] OR unit == 'u1'", expression: "z + at(sent, by=connection[port, unit]) <= 1" } }
   an-or-with-a-branch-on-a-label-beside-one-on-the-set-loads:
-    spec: _TWO_SETS
+    spec: TWO_SETS
     patch: { constraints.exclusive: { dims: [unit, port, period], where: "connection[port, unit] AND unit == 'u2' OR unit == 'u1'", expression: "z + at(sent, by=connection[port, unit]) <= 1" } }
   an-or-with-a-branch-on-data-loads:
-    spec: _TWO_SETS
+    spec: TWO_SETS
     patch:
       {
         constraints.exclusive:
@@ -1044,7 +1044,7 @@ verdicts:
           },
       }
   an-or-with-a-lookup-that-spreads-nothing-loads:
-    spec: _TWO_SETS
+    spec: TWO_SETS
     patch: { constraints.exclusive: { dims: [unit, port, period], where: "connection[port, unit] OR assignment[period, unit]", expression: "z + at(price, by=unit[region]) <= 1" } }
   a-bare-mask: { where: "count(flag, over=g) >= 2" }
   a-comparison: { where: "count(c > 0, over=g) == 0" }
@@ -1105,38 +1105,38 @@ verdicts:
     patch: { parameters.d: { dims: [h] }, constraints.cap: { dims: [g], expression: "p / (at(shift(d, along=h, offset=1, edge=0), by=g[h])) <= 1" } }
     says: ["the divisor is 0 where shift(along=h, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
   a-lookup-at-one-member-of-an-operand-over-both:
-    spec: _PLACED
+    spec: PLACED
     patch: { expressions.e: "at(sold, by=placement[zone, period])" }
     says: [is over 'placement' and its member 'generator', "at(sold, by=placement[period, zone, generator])"]
     unsaid: "..."
     rewrite: { expressions.e: "at(sold, by=placement[period, zone, generator])" }
   a-sum-of-an-operand-over-one-member-only:
-    spec: _PLACED
+    spec: PLACED
     patch: { expressions.e: "sum(size, over=generator, by=placement[zone])" }
     says: [the operand is over 'generator' and not over 'period', "sum(at(size, by=placement[generator]), over=placement, by=placement[zone])"]
     unsaid: "..."
     rewrite: { expressions.e: "sum(at(size, by=placement[generator]), over=placement, by=placement[zone])" }
   a-sum-grouped-by-the-whole-key-of-the-members:
-    spec: _PLACED
+    spec: PLACED
     patch: { expressions.e: "sum(price, over=zone, by=placement[generator])" }
     says: ["hold the whole key ['generator', 'period']", "at(price, by=placement[period, zone])"]
     unsaid: "..."
     rewrite: { expressions.e: "at(price, by=placement[period, zone])" }
   a-sum-grouped-by-every-member:
-    spec: _PLACED
+    spec: PLACED
     patch: { expressions.e: "sum(sold, over=zone, by=placement[generator, period])" }
     says: ["hold the whole key ['generator', 'period']", "at(sold, by=placement[generator, period, zone])"]
     unsaid: "..."
     rewrite: { expressions.e: "at(sold, by=placement[generator, period, zone])" }
   a-lookup-that-lands-on-the-dimension-beside-the-members:
-    spec: _PLACED
+    spec: PLACED
     patch: { expressions.e: "p + at(limit, by=placement[zone])" }
     says:
       ["p is over 'generator' and 'period', the members of 'placement', and at(limit, by=placement[zone]) is over 'placement'", "at(at(limit, by=placement[zone]), by=placement[generator, period])"]
     unsaid: "..."
     rewrite: { expressions.e: "at(at(limit, by=placement[zone]), by=placement[generator, period])" }
   a-sum-over-the-dimension-of-an-operand-over-the-members:
-    spec: _PLACED
+    spec: PLACED
     patch: { expressions.e: "sum(p + 2 * p, over=placement)" }
     says: ["The operand is over 'generator' and 'period', the members of 'placement'", "sum(p + (2 * p), over=[generator, period])"]
     unsaid: "..."

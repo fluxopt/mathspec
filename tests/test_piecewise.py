@@ -18,7 +18,6 @@ from mathspec.errors import LanguageError, SchemaError
 from mathspec.program import Assumption, Join, Translate, VariableReference, WindowSum, assumption_message, walk
 from mathspec.spec import Curvature
 from tests.fixtures import DISPATCH_MODEL, EXAMPLES, SMALL_MODEL, expanded, raw_of, spec_of, varied
-from tools.render_tex import models
 
 #: Larger than a minimal probe on purpose: a curve that exercises adjacency
 #: binaries and links is not something a smaller one can stand in for.
@@ -448,13 +447,6 @@ def test_the_checks_still_name_the_values_parameters_a_walked_block_ties():
 def test_a_walked_block_reads_back_from_yaml():
     spec = spec_of(WALKED)
     assert to_spec(raw_of(spec.to_yaml())).piecewise['coupling'] == spec.piecewise['coupling']
-
-
-def _walk(**written: object) -> dict[str, object]:
-    """The `power` link with *written* in place of its walk keys, and `None` dropping one."""
-    link = {'expression': 'power', 'values': 'bp_power', 'by': 'flow[generator]'}
-    link |= written
-    return {'piecewise.coupling.links.power': {k: v for k, v in link.items() if v is not None}}
 
 
 @pytest.mark.parametrize(
@@ -990,11 +982,6 @@ def test_a_member_whose_neighbour_is_masked_keeps_its_adjacency_row():
 #: written by hand. A name ending in `-piecewise` or `-sos` asks for that kind
 #: alone, and any other name asks for both.
 PAIRS = Path(__file__).parent / 'expand'
-
-
-#: Every model the repository ships, which is what the sources invariant is
-#: asserted over — the same corpus the LaTeX gate renders.
-MODELS = models()
 
 
 @pytest.mark.parametrize('case', sorted(PAIRS.iterdir()), ids=lambda case: case.name)

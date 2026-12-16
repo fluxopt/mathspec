@@ -19,6 +19,9 @@ from mathspec.spec import Spec
 
 if TYPE_CHECKING:
     from mathspec.program import Expression, Mask
+import pytest
+
+from mathspec.errors import LanguageError
 
 EXAMPLES = Path(__file__).resolve().parent.parent / 'examples'
 
@@ -160,3 +163,277 @@ def where_of(text: str | None, ns: Namespace, context: str, self_variable: str |
     if errors:
         raise ns.error(errors)
     return mask_of(resolved)
+
+
+#: `fixtures.DISPATCH_MODEL` plus buses: a dim rule is mostly about an
+#: expression carrying a dim its frame does not, which needs three dims to
+#: state. `snap_bus` is over `snapshot` so it can partition the axis the
+#: translations step along; `spinup` and `horizon` are the named amount that
+#: obeys the position rules and the one that spans that axis; `bus_lead` is
+#: over a dim `p` does not carry, so it is readable only through a `by=`.
+BASE = raw_of("""
+dimensions:
+  snapshot: { dtype: int, ordered: true }
+  generator: { dtype: str, ordered: true }
+  bus: { dtype: str }
+  zone: { dtype: str }
+  gen_zone: { over: [generator, snapshot], missing: refused }
+mappings:
+  generator:
+    bus: { dim: bus }
+    gen_bz_bus: { dim: bus }
+    zone: { dim: zone }
+    b0: { dim: bus }
+    b1: { dim: bus }
+  snapshot: { bus: { dim: bus }, rep: { dim: snapshot } }
+  gen_zone: { zone: { dim: zone } }
+parameters:
+  p_max: { dims: [generator] }
+  cost: { dims: [generator] }
+  load: { dims: [snapshot, bus] }
+  zone_cap: { dims: [zone] }
+  zone_load: { dims: [snapshot, zone] }
+  bz: { dims: [bus, zone] }
+  spinup: { dims: [generator], dtype: int }
+  horizon: { dims: [snapshot], dtype: int }
+  bus_lead: { dims: [bus], dtype: int }
+variables: { p: { dims: [snapshot, generator], bounds: { lower: 0, upper: p_max } } }
+constraints: { balance: { dims: [snapshot, bus], expression: "sum(p, over=generator, by=generator[bus]) == load" } }
+objective: { sense: minimize, expression: sum(p * cost) }
+""")
+
+
+def base_spec(**overrides) -> Spec:
+    return spec_of(BASE, **overrides)
+
+
+def dims_of(expr: str) -> frozenset[str]:
+    s = base_spec()
+    return frozenset(expression_of(expr, Namespace(s), 't').dims)
+
+
+def dims_with(expr: str, **overrides) -> frozenset[str]:
+    s = base_spec(**overrides)
+    return frozenset(expression_of(expr, Namespace(s), 't').dims)
+
+
+#: The example of #1011: `connection` lists (unit, port) pairs, `trade` lists
+#: two regions through an alias, and `active` is a sparse set with an ordered member.
+MODEL = raw_of("""
+dimensions:
+  unit: {}
+  port: {}
+  bus: {}
+  region: {}
+  snapshot: { dtype: int, ordered: true }
+  period: { dtype: int, ordered: true }
+  connection: { over: [unit, port] }
+  from_region: { alias: region }
+  trade: { over: [from_region, region] }
+  active: { over: [unit, period], missing: absent }
+mappings: { connection: { bus: { dim: bus } } }
+parameters:
+  capacity: { dims: [unit] }
+  rating: { dims: [unit, port] }
+  tariff: { dims: [region] }
+  load: { dims: [bus, snapshot] }
+variables:
+  flow: { dims: [connection, snapshot], bounds: { lower: 0 } }
+  shipped: { dims: [trade], bounds: { lower: 0 } }
+constraints:
+  limit: { dims: [connection, snapshot], expression: "flow <= at(capacity, by=connection[unit])" }
+  balance: { dims: [bus, snapshot], expression: "sum(flow, over=connection, by=connection[bus]) == load" }
+""")
+
+
+FRAGMENT: dict[str, Any] = {
+    'dimensions': {'unit': {}, 'port': {}, 'connection': {'over': ['unit', 'port']}},
+    'variables': {'flow': {'dims': ['connection']}},
+}
+
+
+#: A second tuple dimension that shares `unit` with `connection`, and an entry over each.
+SHARED_MEMBER: dict[str, Any] = {
+    'dimensions.assignment': {'over': ['unit', 'period']},
+    'mappings.connection.spare': {'dim': 'unit'},
+    'variables.sent': {'dims': ['connection']},
+    'variables.on': {'dims': ['assignment']},
+}
+
+
+#: `connection` and `assignment` share `unit`; `f` steps along `snapshot`, which `snap_unit` sends to a unit.
+PAIRED: dict[str, Any] = varied(
+    FRAGMENT,
+    **{
+        'dimensions.bus': {},
+        'dimensions.period': {'dtype': 'int', 'ordered': True},
+        'dimensions.snapshot': {'dtype': 'int', 'ordered': True},
+        'dimensions.assignment': {'over': ['unit', 'period']},
+        'mappings.snapshot.unit': {'dim': 'unit'},
+        'variables.on': {'dims': ['assignment']},
+        'variables.f': {'dims': ['connection', 'snapshot']},
+    },
+)
+
+
+#: Two dimensions with members that share `unit`, and entries over each and over the members.
+SPREAD: dict[str, Any] = varied(
+    MODEL,
+    **{
+        'dimensions.assignment': {'over': ['unit', 'period']},
+        'dimensions.side': {'alias': 'port'},
+        'dimensions.link': {'over': ['unit', 'side']},
+        'parameters.open': {'dims': ['connection'], 'dtype': 'bool'},
+        'parameters.limit': {'dims': ['connection']},
+        'variables.y': {'dims': ['assignment']},
+        'variables.x': {'dims': ['connection', 'period']},
+        'variables.w': {'dims': ['unit', 'port', 'snapshot']},
+        'variables.on_link': {'dims': ['link']},
+    },
+)
+
+
+#: `flow` lists `unit` and `port` apart, and `connection` says which pairs exist.
+FLAT = raw_of("""
+dimensions:
+  unit: {}
+  port: {}
+  bus: {}
+  area: {}
+  snapshot: { dtype: int, ordered: true }
+  connection: { over: [unit, port], missing: absent }
+mappings:
+  connection: { bus: { dim: bus }, backup: { dim: bus, missing: absent } }
+  snapshot: { season: { dim: area } }
+parameters: { load: { dims: [bus, snapshot] }, cap: { dims: [bus] } }
+variables: { flow: { dims: [unit, port, snapshot], where: "connection[port, unit]", bounds: { lower: 0 } } }
+constraints:
+  balance: { dims: [bus, snapshot], expression: "sum(flow, over=[unit, port], by=connection[bus]) == load" }
+""")
+
+
+PAIRS = ['unit', 'port', 'snapshot']
+
+
+#: A generator fleet: what it puts in is its term.
+FLEET = {
+    'dimensions': {**BUS_DIMS, 'generator': {'dtype': 'str'}},
+    'mappings': {'generator': {'bus': {'dim': 'bus'}}},
+    'variables': {'gen_p': {'dims': ['snapshot', 'generator'], 'bounds': {'lower': 0}}},
+    'given': {'expressions': {'injection': {'dims': BUS_FRAME}}},
+    'expressions': {
+        'generator_injection': {
+            'expression': 'sum(gen_p, over=generator, by=generator[bus])',
+            'description': 'what the generators put in',
+            'adds_to': 'injection',
+        }
+    },
+    'objective': {'sense': 'minimize', 'expression': 'sum(gen_p)'},
+}
+
+
+#: A demand, subtracting what it draws.
+DEMAND = {
+    'dimensions': BUS_DIMS,
+    'parameters': {'load': {'dims': BUS_FRAME}},
+    'given': {'expressions': {'injection': {'dims': BUS_FRAME}}},
+    'expressions': {'demand_injection': {'expression': '-load', 'adds_to': 'injection'}},
+}
+
+
+def small_spec(**patch) -> Spec:
+    return to_spec(varied(SMALL_MODEL, **patch))
+
+
+def refusal_of(model: dict[str, Any] = SMALL_MODEL, **patch: Any) -> str:
+    """The message `to_spec` refuses *model* patched with — and it has to refuse."""
+    with pytest.raises(LanguageError) as caught:
+        to_spec(varied(model, **patch))
+    return str(caught.value)
+
+
+#: A model with room for a cased expression: two dimensions, so an arm can be
+#: narrower than the frame, and a variable, so an arm can reach one.
+CASED_BASE = {
+    'dimensions': {'snapshot': {'dtype': 'int', 'ordered': True}, 'generator': {}},
+    'parameters': {'p_max': {'dims': ['generator']}, 'load': {'dims': ['snapshot']}},
+    'variables': {'p': {'dims': ['snapshot', 'generator']}},
+}
+
+
+#: The one region of a quantity whose `otherwise` carries everything else.
+OPENING = {'opening': {'when': 'position(snapshot) == 0', 'expression': 'p_max'}}
+
+
+def headroom_of(entry: dict[str, Any]) -> dict[str, Any]:
+    """`CASED_BASE` with *entry* as its one named expression, `headroom`."""
+    return {**copy.deepcopy(CASED_BASE), 'expressions': {'headroom': entry}}
+
+
+def cased(cases: dict[str, Any] | None = None, **entry: Any) -> dict[str, Any]:
+    """`_headroom` over a cased entry: `OPENING` or *cases*, an `otherwise:` of 0, and *entry* on top."""
+    return headroom_of(
+        {'dims': ['snapshot', 'generator'], 'cases': OPENING if cases is None else cases, 'otherwise': 0, **entry}
+    )
+
+
+#: A parameter over the pairs of `g` and `h` that a dimension with members lists, with a fill.
+MASKED_PAIR = {
+    'dimensions.pair': {'over': ['g', 'h'], 'missing': 'absent'},
+    'parameters.w': {'dims': ['g', 'h'], 'where': 'pair[g, h]', 'missing': 1},
+}
+
+
+UP = {
+    'dimensions': {'kind': {'one_of': ['x', 'y']}, 'tech': {}},
+    'mappings': {'tech': {'kind': {'dim': 'kind'}, 'parent': {'dim': 'tech'}}},
+    'variables': {'p': {'dims': ['tech']}},
+    'constraints': {'c': {'dims': ['tech'], 'expression': 'p >= e'}},
+}
+
+
+def up_model(fill: dict[str, Any], otherwise: Any, a: str, b: str) -> dict[str, Any]:
+    """`_UP` with `cap` read per label of `tech[kind]`, and cases `a` and `b` over `tech`."""
+    cases = {'a': {'when': a, 'expression': 1}, 'b': {'when': b, 'expression': 2}}
+    return varied(
+        UP,
+        **{
+            'parameters.cap': {'dims': ['tech'], 'missing': {'by': 'tech[kind]', 'fill': fill, 'otherwise': otherwise}},
+            'expressions.e': {'dims': ['tech'], 'cases': cases, 'otherwise': 0},
+        },
+    )
+
+
+#: A unit with ports and periods, a set of each pair, a variable over each set, `z` over the whole frame, and a
+#: price looked up at the region of each unit.
+TWO_SETS = raw_of("""
+dimensions:
+  unit: {}
+  port: {}
+  period: {}
+  region: {}
+  connection: { over: [unit, port] }
+  assignment: { over: [unit, period] }
+variables: { sent: { dims: [connection] }, busy: { dims: [assignment] }, z: { dims: [unit, port, period] } }
+mappings: { unit: { region: { dim: region } } }
+parameters: { price: { dims: [region] }, cost: { dims: [connection] } }
+""")
+
+
+#: A dimension with members and a mapping, and entries over the dimension and over its members.
+PLACED = raw_of("""
+dimensions: { generator: {}, period: {}, zone: {}, bus: {}, placement: { over: [generator, period] } }
+mappings: { placement: { zone: { dim: zone } } }
+parameters: { price: { dims: [zone, period] }, limit: { dims: [zone] }, size: { dims: [generator] } }
+variables:
+  built: { dims: [placement] }
+  p: { dims: [generator, period], where: "placement[generator, period]" }
+  sold: { dims: [generator, period, zone] }
+""")
+
+
+SMALL_SPEC = spec_of(SMALL_MODEL)
+
+
+def small_expression(text: str):
+    return expression_of(text, Namespace(SMALL_SPEC), 'test')

@@ -204,7 +204,7 @@ def test_the_fixtures_are_never_changed():
 
 #: A storage model carrying one atom of every kind a `when` can be built from.
 #: Every axis takes its coordinates from data, so nothing here sizes one.
-STORAGE = raw_of("""
+STORAGE_CASES = raw_of("""
 dimensions: { snapshot: { dtype: int, ordered: true }, storage: { ordered: true }, period: { dtype: int } }
 mappings: { snapshot: { period: { dim: period } } }
 parameters:
@@ -247,7 +247,7 @@ FLEET: dict[str, Any] = {
 
 @pytest.fixture(scope='module')
 def spec() -> Spec:
-    return to_spec(STORAGE)
+    return to_spec(STORAGE_CASES)
 
 
 def refusals(spec: Spec, cases: dict[str, str]) -> list[str]:
@@ -394,13 +394,6 @@ def test_the_ramp_regimes_from_the_issue(spec: Spec, cases: dict[str, str]):
 def test_a_when_of_true_is_not_a_fallback(spec: Spec):
     cases = {'first': 'position(snapshot) == 0', 'everything': 'True'}
     assert refusals(spec, cases), 'a case whose `when` is True claims every coordinate'
-
-
-@pytest.fixture(scope='module')
-def overlap(spec: Spec) -> str:
-    """The one refusal a bool against a label draws, read once for every fragment asserted on it."""
-    [refusal] = refusals(spec, {'cyclic': 'cyclic', 'battery': "kind == 'battery'"})
-    return refusal
 
 
 def test_every_overlapping_pair_is_named(spec: Spec):
@@ -655,7 +648,7 @@ CASES: dict[str, str] = {'lossless': 'efficiency == 1', 'not_given': 'not effici
 
 
 def test_a_missing_row_compares_as_the_value_it_reads_as():
-    spec = to_spec(varied(STORAGE, **{'parameters.efficiency': {'dims': ['storage'], 'missing': 1}}))
+    spec = to_spec(varied(STORAGE_CASES, **{'parameters.efficiency': {'dims': ['storage'], 'missing': 1}}))
     [refusal] = refusals(spec, CASES)
     assert 'efficiency has no row' in refusal, 'the witness is the missing row'
     assert 'absent' not in refusal, 'the witness does not use the name of a reading for a missing row'
@@ -685,7 +678,7 @@ def test_the_negations_of_two_cases_that_cover_every_label_both_claim_a_missing_
         pytest.param({'kept': 'line[bus0] != line[bus1]', 'left_out': 'not line[bus0]'}, NETWORK, id='two-columns'),
         pytest.param(
             {'later': 'snapshot[period] != 2030', 'left_out': 'not snapshot[period]'},
-            varied(STORAGE, **{'mappings.snapshot.period.missing': 'absent'}),
+            varied(STORAGE_CASES, **{'mappings.snapshot.period.missing': 'absent'}),
             id='a-number',
         ),
     ],

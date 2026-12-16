@@ -24,8 +24,7 @@ from mathspec._piecewise import _UNGATED, Emitted
 from mathspec._typesetting import FORMATS
 from mathspec._yaml import read_yaml
 from mathspec.errors import LanguageError
-from tests.fixtures import BALANCE, EXAMPLES
-from tests.test_expansion import DEMAND, FLEET
+from tests.fixtures import BALANCE, DEMAND, EXAMPLES, FLEET
 from tools.gallery import PATCHED, _names_for, _stands_for, split_index
 from tools.pypsa_split import SOURCE, SUM_HOME, Model, _term_entry, fragments
 

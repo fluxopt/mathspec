@@ -71,8 +71,6 @@ TINY = {
     'constraints': {'c': {'dims': [], 'expression': 'sum(p, over=g) >= 1'}},
 }
 
-#: The dimension table of `g` in `SHAPES_MODEL`, and `g[h]` as `sum` joins it: joined on the key, grouped by the mapping.
-G = DimensionTable((('g', 'g'), ('h', 'h'), ('z', 'z')), ('g',))
 
 #: `fixtures.SMALL_MODEL` plus a second mapping and an integer
 #: offset. Which node a construct becomes is mostly a claim about the dim it

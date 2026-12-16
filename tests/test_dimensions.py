@@ -36,7 +36,23 @@ from mathspec.program import (
     WindowSum,
     children,
 )
-from tests.fixtures import EXAMPLES, SMALL_MODEL, SPECS, expression_of, raw_of, spec_of, varied, where_of
+from tests.fixtures import (
+    EXAMPLES,
+    FLAT,
+    FRAGMENT,
+    MODEL,
+    PAIRS,
+    SHARED_MEMBER,
+    SMALL_MODEL,
+    SPECS,
+    SPREAD,
+    base_spec,
+    dims_of,
+    dims_with,
+    spec_of,
+    varied,
+    where_of,
+)
 
 if TYPE_CHECKING:
     from mathspec.spec import Spec
@@ -46,85 +62,33 @@ if TYPE_CHECKING:
 EXPRESSION_NODES = get_args(Expression)
 
 
-#: `fixtures.DISPATCH_MODEL` plus buses: a dim rule is mostly about an
-#: expression carrying a dim its frame does not, which needs three dims to
-#: state. `snap_bus` is over `snapshot` so it can partition the axis the
-#: translations step along; `spinup` and `horizon` are the named amount that
-#: obeys the position rules and the one that spans that axis; `bus_lead` is
-#: over a dim `p` does not carry, so it is readable only through a `by=`.
-BASE = raw_of("""
-dimensions:
-  snapshot: { dtype: int, ordered: true }
-  generator: { dtype: str, ordered: true }
-  bus: { dtype: str }
-  zone: { dtype: str }
-  gen_zone: { over: [generator, snapshot], missing: refused }
-mappings:
-  generator:
-    bus: { dim: bus }
-    gen_bz_bus: { dim: bus }
-    zone: { dim: zone }
-    b0: { dim: bus }
-    b1: { dim: bus }
-  snapshot: { bus: { dim: bus }, rep: { dim: snapshot } }
-  gen_zone: { zone: { dim: zone } }
-parameters:
-  p_max: { dims: [generator] }
-  cost: { dims: [generator] }
-  load: { dims: [snapshot, bus] }
-  zone_cap: { dims: [zone] }
-  zone_load: { dims: [snapshot, zone] }
-  bz: { dims: [bus, zone] }
-  spinup: { dims: [generator], dtype: int }
-  horizon: { dims: [snapshot], dtype: int }
-  bus_lead: { dims: [bus], dtype: int }
-variables: { p: { dims: [snapshot, generator], bounds: { lower: 0, upper: p_max } } }
-constraints: { balance: { dims: [snapshot, bus], expression: "sum(p, over=generator, by=generator[bus]) == load" } }
-objective: { sense: minimize, expression: sum(p * cost) }
-""")
-
-
-def _spec(**overrides) -> Spec:
-    return spec_of(BASE, **overrides)
-
-
-def _dims(expr: str) -> frozenset[str]:
-    s = _spec()
-    return frozenset(expression_of(expr, Namespace(s), 't').dims)
-
-
 @pytest.fixture
 def namespace() -> Namespace:
-    return Namespace(_spec())
-
-
-def _dims_with(expr: str, **overrides) -> frozenset[str]:
-    s = _spec(**overrides)
-    return frozenset(expression_of(expr, Namespace(s), 't').dims)
+    return Namespace(base_spec())
 
 
 def test_a_value_column_added_to_a_mapping_changes_no_call():
     wider = {'mappings.snapshot.rep': {'dim': 'snapshot'}, 'mappings.snapshot.alt': {'dim': 'snapshot'}}
-    before = _dims('sum(p, over=snapshot, by=snapshot[rep])')
-    assert _dims_with('sum(p, over=snapshot, by=snapshot[rep])', **wider) == before == {'snapshot', 'generator'}
-    assert _dims_with('sum(p, over=snapshot, by=snapshot[alt])', **wider) == before, (
+    before = dims_of('sum(p, over=snapshot, by=snapshot[rep])')
+    assert dims_with('sum(p, over=snapshot, by=snapshot[rep])', **wider) == before == {'snapshot', 'generator'}
+    assert dims_with('sum(p, over=snapshot, by=snapshot[alt])', **wider) == before, (
         'the new column is grouped by where it is named'
     )
 
 
 def test_a_lookup_carries_the_whole_key_and_what_the_operand_brings_beside_it():
-    assert _dims('at(zone_load, by=generator[zone])') == {'generator', 'snapshot'}
+    assert dims_of('at(zone_load, by=generator[zone])') == {'generator', 'snapshot'}
 
 
 def test_a_sum_joins_on_a_key_column_and_a_value_column_together():
-    assert _dims('sum(p * load, over=[generator, bus], by=generator[zone])') == {'snapshot', 'zone'}
+    assert dims_of('sum(p * load, over=[generator, bus], by=generator[zone])') == {'snapshot', 'zone'}
 
 
 def test_a_bare_name_reaches_the_variable_a_dual_the_same_named_constraint():
     """Constraints sit outside the flat namespace, so only `dual()` reads the constraint store — a bare name never does, even one a constraint shares (#74)."""
     patch = {'variables.balance': {'dims': ['snapshot'], 'bounds': {'lower': 0}}}
-    assert _dims_with('balance', **patch) == {'snapshot'}, 'a bare name resolves to the variable of that name'
-    assert _dims_with('dual(balance)', **patch) == {'snapshot', 'bus'}, 'dual() alone reaches the constraint'
+    assert dims_with('balance', **patch) == {'snapshot'}, 'a bare name resolves to the variable of that name'
+    assert dims_with('dual(balance)', **patch) == {'snapshot', 'bus'}, 'dual() alone reaches the constraint'
 
 
 @pytest.mark.parametrize(
@@ -140,11 +104,11 @@ def test_a_bare_name_reaches_the_variable_a_dual_the_same_named_constraint():
 )
 def test_an_expression_over_the_wrong_dims_is_refused(expr, error, match):
     with pytest.raises(error, match=match):
-        _dims(expr)
+        dims_of(expr)
 
 
 def test_an_outer_product_loads_and_carries_both_dim_sets():
-    assert _dims('cost + load') == {'generator', 'snapshot', 'bus'}, (
+    assert dims_of('cost + load') == {'generator', 'snapshot', 'bus'}, (
         'a binary operator unions its two sides rather than requiring one to contain the other'
     )
 
@@ -315,41 +279,6 @@ def test_a_condition_compares_the_label_an_alias_reads():
     assert "only where $`g' = " in out, 'the condition reads the label at the primed index'
 
 
-#: The example of #1011: `connection` lists (unit, port) pairs, `trade` lists
-#: two regions through an alias, and `active` is a sparse set with an ordered member.
-MODEL = raw_of("""
-dimensions:
-  unit: {}
-  port: {}
-  bus: {}
-  region: {}
-  snapshot: { dtype: int, ordered: true }
-  period: { dtype: int, ordered: true }
-  connection: { over: [unit, port] }
-  from_region: { alias: region }
-  trade: { over: [from_region, region] }
-  active: { over: [unit, period], missing: absent }
-mappings: { connection: { bus: { dim: bus } } }
-parameters:
-  capacity: { dims: [unit] }
-  rating: { dims: [unit, port] }
-  tariff: { dims: [region] }
-  load: { dims: [bus, snapshot] }
-variables:
-  flow: { dims: [connection, snapshot], bounds: { lower: 0 } }
-  shipped: { dims: [trade], bounds: { lower: 0 } }
-constraints:
-  limit: { dims: [connection, snapshot], expression: "flow <= at(capacity, by=connection[unit])" }
-  balance: { dims: [bus, snapshot], expression: "sum(flow, over=connection, by=connection[bus]) == load" }
-""")
-
-
-FRAGMENT: dict[str, Any] = {
-    'dimensions': {'unit': {}, 'port': {}, 'connection': {'over': ['unit', 'port']}},
-    'variables': {'flow': {'dims': ['connection']}},
-}
-
-
 def _refusal(**patch: Any) -> str:
     """The message `to_spec` refuses the model patched with, and it has to refuse."""
     with pytest.raises(LanguageError) as caught:
@@ -374,15 +303,6 @@ def test_a_dimension_with_members_has_a_table_of_its_name():
     )
     assert program.dimensions['trade'].over == ('from_region', 'region'), 'an alias lists one dimension twice'
     assert program.dimensions['unit'].over == (), 'a plain dimension has no members'
-
-
-#: A second tuple dimension that shares `unit` with `connection`, and an entry over each.
-SHARED_MEMBER: dict[str, Any] = {
-    'dimensions.assignment': {'over': ['unit', 'period']},
-    'mappings.connection.spare': {'dim': 'unit'},
-    'variables.sent': {'dims': ['connection']},
-    'variables.on': {'dims': ['assignment']},
-}
 
 
 def test_a_member_column_is_compared_with_a_column_of_a_mapping_keyed_alike():
@@ -473,32 +393,6 @@ def test_an_overlap_refusal_suggests_a_spread_only_to_an_entry_with_an_expressio
     assert f'Write the entry over the members, dims: [period, port, unit], {rewrite}.' in message
 
 
-#: `connection` and `assignment` share `unit`; `f` steps along `snapshot`, which `snap_unit` sends to a unit.
-PAIRED: dict[str, Any] = varied(
-    FRAGMENT,
-    **{
-        'dimensions.bus': {},
-        'dimensions.period': {'dtype': 'int', 'ordered': True},
-        'dimensions.snapshot': {'dtype': 'int', 'ordered': True},
-        'dimensions.assignment': {'over': ['unit', 'period']},
-        'mappings.snapshot.unit': {'dim': 'unit'},
-        'variables.on': {'dims': ['assignment']},
-        'variables.f': {'dims': ['connection', 'snapshot']},
-    },
-)
-
-
-def _curve(along: str) -> dict[str, Any]:
-    """A curve over `assignment` whose breakpoints are over *along*."""
-    links = {'x': ['on', 'xs'], 'y': ['y', 'ys']}
-    return {
-        'parameters.xs': {'dims': [along]},
-        'parameters.ys': {'dims': [along]},
-        'variables.y': {'dims': ['assignment']},
-        'piecewise.curve': {'dims': ['assignment'], 'along': along, 'links': links},
-    }
-
-
 def test_an_alias_per_side_asks_for_every_pair():
     """The allocation of #1011: each side lists its own alias of `region`, so the two share no member."""
     model = {
@@ -534,23 +428,6 @@ def test_a_dimension_with_an_ordered_member_is_read_at_a_tuple():
     (atom,) = spec.program.variables['built'].where.atoms
     assert isinstance(atom, JoinedCondition)
     assert spec.program.variables['built'].where.dims == ('connection', 'period')
-
-
-#: Two dimensions with members that share `unit`, and entries over each and over the members.
-SPREAD: dict[str, Any] = varied(
-    MODEL,
-    **{
-        'dimensions.assignment': {'over': ['unit', 'period']},
-        'dimensions.side': {'alias': 'port'},
-        'dimensions.link': {'over': ['unit', 'side']},
-        'parameters.open': {'dims': ['connection'], 'dtype': 'bool'},
-        'parameters.limit': {'dims': ['connection']},
-        'variables.y': {'dims': ['assignment']},
-        'variables.x': {'dims': ['connection', 'period']},
-        'variables.w': {'dims': ['unit', 'port', 'snapshot']},
-        'variables.on_link': {'dims': ['link']},
-    },
-)
 
 
 @pytest.mark.parametrize(
@@ -698,25 +575,6 @@ def test_rename_reaches_the_members_and_the_implied_table():
 
 # --- the flat view: an entry over the members reads the dimension table by its members ---
 
-#: `flow` lists `unit` and `port` apart, and `connection` says which pairs exist.
-FLAT = raw_of("""
-dimensions:
-  unit: {}
-  port: {}
-  bus: {}
-  area: {}
-  snapshot: { dtype: int, ordered: true }
-  connection: { over: [unit, port], missing: absent }
-mappings:
-  connection: { bus: { dim: bus }, backup: { dim: bus, missing: absent } }
-  snapshot: { season: { dim: area } }
-parameters: { load: { dims: [bus, snapshot] }, cap: { dims: [bus] } }
-variables: { flow: { dims: [unit, port, snapshot], where: "connection[port, unit]", bounds: { lower: 0 } } }
-constraints:
-  balance: { dims: [bus, snapshot], expression: "sum(flow, over=[unit, port], by=connection[bus]) == load" }
-""")
-_PAIRS = ['unit', 'port', 'snapshot']
-
 
 def _flat_probe(expression: str, dims: list[str], **keys: Any) -> dict[str, Any]:
     return varied(FLAT, **{'constraints.probe': {'dims': dims, 'expression': expression, **keys}})
@@ -736,14 +594,14 @@ def _flat_probe(expression: str, dims: list[str], **keys: Any) -> dict[str, Any]
 )
 def test_a_test_of_the_tuples_names_every_member_and_its_rewrite_loads(where, fragment):
     with pytest.raises(LanguageError) as caught:
-        to_spec(_flat_probe('flow <= 1', _PAIRS, where=where))
+        to_spec(_flat_probe('flow <= 1', PAIRS, where=where))
     message = str(caught.value)
     assert fragment in message
     assert message.rstrip('".').endswith('connection[port, unit]'), (
         'the refusal ends in the test that names every member'
     )
     rewritten = where.replace(where.removeprefix('not '), 'connection[port, unit]')
-    assert to_spec(_flat_probe('flow <= 1', _PAIRS, where=rewritten)).program.constraints['probe'].where is not None
+    assert to_spec(_flat_probe('flow <= 1', PAIRS, where=rewritten)).program.constraints['probe'].where is not None
 
 
 @pytest.mark.parametrize(
@@ -784,7 +642,7 @@ LOOKUPS: dict[str, Any] = varied(
 
 
 _LOCAL = varied(
-    LOOKUPS, **{'constraints.limit': {'dims': _PAIRS, 'expression': 'flow <= at(tariff, by=connection[bus])'}}
+    LOOKUPS, **{'constraints.limit': {'dims': PAIRS, 'expression': 'flow <= at(tariff, by=connection[bus])'}}
 )
 
 
@@ -805,7 +663,7 @@ def _kinds(first: str, second: str) -> dict[str, Any]:
         'a': {'when': f'at({first}, by=connection[bus])', 'expression': 'flow'},
         'b': {'when': second, 'expression': '2 * flow'},
     }
-    return varied(LOOKUPS, **{'expressions.e': {'dims': _PAIRS, 'cases': cases, 'otherwise': '0'}})
+    return varied(LOOKUPS, **{'expressions.e': {'dims': PAIRS, 'cases': cases, 'otherwise': '0'}})
 
 
 def test_cases_that_both_admit_a_lookup_in_the_flat_view_are_refused():
