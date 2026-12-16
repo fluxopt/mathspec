@@ -20,6 +20,81 @@ contract:
     says: To add up over ['port'], write sum(flow, over=connection, by=connection[unit]).
     rewrite: { constraints.probe: { dims: [unit], expression: "sum(flow, over=connection, by=connection[unit]) >= 0" } }
   a-translation-with-no-edge: { patch: { variables.p.where: "shift(c, along=g, offset=1) <= k" }, says: shift() over an expression with no variable leaves the vacated positions with no value }
+  a-named-offset-is-integral: { spec: BASE, expression: "shift(p, along=snapshot, offset=cost, edge='wrap')", raises: SchemaError, says: "declared dtype: float" }
+  a-named-offset-is-not-negated-at-the-call: { spec: BASE, expression: "shift(p, along=snapshot, offset=-spinup, edge='wrap')", raises: SchemaError, says: negates a named offset }
+  a-named-offset-does-not-span-the-axis-it-steps-along:
+    spec: BASE
+    expression: shift(p, along=snapshot, offset=horizon, edge='wrap')
+    raises: DimensionError
+    says: Declare 'horizon' over dims without 'snapshot'
+  a-named-width-is-integral: { spec: BASE, expression: "sum_back(p, along=snapshot, window=cost)", raises: SchemaError, says: "declared dtype: float" }
+  a-named-width-does-not-span-the-summed-axis: { spec: BASE, expression: "sum_back(p, along=snapshot, window=horizon)", raises: DimensionError, says: sum_back(window=horizon) steps along 'snapshot' }
+  a-named-width-has-no-direction-to-negate: { spec: BASE, expression: "sum_back(p, along=snapshot, window=-spinup)", raises: SchemaError, says: A width has no sign }
+  a-named-offset-is-read-where-the-expression-has-a-coordinate:
+    spec: BASE
+    expression: shift(p, along=snapshot, offset=bus_lead, edge='wrap')
+    raises: DimensionError
+    says: varies over ['bus'], which the expression does not carry
+  a-shift-over-data-with-no-edge:
+    why: "A file accepted by one door and refused by the next is the bug these close (#193)."
+    spec: EDGES
+    patch: { constraints.k.expression: "p <= shift(cap, along=g, offset=1)" }
+    says: "leaves the vacated positions with no value"
+    raises: SchemaError
+  a-named-offset-with-no-edge:
+    why: "A file accepted by one door and refused by the next is the bug these close (#193)."
+    spec: EDGES
+    patch: { constraints.k.expression: "p <= shift(p, along=t, offset=lead)" }
+    says: "a named offset cannot leave its vacated positions absent yet"
+    raises: SchemaError
+  a-nonzero-edge-over-a-variable:
+    why: "A file accepted by one door and refused by the next is the bug these close (#193)."
+    spec: EDGES
+    patch: { constraints.k.expression: "p <= shift(p, along=t, offset=1, edge=2)" }
+    says: "over a variable only edge=0 is allowed"
+    raises: SchemaError
+  a-numeric-edge-on-a-window:
+    why: "A file accepted by one door and refused by the next is the bug these close (#193)."
+    spec: EDGES
+    patch: { constraints.k.expression: "p <= sum_back(p, along=t, window=2, edge=0)" }
+    says: "takes 'wrap' or nothing"
+    raises: SchemaError
+  a-fractional-amount:
+    why: "A file accepted by one door and refused by the next is the bug these close (#193)."
+    spec: EDGES
+    patch: { constraints.k.expression: "p <= shift(p, along=t, offset=1.5, edge='wrap')" }
+    says: "must be a whole number"
+    raises: SchemaError
+  "7": { spec: BASE, expression: "7", dims: [] }
+  "cost": { spec: BASE, expression: cost, dims: [generator] }
+  "p": { spec: BASE, expression: p, dims: [generator, snapshot] }
+  "-p": { spec: BASE, expression: -p, dims: [generator, snapshot] }
+  "p * cost": { spec: BASE, expression: p * cost, dims: [generator, snapshot] }
+  "sum(p)": { spec: BASE, expression: sum(p), dims: [] }
+  "sum(p * cost)": { spec: BASE, expression: sum(p * cost), dims: [] }
+  "sum(p, over=generator)": { spec: BASE, expression: "sum(p, over=generator)", dims: [snapshot] }
+  "sum(p * cost, over=generator)": { spec: BASE, expression: "sum(p * cost, over=generator)", dims: [snapshot] }
+  a-list-of-one-is-that-dim: { spec: BASE, expression: "sum(p, over=[generator])", dims: [snapshot] }
+  "sum(p, over=generator, by=generator[bus])": { spec: BASE, expression: "sum(p, over=generator, by=generator[bus])", dims: [bus, snapshot] }
+  "shift(p, along=snapshot, offset=1, edge='wrap')": { spec: BASE, expression: "shift(p, along=snapshot, offset=1, edge='wrap')", dims: [generator, snapshot] }
+  "shift(p, along=snapshot, offset=spinup, edge='wrap')": { spec: BASE, expression: "shift(p, along=snapshot, offset=spinup, edge='wrap')", dims: [generator, snapshot] }
+  "sum_back(p, along=snapshot, window=spinup)": { spec: BASE, expression: "sum_back(p, along=snapshot, window=spinup)", dims: [generator, snapshot] }
+  a-by-makes-an-offset-over-another-dim-readable-one-lag-per-group:
+    spec: BASE
+    expression: shift(p, along=snapshot, offset=bus_lead, edge='wrap', within=snapshot[bus])
+    dims: [generator, snapshot]
+  a-by-makes-a-width-over-another-dim-readable-one-window-per-group: { spec: BASE, expression: "sum_back(p, along=snapshot, window=bus_lead, within=snapshot[bus])", dims: [generator, snapshot] }
+  a-scalar-broadcasts: { spec: BASE, expression: p + 1, dims: [generator, snapshot] }
+  the-same-table-read-along-its-other-key: { spec: BASE, expression: "sum(p, over=snapshot, by=gen_zone[zone])", dims: [generator, zone] }
+  a-window-grouped-by-both-value-columns-named: { spec: BASE, expression: "sum_back(p, along=generator, window=2, within=generator[gen_bz_bus, zone])", dims: [generator, snapshot] }
+  a-to-list-lands-on-a-product-from-one-table: { spec: BASE, expression: "sum(p, over=generator, by=generator[gen_bz_bus, zone])", dims: [bus, snapshot, zone] }
+  a-from-list-reads-two-value-columns-at-once: { spec: BASE, expression: "at(bz, by=generator[gen_bz_bus, zone])", dims: [generator] }
+  a-value-column-not-named-is-not-read: { spec: BASE, expression: "sum(p, over=generator, by=generator[gen_bz_bus])", dims: [bus, snapshot] }
+  a-map-into-its-own-dimension-keeps-the-frame: { spec: BASE, expression: "sum(p, over=snapshot, by=snapshot[rep])", dims: [generator, snapshot] }
+  a-plain-sum-over-a-list: { spec: BASE, expression: "sum(p, over=[generator, snapshot])", dims: [] }
+  a-number-other-than-zero-over-a-variable:
+    patch: { parameters.d: { dims: [h] }, constraints.cap: { dims: [g], expression: "p + at(r, by=g[h], missing=2) <= 1" } }
+    says: at(missing=2) reads a variable, and over a variable only missing=0 is allowed. Write missing=0, and add the constant to the expression.
 refusals:
   a-typo-of-a-real-keyword-is-the-signature-not-advice-about-its-value:
     patch: { objective: { expression: "sum(shift(p, along=g, offset=1, egde='wrap'))" } }
@@ -59,9 +134,6 @@ refusals:
   a-value-at-a-label-on-a-label:
     patch: { dimensions.h.one_of: [north, south], parameters.c.missing: { by: "g[h]", fill: { north: 0, south: -1 }, otherwise: 1 }, parameters.c.dtype: str }
     says: "parameters.c: missing: 0 under fill: north on a str parameter, which takes refused or absent. A label has no value to fill."
-  a-number-other-than-zero-over-a-variable:
-    patch: { parameters.d: { dims: [h] }, constraints.cap: { dims: [g], expression: "p + at(r, by=g[h], missing=2) <= 1" } }
-    says: at(missing=2) reads a variable, and over a variable only missing=0 is allowed. Write missing=0, and add the constant to the expression.
   an-operator-other-than-at:
     patch: { parameters.d: { dims: [h] }, constraints.cap: { dims: [g], expression: "p <= sum(d, missing=0, over=h)" } }
     says: sum() expects sum(<expr>), sum(<expr>, over=<dim>)
@@ -93,6 +165,24 @@ refusals:
   a-lookup-compared-through-a-named-expression:
     patch: { parameters.d: { dims: [h] }, constraints.cap: { dims: [g], expression: p <= 1, where: e > 0 }, expressions: { e: "at(d, by=g[h], missing=5)" } }
     says: at(missing=5) is in a condition, and a lookup in a condition does not take 'missing='. The comparison is false where the lookup reads nothing. Leave missing= out.
+  a-zero-window:
+    why: "A negative literal once slipped past the load-time test (#222)."
+    spec: EDGES
+    patch: { constraints.k.expression: "p <= sum_back(p, along=t, window=0)" }
+    says: "at least 1"
+    raises: SchemaError
+  a-fractional-window:
+    why: "A negative literal once slipped past the load-time test (#222)."
+    spec: EDGES
+    patch: { constraints.k.expression: "p <= sum_back(p, along=t, window=1.5)" }
+    says: "at least 1"
+    raises: SchemaError
+  a-negative-window:
+    why: "A negative literal once slipped past the load-time test (#222)."
+    spec: EDGES
+    patch: { constraints.k.expression: "p <= sum_back(p, along=t, window=-2)" }
+    says: "at least 1"
+    raises: SchemaError
 edge:
   count-in-capitals: { why: "`COUNT(flag, over=g) >= 2` is refused as `SUM(...)` and `POSITION(...)` are (#1055).", where: "COUNT(flag, over=g) >= 2", says: Unknown operator 'COUNT' }
   count-capitalised: { why: "`COUNT(flag, over=g) >= 2` is refused as `SUM(...)` and `POSITION(...)` are (#1055).", where: "Count(flag, over=g) >= 2", says: Unknown operator 'Count' }
@@ -103,3 +193,7 @@ edge:
   position-in-capitals: { why: "`COUNT(flag, over=g) >= 2` is refused as `SUM(...)` and `POSITION(...)` are (#1055).", where: POSITION(g) == 0, says: Unknown operator 'POSITION' }
   two-counts-under-or: { where: "count(c > 0, over=g) == 0 OR count(c < 0, over=g) == 0" }
   a-count-over-a-list: { where: "count(q, over=[g, h]) >= 1" }
+  a-zero-step-vacates-nothing-and-needs-no-edge:
+    why: "`shift(x, offset=0)` reaches every coordinate from itself."
+    spec: EDGES
+    patch: { constraints.k.expression: "p <= shift(cap, along=g, offset=0)" }

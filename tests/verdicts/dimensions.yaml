@@ -327,21 +327,6 @@ refusals:
     raises: DimensionError
     says: sum(by=generator[bus]) joins on ['generator'] to sum it away
   shift-requires-the-dim: { spec: BASE, expression: "shift(cost, along=snapshot, offset=1, edge='wrap')", raises: DimensionError, says: shift(along=snapshot) but the expression has only the dims }
-  a-named-offset-is-integral-58: { spec: BASE, expression: "shift(p, along=snapshot, offset=cost, edge='wrap')", raises: SchemaError, says: "declared dtype: float" }
-  a-named-offset-does-not-span-the-axis-it-steps-along:
-    spec: BASE
-    expression: shift(p, along=snapshot, offset=horizon, edge='wrap')
-    raises: DimensionError
-    says: Declare 'horizon' over dims without 'snapshot'
-  a-named-width-is-integral: { spec: BASE, expression: "sum_back(p, along=snapshot, window=cost)", raises: SchemaError, says: "declared dtype: float" }
-  a-named-width-does-not-span-the-summed-axis: { spec: BASE, expression: "sum_back(p, along=snapshot, window=horizon)", raises: DimensionError, says: sum_back(window=horizon) steps along 'snapshot' }
-  a-named-offset-is-not-negated-at-the-call-62: { spec: BASE, expression: "shift(p, along=snapshot, offset=-spinup, edge='wrap')", raises: SchemaError, says: negates a named offset }
-  a-named-width-has-no-direction-to-negate: { spec: BASE, expression: "sum_back(p, along=snapshot, window=-spinup)", raises: SchemaError, says: A width has no sign }
-  a-named-offset-is-read-where-the-expression-has-a-coordinate:
-    spec: BASE
-    expression: shift(p, along=snapshot, offset=bus_lead, edge='wrap')
-    raises: DimensionError
-    says: varies over ['bus'], which the expression does not carry
   dims-dim-the-equation-never-uses:
     spec: BASE
     patch: { constraints.unused: { dims: [snapshot, generator, bus], expression: p <= p_max } }
@@ -780,81 +765,6 @@ refusals:
     says: steps along a dimension the condition does not read
     unsaid: not declared ordered
 edge:
-  "7": { spec: BASE, expression: "7", dims: [] }
-  "cost": { spec: BASE, expression: cost, dims: [generator] }
-  "p": { spec: BASE, expression: p, dims: [generator, snapshot] }
-  "-p": { spec: BASE, expression: -p, dims: [generator, snapshot] }
-  "p * cost": { spec: BASE, expression: p * cost, dims: [generator, snapshot] }
-  "sum(p)": { spec: BASE, expression: sum(p), dims: [] }
-  "sum(p * cost)": { spec: BASE, expression: sum(p * cost), dims: [] }
-  "sum(p, over=generator)": { spec: BASE, expression: "sum(p, over=generator)", dims: [snapshot] }
-  "sum(p * cost, over=generator)": { spec: BASE, expression: "sum(p * cost, over=generator)", dims: [snapshot] }
-  a-list-of-one-is-that-dim: { spec: BASE, expression: "sum(p, over=[generator])", dims: [snapshot] }
-  "sum(p, over=generator, by=generator[bus])": { spec: BASE, expression: "sum(p, over=generator, by=generator[bus])", dims: [bus, snapshot] }
-  "shift(p, along=snapshot, offset=1, edge='wrap')": { spec: BASE, expression: "shift(p, along=snapshot, offset=1, edge='wrap')", dims: [generator, snapshot] }
-  "shift(p, along=snapshot, offset=spinup, edge='wrap')": { spec: BASE, expression: "shift(p, along=snapshot, offset=spinup, edge='wrap')", dims: [generator, snapshot] }
-  "sum_back(p, along=snapshot, window=spinup)": { spec: BASE, expression: "sum_back(p, along=snapshot, window=spinup)", dims: [generator, snapshot] }
-  a-by-makes-an-offset-over-another-dim-readable-one-lag-per-group:
-    spec: BASE
-    expression: shift(p, along=snapshot, offset=bus_lead, edge='wrap', within=snapshot[bus])
-    dims: [generator, snapshot]
-  a-by-makes-a-width-over-another-dim-readable-one-window-per-group: { spec: BASE, expression: "sum_back(p, along=snapshot, window=bus_lead, within=snapshot[bus])", dims: [generator, snapshot] }
-  a-scalar-broadcasts: { spec: BASE, expression: p + 1, dims: [generator, snapshot] }
-  the-same-table-read-along-its-other-key: { spec: BASE, expression: "sum(p, over=snapshot, by=gen_zone[zone])", dims: [generator, zone] }
-  a-window-grouped-by-both-value-columns-named: { spec: BASE, expression: "sum_back(p, along=generator, window=2, within=generator[gen_bz_bus, zone])", dims: [generator, snapshot] }
-  a-to-list-lands-on-a-product-from-one-table: { spec: BASE, expression: "sum(p, over=generator, by=generator[gen_bz_bus, zone])", dims: [bus, snapshot, zone] }
-  a-from-list-reads-two-value-columns-at-once: { spec: BASE, expression: "at(bz, by=generator[gen_bz_bus, zone])", dims: [generator] }
-  a-value-column-not-named-is-not-read: { spec: BASE, expression: "sum(p, over=generator, by=generator[gen_bz_bus])", dims: [bus, snapshot] }
-  a-map-into-its-own-dimension-keeps-the-frame: { spec: BASE, expression: "sum(p, over=snapshot, by=snapshot[rep])", dims: [generator, snapshot] }
-  a-plain-sum-over-a-list: { spec: BASE, expression: "sum(p, over=[generator, snapshot])", dims: [] }
-  a-shift-over-data-with-no-edge:
-    why: "A file accepted by one door and refused by the next is the bug these close (#193)."
-    spec: EDGES
-    patch: { constraints.k.expression: "p <= shift(cap, along=g, offset=1)" }
-    says: "leaves the vacated positions with no value"
-    raises: SchemaError
-  a-named-offset-with-no-edge:
-    why: "A file accepted by one door and refused by the next is the bug these close (#193)."
-    spec: EDGES
-    patch: { constraints.k.expression: "p <= shift(p, along=t, offset=lead)" }
-    says: "a named offset cannot leave its vacated positions absent yet"
-    raises: SchemaError
-  a-nonzero-edge-over-a-variable:
-    why: "A file accepted by one door and refused by the next is the bug these close (#193)."
-    spec: EDGES
-    patch: { constraints.k.expression: "p <= shift(p, along=t, offset=1, edge=2)" }
-    says: "over a variable only edge=0 is allowed"
-    raises: SchemaError
-  a-numeric-edge-on-a-window:
-    why: "A file accepted by one door and refused by the next is the bug these close (#193)."
-    spec: EDGES
-    patch: { constraints.k.expression: "p <= sum_back(p, along=t, window=2, edge=0)" }
-    says: "takes 'wrap' or nothing"
-    raises: SchemaError
-  a-fractional-amount:
-    why: "A file accepted by one door and refused by the next is the bug these close (#193)."
-    spec: EDGES
-    patch: { constraints.k.expression: "p <= shift(p, along=t, offset=1.5, edge='wrap')" }
-    says: "must be a whole number"
-    raises: SchemaError
-  a-zero-window:
-    why: "A negative literal once slipped past the load-time test (#222)."
-    spec: EDGES
-    patch: { constraints.k.expression: "p <= sum_back(p, along=t, window=0)" }
-    says: "at least 1"
-    raises: SchemaError
-  a-fractional-window:
-    why: "A negative literal once slipped past the load-time test (#222)."
-    spec: EDGES
-    patch: { constraints.k.expression: "p <= sum_back(p, along=t, window=1.5)" }
-    says: "at least 1"
-    raises: SchemaError
-  a-negative-window:
-    why: "A negative literal once slipped past the load-time test (#222)."
-    spec: EDGES
-    patch: { constraints.k.expression: "p <= sum_back(p, along=t, window=-2)" }
-    says: "at least 1"
-    raises: SchemaError
   a-name-the-operand-does-not-declare-is-reported-rather-than-walked-under-a-count:
     why: The operand is asked for its dims, and a walk over an unresolved node asserts rather than refusing (#590).
     where: count(nope, over=g) >= 2
@@ -930,10 +840,6 @@ edge:
     why: A dimension that lists its labels under one_of refuses a condition naming another (#519).
     patch: { dimensions.h: { one_of: [north, south] }, variables.p.where: "g[h] != 'west'" }
     says: ["'west' is not a label of 'h', which allows only ['north', 'south']", add 'west' to the one_of of 'h']
-  a-zero-step-vacates-nothing-and-needs-no-edge:
-    why: "`shift(x, offset=0)` reaches every coordinate from itself."
-    spec: EDGES
-    patch: { constraints.k.expression: "p <= shift(cap, along=g, offset=0)" }
   a-label-in-one-of-is-admitted-a-dimension: { patch: { dimensions.h: { one_of: [north, south] }, variables.r.where: h == 'north' } }
   a-mapping-column: { patch: { dimensions.h: { one_of: [north, south] }, variables.p.where: "g[h] != south" } }
   a-type-1-set-reads-no-order: { spec: UNORDERED, patch: { sos.s: { variable: z, along: bp, type: 1 } } }
