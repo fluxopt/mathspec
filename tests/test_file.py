@@ -14,9 +14,9 @@ from pydantic import ValidationError
 
 import mathspec._yaml as _yaml_module
 from mathspec import to_spec
-from mathspec._yaml import read_yaml
+from mathspec._yaml import parse_yaml, read_yaml
 from mathspec.errors import SchemaError
-from tests.fixtures import DISPATCH_MODEL, raw_of, small_spec
+from tests.fixtures import DISPATCH_MODEL, OPERATOR_PROBES, raw_of, small_spec, varied
 
 #: Every kind of thing a spec holds: an entry, a field two levels down, a list,
 #: a section, the given sections, the cases of an expression, and a mapping
@@ -159,6 +159,14 @@ class TestRefusals:
 
         assert _yaml_module._StrictLoader.__mro__[1] is yaml.CSafeLoader, 'the module is left as the suite found it'
 
+    @pytest.mark.parametrize(
+        'text', [pytest.param('- a\n- b\n', id='a-sequence'), pytest.param('just a string\n', id='a-scalar')]
+    )
+    def test_a_non_mapping_document_is_a_load_error(self, tmp_path, text):
+        """Otherwise `Spec(**raw)` raises a bare TypeError about `**`."""
+        with pytest.raises(SchemaError, match='not a mapping of sections'):
+            to_spec(_write(tmp_path, text))
+
 
 class TestEdgeCases:
     def test_an_entry_reads_back_as_the_form_it_was_written_in(self):
@@ -215,3 +223,84 @@ class TestEdgeCases:
     def test_an_empty_file_is_an_empty_model(self, tmp_path):
         assert read_yaml(_write(tmp_path, '')) == {}, 'no document is an empty mapping rather than None'
         assert read_yaml(_write(tmp_path, '# only a comment\n')) == {}, 'and so is a document of comments alone'
+
+    @pytest.mark.parametrize('top', [pytest.param({}, id='absent'), pytest.param({'version': 0}, id='zero')])
+    def test_absent_and_zero_are_the_unstable_surface(self, top):
+        assert small_spec(**top).version == 0
+
+    def test_the_version_gates_no_behaviour(self):
+        """Two files differing only in a declared supported version build the same model."""
+        assert small_spec().model_dump(exclude={'version'}) == small_spec(version=0).model_dump(exclude={'version'})
+
+    def test_a_loaded_model_passes_through_as_itself(self):
+        model = to_spec(DISPATCH_MODEL)
+        assert to_spec(model) is model
+
+    @pytest.mark.parametrize('name', ['m.yaml', 'dispatch', 'model.yaml.j2'], ids=str)
+    def test_a_string_without_a_newline_is_read_as_a_file_whatever_it_is_called(self, tmp_path, name):
+        path = tmp_path / name
+        path.write_text(to_spec(DISPATCH_MODEL).to_yaml())
+        assert to_spec(str(path)).to_dict() == to_spec(path).to_dict()
+
+    def test_a_string_with_a_newline_is_read_as_the_yaml_itself(self):
+        model = to_spec(DISPATCH_MODEL)
+        assert to_spec(model.to_yaml()) == model
+
+    @pytest.mark.parametrize('probe', OPERATOR_PROBES, ids=[p.stem for p in OPERATOR_PROBES])
+    def test_to_dict_reproduces_the_model(self, probe):
+        model = to_spec(probe)
+        assert to_spec(model.to_dict()) == model
+
+    def test_to_yaml_reproduces_the_model(self):
+        model = to_spec(DISPATCH_MODEL)
+        assert to_spec(parse_yaml(model.to_yaml())) == model
+
+    def test_an_empty_section_is_not_written(self):
+        written = to_spec(DISPATCH_MODEL).to_yaml()
+        assert 'sos' not in written and 'macros' not in written, 'a section declaring nothing says nothing'
+
+    def test_an_empty_kind_under_given_is_not_written(self):
+        """`given: {parameters: {}}` was written back, though an empty section says nothing."""
+        written = to_spec(varied(DISPATCH_MODEL, **{'given.parameters': {}})).to_dict()
+        assert 'given' not in written, 'a kind of given entry that declares nothing is not written'
+
+    def test_an_entry_whose_only_field_is_null_still_declares_it(self):
+        """`g: {description: null}` wrote back as nothing, so the written file named a dimension it did not declare."""
+        spec = to_spec({'dimensions': {'g': {'description': None}}, 'parameters': {'p': {'dims': ['g']}}})
+        assert spec.to_dict()['dimensions'] == {'g': {}}, 'the null goes and the entry stays'
+        assert to_spec(spec.to_dict()) == spec
+
+    def test_only_true_and_false_are_booleans(self, tmp_path):
+        """YAML 1.1 resolved these to bools, so the entry the file names is not the one that reaches the schema — ``no`` is Norway."""
+        path = _write(tmp_path, _BOOLISH_DIMS)
+
+        assert list(read_yaml(path)['dimensions']) == _BOOLISH, 'every boolish word is a str key, in file order'
+
+    def test_real_booleans_still_parse(self, tmp_path):
+        """The narrowed resolver keeps 1.2's `true`/`false` as booleans, not labels."""
+        path = _write(tmp_path, 'flags:\n  a: true\n  b: false\n')
+
+        assert read_yaml(path)['flags'] == {'a': True, 'b': False}, 'the two spellings YAML 1.2 keeps are still bools'
+
+    def test_the_loader_yields_plain_types(self, tmp_path):
+        """No loader wrapper may reach the schema or the AST."""
+        raw = read_yaml(_write(tmp_path, MODEL))
+        assert type(raw) is dict
+
+        spec = to_spec(raw)
+        assert all(type(name) is str for name in spec.dimensions), 'an entry is keyed by a plain str'
+        assert type(spec.variables['p'].dims) is tuple, (
+            'a list in the file is a tuple once loaded, so nothing appends to it'
+        )
+        assert all(type(d) is str for d in spec.variables['p'].dims)
+
+    def test_a_merge_key_override_is_not_a_duplicate(self, tmp_path):
+        """`<<:` then a key of the same name is an override — the point of merging."""
+        path = _write(
+            tmp_path,
+            'defaults: &d\n  dims: [generator]\n'
+            'dimensions:\n  generator: {dtype: str}\n'
+            'variables:\n  p:\n    <<: *d\n    dims: [generator]\n',
+        )
+
+        assert read_yaml(path)['variables']['p']['dims'] == ['generator'], 'the explicit key wins over the merged one'
