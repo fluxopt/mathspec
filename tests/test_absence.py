@@ -27,8 +27,6 @@ class TestContract:
         assert 'cal(A)' in row or 'mathcal{A}' in row, 'the legend row names the set of pairs the mask reads'
         assert row.index('only where') < row.index('where the data has no row'), 'the mask comes before the fill'
 
-
-class TestEdgeCases:
     @pytest.mark.parametrize(
         ('dtype', 'written', 'read'),
         [
@@ -45,6 +43,22 @@ class TestEdgeCases:
         spec = to_spec(varied(SMALL_MODEL, **{'parameters.c': declared}))
         assert spec.program.parameters['c'].missing == read
 
+    @pytest.mark.parametrize(
+        'declared',
+        [
+            pytest.param({'missing': 3}, id='a-number-on-a-continuous-variable'),
+            pytest.param({'domain': 'binary', 'missing': 1}, id='one-on-a-binary-variable'),
+            pytest.param({'domain': 'integer', 'missing': 2.0}, id='a-whole-float-on-an-integer-variable'),
+            pytest.param({'bounds': {'lower': 0, 'upper': 10}, 'missing': 10}, id='on-a-literal-bound'),
+            pytest.param({'bounds': {'upper': 'c'}, 'missing': 1e6}, id='a-parameter-bound-is-data'),
+        ],
+    )
+    def test_a_variable_missing_inside_what_the_variable_takes_loads(self, declared):
+        spec = to_spec(varied(SMALL_MODEL, **{'variables.p': {'dims': ['g'], 'where': 'c', **declared}}))
+        assert spec.program.variables['p'].missing == declared['missing']
+
+
+class TestEdgeCases:
     @pytest.mark.parametrize(
         ('patch', 'read'),
         [
@@ -74,20 +88,6 @@ class TestEdgeCases:
         assert spec.program.parameters['w'].missing == read
         for fmt in FORMATS:
             assert f'{read.by}[{read.column}]' in typeset(spec, fmt), f'the {fmt} legend names the column read'
-
-    @pytest.mark.parametrize(
-        'declared',
-        [
-            pytest.param({'missing': 3}, id='a-number-on-a-continuous-variable'),
-            pytest.param({'domain': 'binary', 'missing': 1}, id='one-on-a-binary-variable'),
-            pytest.param({'domain': 'integer', 'missing': 2.0}, id='a-whole-float-on-an-integer-variable'),
-            pytest.param({'bounds': {'lower': 0, 'upper': 10}, 'missing': 10}, id='on-a-literal-bound'),
-            pytest.param({'bounds': {'upper': 'c'}, 'missing': 1e6}, id='a-parameter-bound-is-data'),
-        ],
-    )
-    def test_a_variable_missing_inside_what_the_variable_takes_loads(self, declared):
-        spec = to_spec(varied(SMALL_MODEL, **{'variables.p': {'dims': ['g'], 'where': 'c', **declared}}))
-        assert spec.program.variables['p'].missing == declared['missing']
 
     @pytest.mark.parametrize(
         'patch',
