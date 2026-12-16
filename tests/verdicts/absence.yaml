@@ -1,0 +1,129 @@
+# SPDX-FileCopyrightText: mathspec Contributors
+#
+# SPDX-License-Identifier: MIT
+
+contract:
+  zero-without-a-mask: { patch: { variables.p.missing: 0 }, says: "missing: 0 needs a `where:`" }
+  a-variable-missing-outside-what-the-variable-takes-is-refused-binary:
+    patch: { variables.p.where: c, variables.p.domain: binary, variables.p.missing: 2 }
+    says: "missing: 2 on a binary variable, which takes 0 or 1"
+  a-variable-missing-outside-what-the-variable-takes-is-refused-integer:
+    patch: { variables.p.where: c, variables.p.domain: integer, variables.p.missing: 1.5 }
+    says: "missing: 1.5 on an integer variable, which takes an integer"
+  a-divisor-that-reads-a-missing-row-as-zero-is-refused-in-a-named-expression:
+    patch: { parameters.c.missing: 0, expressions: { share: p / c } }
+    says: ["contains 'c', which is declared missing: 0, so a missing row of 'c' makes the divisor 0", "Declare missing: refused, absent, or a value other than 0"]
+  a-divisor-that-reads-a-missing-row-as-zero-is-refused-negated:
+    patch: { parameters.c.missing: 0, constraints.cap: { dims: [g], expression: p / (-c) <= 1 } }
+    says: ["contains 'c', which is declared missing: 0, so a missing row of 'c' makes the divisor 0", "Declare missing: refused, absent, or a value other than 0"]
+  a-divisor-that-reads-a-missing-row-as-zero-is-refused-a-factor:
+    patch: { parameters.c.missing: 0, constraints.cap: { dims: [g], expression: p / (2 * c) <= 1 } }
+    says: ["contains 'c', which is declared missing: 0, so a missing row of 'c' makes the divisor 0", "Declare missing: refused, absent, or a value other than 0"]
+  a-divisor-that-reads-a-missing-row-as-zero-is-refused-a-numerator:
+    patch: { parameters.c.missing: 0, constraints.cap: { dims: [g], expression: p / (c / 2) <= 1 } }
+    says: ["contains 'c', which is declared missing: 0, so a missing row of 'c' makes the divisor 0", "Declare missing: refused, absent, or a value other than 0"]
+  a-divisor-that-reads-a-missing-row-as-zero-is-refused-a-base:
+    patch: { parameters.c.missing: 0, constraints.cap: { dims: [g], expression: p / (c ** 2) <= 1 } }
+    says: ["contains 'c', which is declared missing: 0, so a missing row of 'c' makes the divisor 0", "Declare missing: refused, absent, or a value other than 0"]
+  a-divisor-that-reads-a-missing-row-as-zero-is-refused-every-addend:
+    patch: { parameters.c.missing: 0, constraints.cap: { dims: [g], expression: p / (c + c) <= 1 } }
+    says: ["contains 'c', which is declared missing: 0, so a missing row of 'c' makes the divisor 0", "Declare missing: refused, absent, or a value other than 0"]
+  a-divisor-that-reads-a-missing-row-as-zero-is-refused-summed:
+    patch: { parameters.c.missing: 0, constraints.cap: { dims: [g], expression: "p / sum(c, over=g) <= 1" } }
+    says: ["contains 'c', which is declared missing: 0, so a missing row of 'c' makes the divisor 0", "Declare missing: refused, absent, or a value other than 0"]
+  a-divisor-that-reads-a-missing-row-as-zero-is-refused-shifted:
+    patch: { parameters.c.missing: 0, constraints.cap: { dims: [g], expression: "p / shift(c, along=g, offset=1, edge='wrap') <= 1" } }
+    says: ["contains 'c', which is declared missing: 0, so a missing row of 'c' makes the divisor 0", "Declare missing: refused, absent, or a value other than 0"]
+  through-a-named-expression:
+    patch: { parameters.c.missing: 0, expressions: { e: c }, constraints.cap: { dims: [g], expression: p / e <= 1 } }
+    says: ["contains 'c', which is declared missing: 0, so a missing row of 'c' makes the divisor 0", "Declare missing: refused, absent, or a value other than 0"]
+  a-divisor-that-reads-a-missing-row-as-zero-is-refused-in-a-case:
+    patch: { parameters.c.missing: 0, expressions.e: { dims: [g], cases: { "on": { when: flag, expression: c } }, otherwise: "1" }, constraints.cap: { dims: [g], expression: p / e <= 1 } }
+    says: ["contains 'c', which is declared missing: 0, so a missing row of 'c' makes the divisor 0", "Declare missing: refused, absent, or a value other than 0"]
+  looked-up-in-every-addend:
+    patch: { parameters.c.missing: 0, parameters.d: { dims: [h], missing: 0 }, expressions: { e: "c + at(d, by=g[h])" }, constraints.cap: { dims: [g], expression: p / e <= 1 } }
+    says: ["contains 'c', which is declared missing: 0, so a missing row of 'c' makes the divisor 0", "Declare missing: refused, absent, or a value other than 0"]
+  a-guard-that-admits-zero:
+    patch: { parameters.c.missing: 0, constraints.cap: { dims: [g], where: c >= 0, expression: p / c <= 1 } }
+    says: "contains 'c', which is declared missing: 0, so a missing row of 'c' makes the divisor 0"
+  a-guard-under-an-or:
+    patch: { parameters.c.missing: 0, constraints.cap: { dims: [g], where: flag OR c > 0, expression: p / c <= 1 } }
+    says: "contains 'c', which is declared missing: 0, so a missing row of 'c' makes the divisor 0"
+  a-guard-that-leaves-a-missing-row-in-does-not-spare-the-divisor-a-negated-guard:
+    patch: { parameters.c.missing: 0, constraints.cap: { dims: [g], where: NOT (c > 0), expression: p / c <= 1 } }
+    says: "contains 'c', which is declared missing: 0, so a missing row of 'c' makes the divisor 0"
+  a-guard-at-another-coordinate:
+    patch: { parameters.c.missing: 0, constraints.cap: { dims: [g], where: c > 0, expression: "p / shift(c, along=g, offset=1, edge='wrap') <= 1" } }
+    says: "contains 'c', which is declared missing: 0, so a missing row of 'c' makes the divisor 0"
+  a-guard-outside-a-shift:
+    patch: { parameters.c.missing: 0, constraints.cap: { dims: [g], where: c > 0, expression: "shift(p / c, along=g, offset=1, edge='wrap') <= 1" } }
+    says: "contains 'c', which is declared missing: 0, so a missing row of 'c' makes the divisor 0"
+  a-quotient-in-a-where:
+    patch: { parameters.c.missing: 0, constraints.cap: { dims: [g], where: k / c > 1, expression: p <= 1 } }
+    says: "contains 'c', which is declared missing: 0, so a missing row of 'c' makes the divisor 0"
+  a-guard-on-another-parameter:
+    patch: { parameters.c.missing: 0, constraints.cap: { dims: [], where: k > 0, expression: "sum(p / c, over=g) <= 1" } }
+    says: "contains 'c', which is declared missing: 0, so a missing row of 'c' makes the divisor 0"
+  a-mask-at-another-coordinate:
+    patch: { parameters.c.missing: 0, variables.y: { dims: [g], where: c > 0 }, constraints.cap: { dims: [], expression: "sum(shift(y, along=g, offset=1, edge='wrap') / c, over=g) <= 1" } }
+    says: "contains 'c', which is declared missing: 0, so a missing row of 'c' makes the divisor 0"
+  a-mask-on-another-term:
+    patch: { parameters.c.missing: 0, variables.y: { dims: [g], where: c > 0 }, constraints.cap: { dims: [], expression: "sum(y + p / c, over=g) <= 1" } }
+    says: "contains 'c', which is declared missing: 0, so a missing row of 'c' makes the divisor 0"
+  a-mask-of-a-variable-that-reads-a-number-outside-it:
+    patch: { parameters.c.missing: 0, variables.y: { dims: [g], where: c > 0, missing: 1 }, constraints.cap: { dims: [], expression: "sum(y / c, over=g) <= 1" } }
+    says: "contains 'c', which is declared missing: 0, so a missing row of 'c' makes the divisor 0"
+  a-divisor-under-a-masked-numerator-loads: { patch: { parameters.c.missing: 0, variables.y: { dims: [g], where: c > 0 }, constraints.cap: { dims: [], expression: "sum(y / c, over=g) <= 1" } } }
+  a-divisor-beside-a-masked-factor-loads: { patch: { parameters.c.missing: 0, variables.y: { dims: [g], where: c > 0 }, constraints.cap: { dims: [], expression: "sum(k / c * y, over=g) <= 1" } } }
+  a-divisor-that-reads-a-missing-row-as-zero-is-refused-a-constraint:
+    patch: { parameters.c.missing: 0, constraints.cap: { dims: [g], expression: p / c <= 1 } }
+    says: ["contains 'c', which is declared missing: 0, so a missing row of 'c' makes the divisor 0", "Declare missing: refused, absent, or a value other than 0"]
+  a-variable-missing-that-reads-data-is-refused-refused:
+    patch: { variables.p.where: c, variables.p.missing: refused }
+    says: "missing: refused on a variable, which takes absent or a finite number"
+  a-variable-missing-that-reads-data-is-refused-a-flag: { patch: { variables.p.where: c, variables.p.missing: false }, says: "missing: false on a variable, which takes absent or a finite number" }
+  a-variable-missing-that-reads-data-is-refused-an-infinity: { patch: { variables.p.where: c, variables.p.missing: .inf }, says: "missing: inf on a variable, which takes absent or a finite number" }
+  a-variable-missing-that-reads-data-is-refused-null: { patch: { variables.p.where: c, variables.p.missing: null }, says: "missing: null on a variable says nothing" }
+refusals:
+  an-unknown-name-in-a-where-used-to-evaluate-to-false: { patch: { constraints.cap: { dims: [g], where: not_a_param > 0, expression: p <= c } }, says: "'not_a_param' not found" }
+  a-bound-or-where-cannot-name-an-expression-bound: { patch: { variables.p.bounds: { lower: bad }, expressions: { bad: c / sum(p) } }, says: "'bad' is not a declared parameter" }
+  a-list-where-one-dimension-steps:
+    patch: { objective: { expression: "shift(p, along=[snapshot, generator], offset=1)" } }
+    says: shift(along=...) is not a name. Write the name of a declared dimension
+  a-mask-naming-its-own-variable: { patch: { variables.p.where: p }, says: tests itself in its own where }
+  where-two-tables-with-different-keys:
+    patch: { dimensions.z: {}, dimensions.lz: { over: [g, z], missing: refused }, mappings.lz.other: { dim: h }, variables.q.where: "g[h] != lz[other]" }
+    says: compares columns of dimension tables keyed over different dimensions
+  where-a-bare-int-parameter-under-refused:
+    patch: { parameters.n: { dims: [g], dtype: int }, variables.p.where: n }
+    says: ["'n' is declared dtype: int, and missing: refuses every missing row", "Declare `missing: absent` or a value, or compare the value"]
+  where-a-bare-str-parameter-under-refused:
+    patch: { variables.p.where: tag }
+    says: ["'tag' is declared dtype: str, and missing: refuses every missing row", "Declare `missing: absent`, or compare the label"]
+  where-a-shifted-condition-along-a-parameter:
+    patch: { variables.p.where: "shift(flag, along=c, offset=1)" }
+    says: ["shift(<condition>, along=) is not a declared dimension", Name a declared dimension]
+  an-arm-the-data-cannot-decide-is-refused-admits-no-row:
+    spec: CASED_BASE
+    patch: { expressions.headroom: { dims: [snapshot, generator], cases: { opening: { when: "False", expression: p_max } }, otherwise: 0 } }
+    says: this arm never applies
+    raises: SchemaError
+  a-mask-over-a-dimension-the-parameter-lacks: { patch: { parameters.k.where: flag }, says: "Parameter 'k': where-parameter 'flag' reads dims ['g'] outside the declared dims []" }
+  a-divisor-filled-with-zero:
+    patch: { parameters.d: { dims: [h] }, constraints.cap: { dims: [g], expression: "p / at(d, by=g[h], missing=0) <= 1" } }
+    says: the divisor is 0 where the at(missing=0) through 'g' reads nothing. Leave missing= out, so the row drops there, or write a value other than 0.
+  a-variable-missing-is-not-blamed-for-a-where-that-failed-to-load: { patch: { variables.p.where: 3, variables.p.missing: 0 }, unsaid: "needs a `where:`" }
+  a-divisor-that-a-fill-reads-as-zero-is-refused-a-label:
+    patch: { dimensions.h.one_of: [north, south], parameters.c.missing: { by: "g[h]", fill: { north: 0, south: -1 }, otherwise: 1 }, constraints.cap: { dims: [g], expression: p / c <= 1 } }
+    says: 'Constraint ''cap'': the divisor contains ''c'', whose missing: reads 0 under fill: north, so a missing row of ''c'' there makes the divisor 0. Change the reading to refused, absent, or a value other than 0, or guard the quotient with a where such as "c > 0".'
+edge:
+  a-given-expression-in-a-where-is-named-as-one-on-the-left:
+    why: The refusal called a given expression a variable (#803).
+    patch: { variables.p.where: e > 0, given.expressions.e: { dims: [g] } }
+    says: [given expression 'e', may hold a variable]
+    unsaid: [variable 'e', names a variable]
+  a-given-expression-in-a-where-is-named-as-one-on-the-right:
+    why: The refusal called a given expression a variable (#803).
+    patch: { variables.p.where: c > e, given.expressions.e: { dims: [g] } }
+    says: [given expression 'e', may hold a variable]
+    unsaid: [variable 'e', names a variable]

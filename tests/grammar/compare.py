@@ -2,67 +2,57 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""The grammar reads every string the frozen pyparsing grammars read, as the tree they built.
+"""Where the package and the frozen pyparsing grammars read a string differently, and which differences are deliberate.
 
 Where pyparsing built a tree, the package builds the same one. The package
 has one grammar and one parser where pyparsing had two of each, and it
 decides less: what a term may be where it stands is resolution's to say. So
-a string pyparsing refused is refused here, or is one [`rearranged`][]
-finds no new token in: parentheses around a term pyparsing read only bare, a
-keyword written before the condition a call reads, or a term of a kind its
-place does not take, such as a label in a sum or ``<`` in a constraint,
-which resolution refuses (``tests/test_validation.py`` holds it to that).
+a string pyparsing refused is refused here, or is one `rearranged` finds no
+new token in: parentheses around a term pyparsing read only bare, a keyword
+written before the condition a call reads, or a term of a kind its place
+does not take, such as a label in a sum or ``<`` in a constraint, which
+resolution refuses.
 
-Three more differences are deliberate, and [`excused`][] names each:
+Three more differences are deliberate, and `excused` names each:
 
 - a number written against a name is refused, as ``1.AND`` and ``٣AND``,
   which pyparsing read where it refused ``0AND``;
-
 - a string pyparsing ran out of stack on is read, and held to the depth cap
   (#1041);
 - a string that uses ``AND``, ``OR``, ``NOT``, ``True`` or ``False``, in any
   case, as a name reads it as the word, since those words are reserved
   (#1040) and no entry has one as its name (#1054).
-
-The strings are seeded, so a failure names a string that fails again. Set
-``MATHSPEC_GRAMMAR_FUZZ`` to a number of rounds to run more of them than the
-suite does.
 """
 
 from __future__ import annotations
 
 import dataclasses
 import itertools
-import os
 import re
-from collections import Counter
-from collections.abc import Iterator, Mapping
-from random import Random
-
-import pytest
+from collections.abc import Mapping
+from typing import TYPE_CHECKING
 
 from mathspec._grammar import NAME, RESERVED, _parser, parse
 from mathspec.errors import SchemaError
-from tests.grammar.generate import TOKEN, example_strings, nested_shapes, strings
-from tests.grammar.oracle import Grammar, Refused, oracle
+from tests.grammar.generate import TOKEN
+from tests.grammar.oracle import Refused, oracle
 
-ROUNDS = int(os.environ.get('MATHSPEC_GRAMMAR_FUZZ', '1'))
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
-CHUNKS = 16
-
-PER_CHUNK = 400
-
-GRAMMARS: tuple[Grammar, ...] = ('expression', 'condition')
+    from tests.grammar.oracle import Grammar
 
 NAME_FIELDS = frozenset({'name', 'table', 'columns', 'names'})
 
+
 NUMBER = re.compile(r'[0-9]+\.?[0-9]*(?:[eE][+-]?[0-9]+)?')
+
 
 WORD = re.compile(NAME)
 
 
 def package(text: str) -> object:
-    """What the package's parser makes of *text*, past its memo, in the oracle's terms. It reads both grammars' strings."""
+    """What the package's parser makes of *text*, past its memo, in the oracle's terms."""
     try:
         return parse.__wrapped__(text)
     except SchemaError as error:
@@ -103,13 +93,7 @@ def names_in(node: object) -> Iterator[str]:
 
 
 def rearranged(grammar: Grammar, text: str) -> bool:
-    """Whether the package read *text*, which the oracle refuses, out of tokens the oracle knows.
-
-    The package's own tokens are written back with a space between each, and
-    the oracle refuses that string too: the tokens are arranged as pyparsing
-    did not allow. Were it to read the string, the package would have found
-    a token in *text* where pyparsing has none.
-    """
+    """Whether the package read *text*, which the oracle refuses, out of tokens the oracle knows."""
     tokens = _parser().lex(text)
     return isinstance(oracle(grammar, ' '.join(text[token.start_pos : token.end_pos] for token in tokens)), Refused)
 
@@ -141,50 +125,6 @@ def disagreement(grammar: Grammar, text: str) -> str | None:
     return f'{grammar} {text!r}\n    oracle:  {old!r}\n    package: {new!r}'
 
 
-def _report(found: list[str]) -> str:
+def report(found: list[str]) -> str:
     shown = '\n'.join(found[:12])
     return f'{len(found)} strings read differently, the first {min(len(found), 12)}:\n{shown}'
-
-
-def test_every_string_in_the_examples_reads_as_the_oracle_reads_it():
-    found = [line for text in example_strings() for grammar in GRAMMARS if (line := disagreement(grammar, text))]
-    assert not found, _report(found)
-
-
-@pytest.mark.parametrize('chunk', range(CHUNKS))
-def test_written_and_mutated_strings_read_as_the_oracle_reads_them(chunk):
-    found = []
-    for round_ in range(ROUNDS):
-        for grammar, text in strings(Random(f'{round_}:{chunk}'), PER_CHUNK):
-            if line := disagreement(grammar, text):
-                found.append(line)
-    assert not found, _report(found)
-
-
-@pytest.mark.parametrize('grammar', GRAMMARS)
-def test_each_way_of_nesting_stops_where_the_oracle_stops(grammar):
-    """The seeded strings land on the cap itself too rarely to pin it, so each shape is read at either side of it."""
-    found = [
-        line for n in range(98, 103) for text in nested_shapes(grammar, n) if (line := disagreement(grammar, text))
-    ]
-    assert not found, _report(found)
-
-
-def test_the_strings_reach_both_trees_and_refusals():
-    """A fuzzer whose strings all fail to parse compares only refusals; one whose strings all parse never sees one."""
-    tally: Counter[tuple[Grammar, bool]] = Counter()
-    for grammar, text in strings(Random('reach'), PER_CHUNK):
-        tally[grammar, isinstance(oracle(grammar, text), Refused)] += 1
-    for grammar in GRAMMARS:
-        trees, refusals = tally[grammar, False], tally[grammar, True]
-        assert trees >= PER_CHUNK // 4, f'{grammar}: {trees} of {PER_CHUNK} strings parse, under a quarter'
-        assert refusals >= PER_CHUNK // 4, f'{grammar}: {refusals} of {PER_CHUNK} strings are refused, under a quarter'
-
-
-def test_the_examples_give_the_fuzzer_real_strings():
-    """The corpus is read off the YAML without the parser, so a broken walk would leave it with prose alone."""
-    parsed = Counter(
-        grammar for text in example_strings() for grammar in GRAMMARS if not isinstance(oracle(grammar, text), Refused)
-    )
-    assert parsed['expression'] >= 300, f'{parsed["expression"]} example strings parse as expressions, under 300'
-    assert parsed['condition'] >= 300, f'{parsed["condition"]} example strings parse as conditions, under 300'

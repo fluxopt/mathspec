@@ -74,7 +74,8 @@ To learn what the project _is_, read [docs/](docs/index.md), and
   refused, against [limits.md](docs/about/limits.md). Whatever the loader
   admits, the typesetter prints in all three formats.
 - **Everything decidable without data is decided at load**, and the error
-  suggests the rewrite. `tests/test_validation.py` holds messages to that.
+  suggests the rewrite. Each page's `TestRefusals` and the `refusals:` rows
+  under `tests/verdicts/` hold messages to that.
 
 ## Environment and gates
 

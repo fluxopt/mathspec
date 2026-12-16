@@ -1,0 +1,199 @@
+# SPDX-FileCopyrightText: mathspec Contributors
+#
+# SPDX-License-Identifier: MIT
+
+contract:
+  cases-that-both-admit-a-spread-condition-are-refused-with-the-tuple:
+    spec: SPREAD
+    patch:
+      {
+        parameters.w_on: { dims: [unit, port], dtype: bool },
+        expressions.e: { dims: [unit, port, snapshot], otherwise: "0", cases: { open: { when: "at(open, by=connection[unit, port])", expression: w }, wide: { when: w_on, expression: 2 * w } } },
+      }
+    says: cases 'open' and 'wide' both claim the value where open through connection[port, unit] is true, w_on is true.
+    raises: SchemaError
+  a-bare-dimension-with-members: { spec: MODEL, patch: { variables.flow.where: connection }, says: [a bare dimension name is true at every coordinate, 'where: "connection[port] == ''...''"'] }
+  the-bare-dimension-in-a-frame-over-it: { spec: FLAT, patch: { variables.sent: { dims: [connection], where: connection } }, says: a bare dimension name is true at every coordinate }
+  a-nonlinear-entry-is-refused-where-the-math-reads-it-constraint:
+    patch: { expressions: { bad: c / sum(p) }, constraints.cap: { dims: [g], expression: p <= bad } }
+    says: [Constraint 'cap', "the divisor contains variables, which is not affine"]
+  a-nonlinear-entry-is-refused-where-the-math-reads-it-objective:
+    patch: { expressions: { bad: c / sum(p) }, objective: { expression: sum(bad) } }
+    says: [The objective, "the divisor contains variables, which is not affine"]
+  a-bound-or-where-cannot-name-an-expression-where:
+    patch: { expressions: { bad: c / sum(p) }, constraints.cap: { dims: [g], where: bad > 0, expression: p <= c } }
+    says: a condition compares expressions, and one side names a variable
+  a-bad-comparison-of-expressions-is-refused-at-load-two-numbers: { patch: { variables.p.where: 2 < 1 AND c > 0 }, says: ["'2 < 1' compares two numbers", remove the comparison] }
+  a-constraint-refuses-a-term-that-is-no-number-less:
+    patch: { constraints.cap: { dims: [g], expression: p < c } }
+    says: "Constraint 'cap': '<' is not a constraint sense. Write '<=' instead."
+  a-translation-of-none: { where: "shift(along=g, offset=1)", says: ["reads one condition, and this call passes 0", "shift(<condition>, along=<dimension>, offset=<integer>)"] }
+  a-count-against-a-column: { where: "count(flag, over=g) >= g[h]", says: a count is compared against a value that is not a literal whole number }
+  a-count-at-least-zero: { where: "count(flag, over=g) >= 0", says: [holds at every coordinate, a count is never negative] }
+  one-name-two-kinds: { patch: { parameters.p: { dims: [g] } }, says: Variable 'p' collides with the parameter }
+  where-against-a-dimension: { patch: { variables.p.where: c > h }, says: [compares against dimension 'h', two dimensions cannot be compared] }
+  the-message-names-the-rewrite: { patch: { parameters.a b: { dims: [g] } }, says: ["'a b'", letter or an underscore] }
+  a-cubic-constraint: { patch: { constraints.cap: { dims: [g], expression: p * p * p <= c } }, says: [Constraint 'cap', this product is degree 3] }
+  a-variable-inside-arithmetic: { patch: { variables.p.where: c > 2 * q }, says: [one side names a variable, Test only parameters and dimension coordinates] }
+  arithmetic-over-numbers-alone: { patch: { variables.p.where: -(1 + 1) * 3 >= 0 }, says: compares two numbers }
+  a-count-against-a-fraction: { where: "count(flag, over=g) >= 2.5", says: a count is compared against a value that is not a literal whole number }
+  a-count-against-a-parameter: { where: "count(flag, over=g) >= k", says: a count is compared against a value that is not a literal whole number }
+  where-a-bare-dimension: { patch: { variables.p.where: g }, says: a bare dimension name is true at every coordinate }
+  a-datetime-compared-with-a-number-is-refused:
+    why: polars reads snapshot > 0 on a datetime as after the epoch and silently drops every earlier coordinate (#460).
+    patch: { dimensions.g: { dtype: datetime }, variables.p.where: g > 0 }
+    says: compares against 1970-01-01
+  a-string-label-compared-with-a-number-is-refused:
+    why: polars reads snapshot > 0 on a datetime as after the epoch and silently drops every earlier coordinate (#460).
+    patch: { dimensions.g: { dtype: str }, variables.p.where: g == 3 }
+    says: matches no label
+  an-integer-compared-with-a-string-is-refused:
+    why: polars reads snapshot > 0 on a datetime as after the epoch and silently drops every earlier coordinate (#460).
+    patch: { dimensions.g: { dtype: int }, variables.p.where: g > 'x' }
+    says: matches nothing
+  a-datetime-compared-with-a-string-that-is-no-date-is-refused:
+    why: polars reads snapshot > 0 on a datetime as after the epoch and silently drops every earlier coordinate (#460).
+    patch: { dimensions.g: { dtype: datetime }, variables.p.where: g > 'not-a-date' }
+    says: is not an ISO date
+  where-against-a-variable: { patch: { variables.p.where: c > q }, says: [compares against variable, Test only parameters and dimension coordinates] }
+  where-a-variable-on-the-left: { patch: { variables.p.where: r > 0 }, says: [where references variable 'r', Test only parameters and dimension coordinates] }
+  a-shift-filled-with-zero-in-a-divisor-is-refused:
+    patch: { constraints.cap: { dims: [g], expression: "p / (shift(c, along=g, offset=1, edge=0)) <= 1" } }
+    says: ["the divisor is 0 where shift(along=g, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
+  a-shift-ahead-filled-with-zero-in-a-divisor-is-refused:
+    patch: { constraints.cap: { dims: [g], expression: "p / (shift(c, along=g, offset=-1, edge=0)) <= 1" } }
+    says: ["the divisor is 0 where shift(along=g, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
+  a-zero-filled-shift-times-a-factor-in-a-divisor-is-refused:
+    patch: { constraints.cap: { dims: [g], expression: "p / (2 * shift(c, along=g, offset=1, edge=0)) <= 1" } }
+    says: ["the divisor is 0 where shift(along=g, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
+  a-negated-zero-filled-shift-in-a-divisor-is-refused:
+    patch: { constraints.cap: { dims: [g], expression: "p / (-shift(c, along=g, offset=1, edge=0)) <= 1" } }
+    says: ["the divisor is 0 where shift(along=g, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
+  a-zero-filled-shift-over-a-number-in-a-divisor-is-refused:
+    patch: { constraints.cap: { dims: [g], expression: "p / (shift(c, along=g, offset=1, edge=0) / 2) <= 1" } }
+    says: ["the divisor is 0 where shift(along=g, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
+  a-zero-filled-shift-squared-in-a-divisor-is-refused:
+    patch: { constraints.cap: { dims: [g], expression: "p / (shift(c, along=g, offset=1, edge=0) ** 2) <= 1" } }
+    says: ["the divisor is 0 where shift(along=g, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
+  a-summed-zero-filled-shift-in-a-divisor-is-refused:
+    patch: { constraints.cap: { dims: [g], expression: "p / (sum(shift(c, along=g, offset=1, edge=0), over=g)) <= 1" } }
+    says: ["the divisor is 0 where shift(along=g, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
+  a-zero-filled-shift-shifted-again-in-a-divisor-is-refused:
+    patch: { constraints.cap: { dims: [g], expression: "p / (shift(shift(c, along=g, offset=1, edge=0), along=g, offset=1, edge=1)) <= 1" } }
+    says: ["the divisor is 0 where shift(along=g, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
+  a-sum-of-zero-filled-shifts-in-a-divisor-is-refused:
+    patch: { constraints.cap: { dims: [g], expression: "p / (shift(c, along=g, offset=1, edge=0) + shift(c, along=g, offset=1, edge=0)) <= 1" } }
+    says: ["the divisor is 0 where shift(along=g, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
+  a-zero-filled-shift-looked-up-in-a-divisor-is-refused:
+    patch: { parameters.d: { dims: [h] }, constraints.cap: { dims: [g], expression: "p / (at(shift(d, along=h, offset=1, edge=0), by=g[h])) <= 1" } }
+    says: ["the divisor is 0 where shift(along=h, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
+  a-zero-filled-shift-through-a-named-expression-in-a-divisor-is-refused:
+    patch: { expressions.e: "shift(c, along=g, offset=1, edge=0)", constraints.cap: { dims: [g], expression: p / (e) <= 1 } }
+    says: ["the divisor is 0 where shift(along=g, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
+  a-zero-filled-shift-in-a-case-in-a-divisor-is-refused:
+    patch:
+      { expressions.e: { dims: [g], cases: { "on": { when: flag, expression: "shift(c, along=g, offset=1, edge=0)" } }, otherwise: "1" }, constraints.cap: { dims: [g], expression: p / (e) <= 1 } }
+    says: ["the divisor is 0 where shift(along=g, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
+  an-inequality-on-a-str-or-a-bool-is-refused-named-condition:
+    patch: { variables.p.where: late, conditions: { late: g <= 'b' } }
+    says: ["'g' has dtype 'str', on which <= is not defined", position(g) <= n]
+  a-formal-and-a-mapping-are-names-too-a-formal: { patch: { macros.m: { args: [not], template: not * 2 } }, says: [formal 'not' is not a name., Start it with a letter or an underscore] }
+  a-keyword-formal: { patch: { macros.m: { args: [x], kwargs: ["true"], template: x * true } }, says: [formal 'true' is not a name., Start it with a letter or an underscore] }
+  a-formal-of-two-names: { patch: { macros.m: { args: [x-y], template: x-y } }, says: [formal 'x-y' is not a name., Start it with a letter or an underscore] }
+  an-inequality-on-a-str-or-a-bool-is-refused-mapping-column:
+    patch: { variables.p.where: "g[h] > 'b'" }
+    says: ["'g[h]' has dtype 'str', on which > is not defined", "Compare it with == or !=, or precompute the comparison as a boolean parameter."]
+  mapping-with-a-name-no-expression-could-write: { patch: { mappings.g.to bus: { dim: h } }, says: ["Mapping 'g[to bus]': 'to bus' is not a name.", Start it with a letter or an underscore] }
+  a-formal-and-a-mapping-are-names-too-a-mapping: { patch: { mappings.g.true: { dim: h } }, says: ["Mapping 'g[true]': 'true' is not a name.", Start it with a letter or an underscore] }
+  an-inequality-on-a-str-or-a-bool-is-refused-parameter:
+    patch: { variables.p.where: tag >= 'b' }
+    says: ["'tag' has dtype 'str', on which >= is not defined", "Compare it with == or !=, or precompute the comparison as a boolean parameter."]
+  an-inequality-on-a-str-or-a-bool-is-refused-bool-parameter: { patch: { variables.p.where: flag > 0 }, says: ["'flag' has dtype 'bool', on which > is not defined", "'flag' or 'not flag'"] }
+  a-dual-inside-arithmetic:
+    patch: { variables.p.where: dual(x) * 2 > 0, constraints.x: { dims: [g], expression: p <= c } }
+    says: [one side reads a dual, Test only parameters and dimension coordinates]
+  an-ordered-dimension: { patch: { variables.p.where: g < 'b' }, says: ["'g' has dtype 'str', on which < is not defined", Select members by their place with position(g) < n] }
+  an-unordered-dimension:
+    patch: { dimensions.g: { dtype: str }, variables.p.where: g > 'b' }
+    says: ["'g' has dtype 'str', on which > is not defined", "Compare it with == or !=, or precompute the comparison as a boolean parameter."]
+  a-count-against-a-negative-number: { where: "count(flag, over=g) >= -1", says: a count is never negative }
+  a-count-below-zero: { where: "count(flag, over=g) < 0", says: [holds at no coordinate, a count is never negative] }
+  a-sum-over-a-misspelled-dimension-is-refused:
+    why: "A dim kwarg that names nothing was a silent no-op: sum(p, over=snapshto) used to load."
+    spec: KWARG
+    patch: { constraints.c.expression: "sum(p, over=snapshto) == load" }
+    says: ["correct the spelling", "sum(over=snapshto)"]
+  a-sum-over-a-list-with-a-misspelled-dimension-is-refused:
+    why: "A dim kwarg that names nothing was a silent no-op: sum(p, over=snapshto) used to load."
+    spec: KWARG
+    patch: { constraints.c.expression: "sum(p, over=[generator, snapshto]) == 1" }
+    says: ["correct the spelling", "sum(over=snapshto)"]
+  a-shift-along-a-misspelled-dimension-is-refused:
+    why: "A dim kwarg that names nothing was a silent no-op: sum(p, over=snapshto) used to load."
+    spec: KWARG
+    patch: { constraints.c.expression: "shift(p, along=snapshto, offset=1) == load" }
+    says: ["does not name a declared dimension"]
+  a-negated-factor-bool: { patch: { parameters.a: { dims: [g], dtype: bool }, constraints.cap: { dims: [g], expression: -a * p <= c } }, says: "declared dtype: bool" }
+  a-negated-factor-str: { patch: { parameters.a: { dims: [g], dtype: str }, constraints.cap: { dims: [g], expression: -a * p <= c } }, says: "declared dtype: str" }
+  a-coefficient-str: { patch: { parameters.a: { dims: [g], dtype: str }, constraints.cap: { dims: [g], expression: a * p <= c } }, says: "declared dtype: str" }
+  a-coefficient-bool: { patch: { parameters.a: { dims: [g], dtype: bool }, constraints.cap: { dims: [g], expression: a * p <= c } }, says: "declared dtype: bool" }
+  a-label-or-a-flag-is-not-a-value-a-divisor-str: { patch: { parameters.a: { dims: [g], dtype: str }, constraints.cap: { dims: [g], expression: p / a <= c } }, says: "declared dtype: str" }
+  a-label-or-a-flag-is-not-a-value-a-divisor-bool: { patch: { parameters.a: { dims: [g], dtype: bool }, constraints.cap: { dims: [g], expression: p / a <= c } }, says: "declared dtype: bool" }
+  a-label-or-a-flag-is-not-a-value-a-term-str: { patch: { parameters.a: { dims: [g], dtype: str }, constraints.cap: { dims: [g], expression: p + a <= c } }, says: "declared dtype: str" }
+  a-label-or-a-flag-is-not-a-value-a-term-bool: { patch: { parameters.a: { dims: [g], dtype: bool }, constraints.cap: { dims: [g], expression: p + a <= c } }, says: "declared dtype: bool" }
+  under-an-operator-str: { patch: { parameters.a: { dims: [g], dtype: str }, constraints.cap: { dims: [g], expression: "sum(a * p, over=g) <= 1" } }, says: "declared dtype: str" }
+  under-an-operator-bool: { patch: { parameters.a: { dims: [g], dtype: bool }, constraints.cap: { dims: [g], expression: "sum(a * p, over=g) <= 1" } }, says: "declared dtype: bool" }
+refusals:
+  a-number-as-a-dimension: { patch: { objective: { expression: "sum(p, over=1)" } }, says: "sum(over=...) is not a name. Write a declared dimension, or a list of them" }
+  a-dimension-name:
+    patch: { objective: { expression: "sum(shift(p, along=g, offset=1, foo=g))" } }
+    message: "The objective: shift() expects shift(<expr>, along=<dim>, offset=<n>[, edge='wrap'|<number>][, within=<dimension>[<column>]])"
+  the-refusal-is-the-signature-whatever-the-value-a-list:
+    patch: { objective: { expression: "sum(shift(p, along=g, offset=1, foo=[g, h]))" } }
+    message: "The objective: shift() expects shift(<expr>, along=<dim>, offset=<n>[, edge='wrap'|<number>][, within=<dimension>[<column>]])"
+  the-refusal-is-the-signature-whatever-the-value-an-expression:
+    patch: { objective: { expression: "sum(shift(p, along=g, offset=1, foo=2 * c))" } }
+    message: "The objective: shift() expects shift(<expr>, along=<dim>, offset=<n>[, edge='wrap'|<number>][, within=<dimension>[<column>]])"
+  the-refusal-is-the-signature-whatever-the-value-a-number:
+    patch: { objective: { expression: "sum(shift(p, along=g, offset=1, foo=3))" } }
+    message: "The objective: shift() expects shift(<expr>, along=<dim>, offset=<n>[, edge='wrap'|<number>][, within=<dimension>[<column>]])"
+  a-position-with-two-dimensions: { patch: { variables.p.where: "position(g, h) == 0" }, says: "this position() call is not of the form position(<dim>[, within=<dimension>[<column>]])" }
+  a-label-against-arithmetic: { patch: { variables.p.where: 2 * k == 'x' }, says: "'x' is a quoted label, which is compared against one name" }
+  a-literal-compared: { where: (True) > 0, says: ["'True' is one of AND, OR, NOT, True and False", and not a number, Write a number or a parameter] }
+  a-width-that-is-an-expression: { patch: { objective: { expression: "sum(sum_back(p, along=g, window=2 * 1), over=g)" } }, says: sum_back(window=) takes a number or the name of an integer parameter }
+  a-flag-on-a-number: { patch: { parameters.c.dtype: float, parameters.c.missing: true }, says: "missing: true on a float parameter, which takes a number" }
+  a-number-on-a-flag: { patch: { parameters.c.dtype: bool, parameters.c.missing: 1 }, says: "missing: 1 on a bool parameter, which takes true or false" }
+  a-flag-as-a-value: { patch: { mappings.g.second: { dim: h, missing: true } }, says: "missing: true on a mapping" }
+  a-position-against-a-name: { patch: { variables.p.where: position(g) == c }, says: compared against a value that is not a literal integer }
+  a-position-by-a-list: { patch: { variables.p.where: "position(g, by=[lk, lk2]) == 0" }, says: "this position() call is not of the form position(<dim>[, within=<dimension>[<column>]])" }
+  a-comparison-as-the-operand: { patch: { constraints.cap: { dims: [g], expression: "sum(p <= 1, over=g) <= k" } }, says: "'p <= 1' is a condition" }
+  a-comparison-negated: { patch: { constraints.cap: { dims: [g], expression: not p <= c } }, says: "the constraint joins conditions with AND, OR or NOT" }
+  arithmetic-under-a-connective: { where: flag AND (c + 1), says: "'c + 1' is a number" }
+  a-count-over-a-list-with-a-parameter: { where: "count(q, over=[g, c]) >= 1", says: ["count(<condition>, over=) is not a declared dimension", or a list of them] }
+  a-translation-by-a-parameter: { where: "shift(flag, along=g, offset=k)", says: "shift(<condition>, offset=) is not a literal whole number" }
+  a-translation-along-a-dim-the-condition-lacks: { where: "shift(flag, along=h, offset=1)", says: steps along a dimension the condition does not read }
+  a-translation-by-a-fraction: { where: "shift(flag, along=g, offset=0.5)", says: "shift(<condition>, offset=) is not a literal whole number" }
+  a-read-with-a-keyword-it-lacks: { where: "at(r, by=g[h], edge=0)", says: [does not take 'edge=', It takes only 'by='.], unsaid: translation }
+  a-read-through-a-dim-the-condition-lacks: { where: "at(flag, by=g[h])", says: "at(by=g[h]) joins on ['h'], which the condition does not carry" }
+  a-read-of-a-key-column: { where: "at(flag, by=g[g])", says: "at(by=g[g]) names ['g'], a key column of 'g'. A lookup reads the other columns at the key" }
+  an-operator-that-reads-arithmetic: { where: "sum_back(flag, along=g, window=2)", says: ["'sum_back()' does not read a condition", "only shift(), at() and count() do"] }
+  a-lookup-of-a-condition:
+    patch: { parameters.d: { dims: [h] }, constraints.cap: { dims: [g], expression: p <= 1, where: "at(r, by=g[h], missing=0)" } }
+    says: at(<condition>) does not take 'missing='. It takes only 'by='.
+  a-count-of-two-conditions: { where: "count(flag, flag, over=g) > 1", says: "count() over a condition reads one condition, and this call passes 2" }
+  a-count-with-no-over: { where: "count(flag, by=g[h]) >= 2", says: count(<condition>) needs 'over=' }
+  a-count-standing-as-a-condition: { where: "count(flag, over=g)", says: [count() answers a number, "count(<condition>, over=<dimension>) <op> <integer>"] }
+  a-count-inside-arithmetic: { where: "count(flag, over=g) + 1 >= 2", says: count() is not alone on the left of its comparison }
+  a-count-over-a-dim-the-condition-lacks: { where: "count(flag, over=h) >= 2", says: ["count(<condition>, over=h) counts along 'h', which the condition does not read", Count along one of 'g'] }
+  a-count-over-a-dimension-twice: { where: "count(q, over=[g, g]) >= 1", says: ["count(…, over=[g, g]) names a dimension twice", "Name each once: over=g"] }
+edge:
+  a-divisor-tested-not-zero-loads: { patch: { parameters.c.missing: 0, constraints.cap: { dims: [g], where: c != 0, expression: p / c <= 1 } } }
+  a-divisor-tested-in-a-conjunction-loads: { patch: { parameters.c.missing: 0, constraints.cap: { dims: [g], where: flag AND c < -1, expression: p / c <= 1 } } }
+  count-in-capitals: { why: "`COUNT(flag, over=g) >= 2` is refused as `SUM(...)` and `POSITION(...)` are (#1055).", where: "COUNT(flag, over=g) >= 2", says: Unknown operator 'COUNT' }
+  count-capitalised: { why: "`COUNT(flag, over=g) >= 2` is refused as `SUM(...)` and `POSITION(...)` are (#1055).", where: "Count(flag, over=g) >= 2", says: Unknown operator 'Count' }
+  two-counts-under-or: { where: "count(c > 0, over=g) == 0 OR count(c < 0, over=g) == 0" }
+  an-operator-is-spelled-in-lower-case-sum-in-capitals:
+    why: "`COUNT(flag, over=g) >= 2` is refused as `SUM(...)` and `POSITION(...)` are (#1055)."
+    where: SUM(c, over=g) >= 2
+    says: Unknown operator 'SUM'
+  position-in-capitals: { why: "`COUNT(flag, over=g) >= 2` is refused as `SUM(...)` and `POSITION(...)` are (#1055).", where: POSITION(g) == 0, says: Unknown operator 'POSITION' }

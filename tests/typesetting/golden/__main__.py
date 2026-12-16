@@ -2,10 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""Regenerate the committed golden output.
-
-pixi run python -m tests.typesetting.golden
-"""
+"""Regenerate the committed golden output."""
 
 from __future__ import annotations
 

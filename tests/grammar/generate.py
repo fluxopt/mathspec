@@ -2,16 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""Strings for the grammar fuzzer: written from the grammar, mutated token by token, and read off the examples.
-
-Every generator takes a seeded `random.Random`, so a failing case is
-reproduced from its seed. Most written strings are in the language, so the
-trees get compared and not only the refusals; the mutants are mostly not,
-so the refusals get compared too. The vocabulary leans on the spellings
-where a grammar decides by context: a keyword as a name,
-``count``, a keyword glued to a number, quotes with escapes, and whitespace
-the language does not allow.
-"""
+"""Strings for the grammar fuzzer: written from the grammar, mutated token by token, and read off the examples."""
 
 from __future__ import annotations
 

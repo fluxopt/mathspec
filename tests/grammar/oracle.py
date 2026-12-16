@@ -2,29 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""The pyparsing grammars as they stood at 0.5.0a1, frozen as the oracle the grammar fuzzer compares the package against.
-
-The grammar code between the banners is copied from
-``src/mathspec/_expression_parser.py`` and ``src/mathspec/_condition_parser.py``
-at 0.5.0a1, with quoted labels read by the rule the language reference now
-states rather than by pyparsing's ``QuotedString``:
-
-- the text between the quotes, with ``\\t``, ``\\n``, ``\\f``, ``\\r`` as the
-  character and no numeric escape (#1039);
-- a backslash before any other character is that character, in every
-  label of either grammar (#1042);
-- a tab is a tab, where ``parse_string`` expanded it to spaces (#1044).
-- a number past the largest float is refused, where it read as infinity (#1102).
-
-The parse actions build the package's one syntax tree, so a tree from
-either side compares with ``==``: a where string's connectives and
-literals are the ``*Node`` classes, a comparison of either grammar is a
-``ComparisonNode``, a column is a ``ColumnsNode`` of one column, and a call
-that reads a condition is a ``FunctionCallNode`` holding it as its one
-positional argument. ``count`` keeps the case it was written in. The grammar itself is as it
-stood. A change to what the language accepts changes this file in the same
-commit, or the fuzzer reads the change as a regression.
-"""
+"""The pyparsing grammars as they stood at 0.5.0a1, frozen as the oracle the grammar fuzzer compares the package against (#1039, #1042, #1044, #1102)."""
 
 # ruff: noqa: N806
 
@@ -61,10 +39,6 @@ from mathspec.program import ComparisonOperator, ConstraintSense
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
-
-# ---------------------------------------------------------------------------
-# Expression grammar, verbatim
-# ---------------------------------------------------------------------------
 
 
 _WHITESPACE = {'t': '\t', 'n': '\n', 'f': '\f', 'r': '\r'}
@@ -170,10 +144,6 @@ def _make_power(tokens: pp.ParseResults) -> ParsedNode:
 
 ARITHMETIC, _GRAMMAR, COLUMNS = _build_grammar('\\')
 
-# ---------------------------------------------------------------------------
-# Condition grammar, verbatim
-# ---------------------------------------------------------------------------
-
 
 def _condition_call(tokens: pp.ParseResults) -> FunctionCallNode:
     """The call node, with a keyword given twice refused as the arithmetic grammar refuses it."""
@@ -182,12 +152,7 @@ def _condition_call(tokens: pp.ParseResults) -> FunctionCallNode:
 
 
 def _build_condition_grammar() -> pp.ParserElement:
-    """Build the pyparsing grammar for conditions.
-
-    Both quote characters are accepted because YAML already owns one of them.
-    ``NOT`` binds tightest, then ``AND``, then ``OR``. A comparison is tried
-    before a bare name, since its left side begins with one.
-    """
+    """Build the pyparsing grammar for conditions."""
     condition = pp.Forward()
 
     true_lit = pp.CaselessKeyword('True').set_parse_action(lambda: BooleanNode(True))
@@ -202,14 +167,7 @@ def _build_condition_grammar() -> pp.ParserElement:
     kwarg = (name + pp.Suppress('=') + (quoted | COLUMNS | ARITHMETIC)).set_parse_action(lambda t: (t[0], t[1]))
 
     def _call(head: pp.ParserElement) -> pp.ParserElement:
-        """``<head>(<condition>[, <kwarg>…])`` — the one shape whose operand is a condition.
-
-        ``count`` is spelled in the grammar rather than left to resolution, as
-        ``position`` is, because only the grammar can decide to read its
-        argument as a condition. Every other condition-taking call stands where
-        arithmetic cannot, so the comparison above it has already been tried
-        and the name is free.
-        """
+        """``<head>(<condition>[, <kwarg>…])`` — the one shape whose operand is a condition."""
         return (
             head + pp.Suppress('(') + condition + pp.ZeroOrMore(pp.Suppress(',') + kwarg) + pp.Suppress(')')
         ).set_parse_action(_condition_call)
@@ -271,9 +229,6 @@ _CONDITION_GRAMMAR = _build_condition_grammar()
 _GRAMMAR.parse_with_tabs()
 _CONDITION_GRAMMAR.parse_with_tabs()
 
-# ---------------------------------------------------------------------------
-# What the oracle says about one string
-# ---------------------------------------------------------------------------
 
 Grammar = Literal['expression', 'condition']
 

@@ -6,34 +6,25 @@
 
 from __future__ import annotations
 
+import ast
 import re
+import sys
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
 
+import mathspec.__main__ as front
 from mathspec import to_spec, typeset_line
-from mathspec._typesetting import FORMATS, to_latex, to_markdown, to_typst, typeset
+from mathspec._typesetting import FORMATS, to_markdown, to_typst, typeset
 from mathspec._typesetting.format import OPERATOR_NAMES
-from tests.fixtures import DISPATCH_MODEL, varied
+from tests.fixtures import DISPATCH_MODEL, EXAMPLES, varied
 from tests.typesetting import golden
 from tests.typesetting.fixtures import EVERY_FORMAT, TYPST_SYMBOLS
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from mathspec._typesetting import FormatName
     from mathspec._typesetting.format import Format
-
-
-#: Every math span of a Markdown document: a `math` fence, then the verbatim
-#: inline pair.
-_BLOCK = re.compile(r'^```math\n(.+?)\n```$', re.DOTALL | re.MULTILINE)
-_INLINE = re.compile(r'\$`([^`\n]+)`\$')
-
-
-#: Every line the golden model can be asked for on its own — the constructs
-#: whose spelling the two formats have to agree on, all of them.
-_ENTRIES = [*to_spec(golden.MODEL).constraints, *to_spec(golden.MODEL).expressions]
 
 
 def _math_spans(markdown: str) -> list[str]:
@@ -41,45 +32,15 @@ def _math_spans(markdown: str) -> list[str]:
     return _BLOCK.findall(markdown) + _INLINE.findall(_BLOCK.sub('', markdown))
 
 
-def test_latex_numbering_can_be_turned_off():
-    assert r'\begin{align*}' in to_latex(DISPATCH_MODEL, numbered=False)
+_BLOCK = re.compile(r'^```math\n(.+?)\n```$', re.DOTALL | re.MULTILINE)
+"""Every math span of a Markdown document: a `math` fence, then the verbatim
+inline pair."""
 
+_INLINE = re.compile(r'\$`([^`\n]+)`\$')
 
-def test_markdown_keeps_names_out_of_the_math():
-    """A name is not math, so the label goes outside the `$$` as the code span prose has."""
-    md = to_markdown(DISPATCH_MODEL, legend=False)
-    assert '**`balance`**' in md
-    assert all('balance' not in span for span in _math_spans(md)), (
-        'the label is the code span above the block, not a term in it'
-    )
-
-
-def test_markdown_delimits_math_the_one_way_github_hands_over_verbatim():
-    r"""GitHub runs Markdown's escape pass inside a `$…$` span, so the math has to be delimited out of its reach.
-
-    `\mathrm{bp\_x}` reached MathJax as `\mathrm{bp_x}` — a subscript,
-    and a *Double subscripts* refusal where the name had two underscores — and
-    `\{0, 1\}` as `{0, 1}`, a binary domain printed with no braces. The
-    verbatim pair is handed over untouched, which is what lets this format
-    keep LaTeX's math rather than spell its own.
-    """
-    md = typeset(golden.MODEL, 'markdown', standalone=True)
-    assert _math_spans(md), 'the golden model prints math to scan'
-    assert r'$\mathrm' not in md and '$$' not in md, 'no span is left in the pair GitHub reaches into'
-    assert r'\mathrm{bp\_x}' in md, 'the escape TeX needs survives, because nothing is going to eat it'
-
-
-@pytest.mark.parametrize('entry', sorted(_ENTRIES), ids=sorted(_ENTRIES))
-def test_markdown_prints_the_math_latex_prints(entry: str):
-    r"""Markdown's math *is* LaTeX's, and the delimiters are now the whole of the difference.
-
-    Each escape the pass would eat used to be worked around by a spelling only
-    MathJax reads — `\thinspace` for `\,`, `\cr` for `\\`, a text box for a
-    name with an underscore — and every one of them was a line the two formats
-    no longer agreed on. Delimiting the span out of the pass's reach retired
-    them all, so this is the assertion that keeps them retired.
-    """
-    assert typeset_line(golden.MODEL, entry, 'markdown') == typeset_line(golden.MODEL, entry, 'latex')
+_ENTRIES = [*to_spec(golden.MODEL).constraints, *to_spec(golden.MODEL).expressions]
+"""Every line the golden model can be asked for on its own — the constructs
+whose spelling the two formats have to agree on, all of them."""
 
 
 def test_typst_standalone_adds_page_setup():
@@ -100,8 +61,6 @@ def test_typst_output_with_a_symbol_table_compiles(typst, tmp_path: Path):
 
 
 def test_every_typst_operator_compiles(typst, tmp_path: Path):
-    """Only a handful of operators appear in `examples/`; the rest would
-    otherwise first fail on somebody's own model."""
     probe = tmp_path / 'operators.typ'
     probe.write_text('\n'.join(f'$ a {FORMATS["typst"].operators[name]} b $' for name in sorted(OPERATOR_NAMES)))
     typst.compile(str(probe), output=str(tmp_path / 'operators.pdf'))
@@ -112,8 +71,6 @@ def test_every_typst_operator_compiles(typst, tmp_path: Path):
     'options', [pytest.param({}, id='with-a-legend'), pytest.param({'legend': False}, id='without-one')]
 )
 def test_the_model_description_opens_the_document(name: FormatName, fmt: Format, options: dict):
-    """What the file says it is, printed before anything it declares — and
-    printed with `legend=False` too, since it is not a symbol table."""
     described = varied(DISPATCH_MODEL, description='least-cost dispatch of a generator fleet')
     out = typeset(described, name, **options)
     assert 'least-cost dispatch of a generator fleet' in out
@@ -121,15 +78,10 @@ def test_the_model_description_opens_the_document(name: FormatName, fmt: Format,
     assert 'least-cost dispatch' not in typeset(DISPATCH_MODEL, name), 'a model without one prints no empty paragraph'
 
 
-# ---------------------------------------------------------------------------
-# escaping — prose that each format would otherwise read as markup
-# ---------------------------------------------------------------------------
-
-
-#: Every character the three formats have to escape, in prose a
-#: modeller would plausibly write: the underscore in a coordinate's name is
-#: what #827 hit, on a description `examples/ports/pypsa_ac_dc.yaml` carried.
 SPECIALS = r'flow to link_to, 100% & #1 costs $5 {net} ~ ^ \ *star* @ref <label> a/b [x] `raw`'
+"""Every character the three formats have to escape, in prose a
+modeller would plausibly write: the underscore in a coordinate's name is
+what #827 hit, on a description `examples/ports/pypsa_ac_dc.yaml` carried."""
 
 ESCAPED = {
     'latex': (
@@ -139,35 +91,15 @@ ESCAPED = {
         r'\textasciitilde{} \textasciicircum{} \textbackslash{}',
         r'*star* @ref <label> a/b [x] \texttt{raw}',
     ),
-    'typst': (
-        r'link\_to',
-        r'100% & \#1',
-        r'\$5 {net}',
-        r'\~ ^ \\',
-        r'\*star\* \@ref \<label\> a\/b \[x\] `raw`',
-    ),
-    'markdown': (
-        r'link\_to',
-        r'100% & \#1',
-        r'\$5 {net}',
-        r'\~ ^ \\',
-        r'\*star\* @ref \<label\> a/b \[x\] `raw`',
-    ),
+    'typst': (r'link\_to', r'100% & \#1', r'\$5 {net}', r'\~ ^ \\', r'\*star\* \@ref \<label\> a\/b \[x\] `raw`'),
+    'markdown': (r'link\_to', r'100% & \#1', r'\$5 {net}', r'\~ ^ \\', r'\*star\* @ref \<label\> a/b \[x\] `raw`'),
 }
 
 
 @pytest.mark.parametrize('notation', sorted(ESCAPED), ids=sorted(ESCAPED))
 @pytest.mark.parametrize('position', ['file', 'entry'], ids=['file-description', 'entry-description'])
 def test_a_description_sets_as_text_rather_than_as_markup(notation: str, position: str):
-    """A `description:` is prose in no notation, so a special in it is a
-    character rather than an instruction.
-
-    Both places author prose reaches the page: the file's own description,
-    which opens the document, and an entry's, which is the `Meaning` half
-    of its legend row. Left raw, `link_to` was a fatal `pdflatex` error instead
-    of a document (#827), and the corpus could only avoid that by never writing
-    one.
-    """
+    """A `description:` is prose in no notation, so a special in it is a character rather than an instruction (#827)."""
     where = 'description' if position == 'file' else 'parameters.load.description'
     out = typeset(varied(DISPATCH_MODEL, **{where: SPECIALS}), notation)
     for expected in ESCAPED[notation]:
@@ -175,9 +107,9 @@ def test_a_description_sets_as_text_rather_than_as_markup(notation: str, positio
     assert SPECIALS not in out, 'the raw prose reached the document unescaped'
 
 
-#: A name in backticks, with the special every format escapes inside it, and a
-#: lone backtick after it — a character, since nothing closes it.
 SPANNED = "PyPSA's `p_nom` column, ` unpaired"
+"""A name in backticks, with the special every format escapes inside it, and a
+lone backtick after it — a character, since nothing closes it."""
 
 SPANNED_AS = {
     'latex': r"PyPSA's \texttt{p\_nom} column, ` unpaired",
@@ -187,66 +119,92 @@ SPANNED_AS = {
 
 
 @pytest.mark.parametrize('notation', sorted(SPANNED_AS), ids=sorted(SPANNED_AS))
-def test_a_backticked_name_in_a_description_sets_in_monospace(notation: str):
-    """A backtick span is the one notation a description carries, and every format sets it the same way.
-
-    The corpus opens an entry's description with the name the other
-    side gives it, in backticks, and the gallery reads that opening — so the
-    span is part of the language's reading of prose rather than a Markdown
-    habit that two formats printed as characters (#401).
-    """
+def test_a_name_in_backticks_in_a_description_sets_in_monospace(notation: str):
+    """A backtick span is the one notation a description carries, and every format sets it the same way (#401)."""
     out = typeset(varied(DISPATCH_MODEL, **{'parameters.load.description': SPANNED}), notation)
     assert SPANNED_AS[notation] in out, (
         'the span is monospace, its underscore escaped where the format needs it, and the lone backtick a character'
     )
 
 
-@pytest.mark.parametrize(
-    'model',
-    [
-        pytest.param(golden.MODEL, id='the-golden-model'),
-        pytest.param(varied(DISPATCH_MODEL, description=SPECIALS), id='every-special'),
-    ],
-)
-def test_a_description_of_every_special_compiles(typst, tmp_path: Path, model):
-    """Escapes that are *present* are not necessarily *right*, and only a
-    compiler says which.
-
-    This is the Typst half of that claim; CI's `pdflatex` run over the golden
-    model is the LaTeX half.
-    """
-    source = tmp_path / 'specials.typ'
-    source.write_text(to_typst(model, standalone=True))
-    typst.compile(str(source), output=str(tmp_path / 'specials.pdf'))
+MODEL = str(golden.MODEL)
+"""The golden model, not `examples/dispatch.yaml`: the CLI travels with the
+renderer and this fixture travels with both."""
 
 
-def test_typst_prose_escapes_what_typst_reads_as_markup(typst, tmp_path: Path):
-    described = varied(DISPATCH_MODEL, description='- a list? a // comment [a link] and = a heading')
-    typ = to_typst(described, standalone=True)
-    assert r'\- a list? a \/\/ comment \[a link\] and = a heading' in typ, (
-        'a leading list marker, a comment and a link are escaped, and an inline `=` is no heading'
+def test_check_prints_nothing_for_a_canonical_file(capsys):
+    assert front.main(['check', str(EXAMPLES / 'dispatch.yaml')]) == 0
+    assert capsys.readouterr() == ('', ''), 'no advice, no output'
+
+
+def test_check_accepts_the_model_that_carries_every_construct(capsys):
+    assert front.main(['check', str(golden.MODEL)]) == 0, 'the whole language loads'
+    assert capsys.readouterr() == ('', ''), 'no advice, no output'
+
+
+def test_check_reads_a_curve_as_written(capsys):
+    assert front.main(['check', str(EXAMPLES / 'piecewise.yaml')]) == 0, 'a curve left as written is checked as written'
+    assert capsys.readouterr() == ('', ''), 'no advice, no output'
+    with pytest.raises(SystemExit) as left:
+        front.main(['check', str(EXAMPLES / 'piecewise.yaml'), '--expand'])
+    assert left.value.code == 2, 'check has no --expand, since it would change nothing'
+
+
+def test_the_shell_front_needs_no_import_outside_the_package():
+    tree = ast.parse(Path(front.__file__).read_text())
+    roots = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            roots |= {alias.name.split('.')[0] for alias in node.names}
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            roots.add(node.module.split('.')[0])
+
+    assert roots <= sys.stdlib_module_names | {'mathspec'}, f'the shell front grew a dependency: {roots}'
+
+
+def test_inline_expressions_substitutes_the_named_expressions_away(capsys):
+    assert front.main(['latex', MODEL, '--no-legend']) == 0
+    defined = capsys.readouterr().out
+    assert front.main(['latex', MODEL, '--no-legend', '--inline-expressions']) == 0
+    expanded = capsys.readouterr().out
+    assert r'\mathit{spend}' in defined and r'\mathit{spend}' not in expanded
+
+
+def test_expand_prints_the_rows_the_entries_state_rather_than_the_entries(capsys):
+    assert front.main(['latex', MODEL, '--no-legend']) == 0
+    stated = capsys.readouterr().out
+    assert front.main(['latex', MODEL, '--no-legend', '--expand']) == 0
+    written = capsys.readouterr().out
+
+    assert r'\mathrm{pwl}' in stated and r'\mathrm{pwl}' not in written, 'the curve prints as a curve, once'
+    assert r'\mathrm{SOS}' in stated and r'\mathrm{SOS}' not in written, 'and the set as a set, once'
+    assert r'\mathit{hull\_curve\_lam}' in written, 'the weights print where the rows do'
+
+
+def test_a_format_nothing_can_render_is_refused_rather_than_guessed():
+    with pytest.raises(SystemExit) as raised:
+        front.main(['docx', MODEL])
+    assert raised.value.code != 0
+
+
+def test_markdown_keeps_names_out_of_the_math():
+    """A name is not math, so the label goes outside the `$$` as the code span prose has."""
+    md = to_markdown(DISPATCH_MODEL, legend=False)
+    assert '**`balance`**' in md
+    assert all('balance' not in span for span in _math_spans(md)), (
+        'the label is the code span above the block, not a term in it'
     )
-    source = tmp_path / 'prose.typ'
-    source.write_text(typ)
-    typst.compile(str(source), output=str(tmp_path / 'prose.pdf'))
 
 
-def test_markdown_glossary_cells_survive_a_pipe_and_a_newline():
-    described = varied(DISPATCH_MODEL, **{'parameters.load.description': 'a | b\nc'})
-    md = to_markdown(described)
-    assert r'| `load` over $`\mathcal{T}`$ — a \| b c |' in md, (
-        'the pipe is escaped and the newline folded, so the cell stays one cell'
-    )
+def test_markdown_delimits_math_the_one_way_github_hands_over_verbatim():
+    r"""GitHub runs Markdown's escape pass inside a `$…$` span, so the math has to be delimited out of its reach."""
+    md = typeset(golden.MODEL, 'markdown', standalone=True)
+    assert _math_spans(md), 'the golden model prints math to scan'
+    assert r'$\mathrm' not in md and '$$' not in md, 'no span is left in the pair GitHub reaches into'
+    assert r'\mathrm{bp\_x}' in md, 'the escape TeX needs survives, because nothing is going to eat it'
 
 
-def test_latex_glossary_item_guards_a_bracket_in_the_symbol():
-    tex = to_latex(DISPATCH_MODEL, symbols={'notation': 'latex', 'names': {'load': 'L^{[k]}'}})
-    assert r'\item[{$L^{[k]}$}]' in tex, (
-        r'the symbol is braced, so \item does not read its bracket as the optional argument'
-    )
-
-
-def test_a_format_nobody_spells_is_refused_by_name():
-    """A format is asked for by the name the CLI takes, so a name in `FORMATS` is the whole contract."""
-    with pytest.raises(ValueError, match="'docx' is not a format this package prints"):
-        typeset(DISPATCH_MODEL, 'docx')  # pyrefly: ignore[bad-argument-type]  # the refusal under test
+@pytest.mark.parametrize('entry', sorted(_ENTRIES), ids=sorted(_ENTRIES))
+def test_markdown_prints_the_math_latex_prints(entry: str):
+    r"""Markdown's math *is* LaTeX's, and the delimiters are now the whole of the difference."""
+    assert typeset_line(golden.MODEL, entry, 'markdown') == typeset_line(golden.MODEL, entry, 'latex')

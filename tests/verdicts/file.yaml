@@ -1,0 +1,7 @@
+# SPDX-FileCopyrightText: mathspec Contributors
+#
+# SPDX-License-Identifier: MIT
+
+contract:
+  an-unknown-version-is-refused-not-interpreted: { patch: { version: 1 }, says: [declares version 1, "understands [0]", Upgrade mathspec] }
+  a-misspelt-key-names-the-near-miss: { patch: { variables.p.boundz: { lower: 0 } }, says: [unknown key 'boundz', bounds] }
