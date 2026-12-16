@@ -120,32 +120,33 @@ refusals:
   a-formal-both-positional-and-keyword: { spec: DISPATCH_MODEL, patch: { macros: { m: { args: [a], kwargs: [a], template: a } } }, says: formal 'a' is named twice }
   a-keyword-named-twice: { spec: DISPATCH_MODEL, patch: { macros: { m: { args: [x], kwargs: [z, a, z], template: x } } }, says: formal 'z' is named twice }
   a-comparison-in-a-template: { spec: DISPATCH_MODEL, patch: { macros: { bad: { args: [a, b], template: a == b } } }, says: holds a comparison }
-  a-typo-in-a-template-nothing-calls: { spec: DISPATCH_MODEL, patch: { macros: { unused: { args: [x], template: x * cots } } }, says: [Macro 'unused', "'cots' not found"] }
-  a-typo-in-an-amount: { spec: DISPATCH_MODEL, patch: { macros: { lag: { args: [x], template: "shift(x, along=snapshot, offset=nope)" } } }, says: [Macro 'lag', "'nope' not found"] }
+  a-typo-in-a-template-nothing-calls: { spec: DISPATCH_MODEL, patch: { macros: { unused: { args: [x], template: x * cots } } }, matches: Macro 'unused'.*'cots' not found }
+  a-typo-in-an-amount: { spec: DISPATCH_MODEL, patch: { macros: { lag: { args: [x], template: "shift(x, along=snapshot, offset=nope)" } } }, matches: Macro 'lag'.*'nope' not found }
   a-typo-in-a-mapping-kwarg:
     spec: DISPATCH_MODEL
     patch: { macros: { grouped: { args: [x], template: "sum(x, over=g, by=nope[h])" } } }
-    says: [Macro 'grouped', "sum(by=nope[...]) does not name a dimension"]
+    matches: Macro 'grouped'.*sum\(by=nope\[\.\.\.\]\) does not name a dimension
   a-typo-in-a-mapping-beside-formal-columns:
     spec: DISPATCH_MODEL
     patch: { macros: { grouped: { args: [x, a, b], template: "sum(x, over=a, by=nope[b])" } } }
-    says: [Macro 'grouped', "sum(by=nope[...]) does not name a dimension or a formal argument of this macro"]
+    matches: Macro 'grouped'.*sum\(by=nope\[\.\.\.\]\) does not name a dimension or a formal argument of this macro
   a-typo-in-a-dimension:
     spec: DISPATCH_MODEL
     patch: { macros: { reduced: { args: [x], template: "sum(x, over=nope)" } } }
-    says: [Macro 'reduced', sum(over=nope) does not name a declared dimension or a formal argument of this macro]
+    matches: Macro 'reduced'.*sum\(over=nope\) does not name a declared dimension or a formal argument of this macro
   a-list-of-names-for-columns:
     spec: DISPATCH_MODEL
     patch: { macros: { grouped: { args: [x], template: "sum(x, over=g, by=[nope, also])" } } }
-    says: [Macro 'grouped', "sum(by=...) takes columns of one dimension. Write dimension[column]"]
+    matches: Macro 'grouped'.*sum\(by=\.\.\.\) takes columns of one dimension. Write dimension\[column\]
   a-fractional-offset:
     spec: DISPATCH_MODEL
     patch: { macros: { lag: { args: [x], template: "shift(x, along=snapshot, offset=0.5)" } } }
-    says: [Macro 'lag', shift(offset=...) must be a whole number]
+    matches: Macro 'lag'.*shift\(offset=...\) must be a whole number
   a-frame-with-no-body-names-where-a-sum-is-read:
     spec: BALANCE
     patch: { given: {}, expressions: { injection: { dims: [snapshot, bus] } } }
-    says: ["has neither `expression:` nor `cases:`", "'given: expressions:'", "`adds_to:`"]
+    matches: |-
+      has neither `expression:` nor `cases:`.*'given: expressions:'.*`adds_to:`
   a-fault-in-a-macro-or-an-entry-hides-no-other-fault-a-macro:
     patch: { macros.m: { args: [x], template: x + nope }, constraints.c: { dims: [g], expression: p <= also_nope } }
     says: ["'nope' not found", "Constraint 'c': 'also_nope' not found"]

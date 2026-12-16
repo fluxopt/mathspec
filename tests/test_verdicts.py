@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import importlib
+import re
 from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
@@ -21,14 +22,15 @@ from tests import fixtures
 
 ROOT = Path(__file__).resolve().parent.parent
 
-#: `spec` and `patch` make the model, `where` and `expression` are resolved against it, `dims` are what the expression
-#: is over, `rewrite` is the patch the refusal suggests, which loads, and the rest is the refusal.
 WORDS = frozenset(
-    {'why', 'spec', 'patch', 'where', 'expression', 'dims', 'says', 'unsaid', 'message', 'raises', 'rewrite'}
+    {'why', 'spec', 'patch', 'where', 'expression', 'dims', 'says', 'matches', 'unsaid', 'message', 'raises', 'rewrite'}
 )
-REFUSAL = frozenset({'says', 'unsaid', 'message', 'raises'})
-#: A row's tier, as the classes of a test module name it: what the page promises, what it refuses, and its edge cases.
+"""`spec` and `patch` make the model, `where` and `expression` are resolved against it, `dims` are what the expression
+is over, `rewrite` is the patch the refusal suggests, which loads, and the rest is the refusal: `matches` is a pattern
+searched for in it, as `pytest.raises(match=...)` searches."""
+REFUSAL = frozenset({'says', 'matches', 'unsaid', 'message', 'raises'})
 TIERS = ('contract', 'refusals', 'edge')
+"""A row's tier, as the classes of a test module name it: what the page promises, what it refuses, and its edge cases."""
 
 
 def _entries() -> list[Any]:
@@ -85,6 +87,8 @@ def test_a_verdict(module: str, entry: dict[str, Any]):
         assert message == entry['message']
     for fragment in _listed(entry.get('says')):
         assert fragment in message, message
+    if 'matches' in entry:
+        assert re.search(entry['matches'], message), message
     for fragment in _listed(entry.get('unsaid')):
         assert fragment not in message, message
     if 'rewrite' in entry:
