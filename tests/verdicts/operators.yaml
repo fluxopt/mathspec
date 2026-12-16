@@ -128,12 +128,6 @@ refusals:
   an-edge-that-is-a-bare-name-other-than-wrap:
     patch: { constraints.cap: { dims: [g], expression: "shift(p, along=g, offset=1, edge=clip) <= c" } }
     says: [shift(edge=clip) is not an edge value, Write edge='wrap']
-  a-bare-parameter-refused-at-every-label-is-refused-str:
-    patch: { dimensions.h.one_of: [north, south], parameters.n: { dims: [g], dtype: str, missing: { by: "g[h]", fill: { north: refused } } }, variables.p.where: n }
-    says: "'n' is declared dtype: str, and missing: refuses every missing row"
-  a-value-at-a-label-on-a-label:
-    patch: { dimensions.h.one_of: [north, south], parameters.c.missing: { by: "g[h]", fill: { north: 0, south: -1 }, otherwise: 1 }, parameters.c.dtype: str }
-    says: "parameters.c: missing: 0 under fill: north on a str parameter, which takes refused or absent. A label has no value to fill."
   an-operator-other-than-at:
     patch: { parameters.d: { dims: [h] }, constraints.cap: { dims: [g], expression: "p <= sum(d, missing=0, over=h)" } }
     says: sum() expects sum(<expr>), sum(<expr>, over=<dim>)
@@ -183,6 +177,15 @@ refusals:
     patch: { constraints.k.expression: "p <= sum_back(p, along=t, window=-2)" }
     says: "at least 1"
     raises: SchemaError
+  a-lookup-that-states-what-stands-there-wrongly-is-refused-a-bare-absent:
+    patch: { parameters.d: { dims: [h] }, constraints.cap: { dims: [g], expression: "p <= at(d, by=g[h], missing=absent)" } }
+    says: at(missing=absent) has no quotes. Write missing='absent'.
+  a-lookup-that-states-what-stands-there-wrongly-is-refused-a-parameter:
+    patch: { parameters.d: { dims: [h] }, constraints.cap: { dims: [g], expression: "p <= at(d, by=g[h], missing=k)" } }
+    says: at(missing=) takes a number or the keyword 'absent'. Write a number, such as missing=0.
+  a-lookup-compared-in-a-constraint-where:
+    patch: { parameters.d: { dims: [h] }, constraints.cap: { dims: [g], expression: p <= 1, where: "at(d, by=g[h], missing=5) > 0" } }
+    says: at(missing=5) is in a condition, and a lookup in a condition does not take 'missing='. The comparison is false where the lookup reads nothing. Leave missing= out.
 edge:
   count-in-capitals: { why: "`COUNT(flag, over=g) >= 2` is refused as `SUM(...)` and `POSITION(...)` are (#1055).", where: "COUNT(flag, over=g) >= 2", says: Unknown operator 'COUNT' }
   count-capitalised: { why: "`COUNT(flag, over=g) >= 2` is refused as `SUM(...)` and `POSITION(...)` are (#1055).", where: "Count(flag, over=g) >= 2", says: Unknown operator 'Count' }

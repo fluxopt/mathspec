@@ -108,6 +108,79 @@ _GOLDEN = Path(__file__).parent / 'typesetting' / 'golden' / 'model.yaml'
 _OVER_PAIRS = ('port', 'unit')
 
 
+class TestContract:
+    @pytest.mark.parametrize(
+        ('declared', 'read'),
+        [
+            pytest.param({'dim': 'h'}, 'refused', id='left-out-is-refused'),
+            pytest.param({'dim': 'h', 'missing': 'refused'}, 'refused', id='refused'),
+            pytest.param({'dim': 'h', 'missing': 'absent'}, 'absent', id='absent'),
+        ],
+    )
+    def test_a_mapping_says_whether_every_label_of_its_subject_needs_a_label(self, declared, read):
+        table = to_spec(varied(SMALL_MODEL, **{'mappings.g.second': declared})).program.dimension_tables['g']
+        assert table.missing_at(['second']) == read
+        assert table.missing_at(['h']) == 'refused', 'the reading of one mapping leaves the other as declared'
+        assert table.partial == (('second',) if read == 'absent' else ()), (
+            'the dimension table lists the mappings that may give none'
+        )
+
+    def test_a_lookup_carries_the_whole_key_and_what_the_operand_brings_beside_it(self):
+        assert dims_of('at(zone_load, by=generator[zone])') == {'generator', 'snapshot'}
+
+    def test_a_sum_joins_on_a_key_column_and_a_value_column_together(self):
+        assert dims_of('sum(p * load, over=[generator, bus], by=generator[zone])') == {'snapshot', 'zone'}
+
+    @pytest.mark.parametrize(
+        ('where', 'dims', 'reads', 'shown'),
+        [
+            pytest.param(
+                'at(has_curve, by=cost_of[curve])',
+                ['cost_of'],
+                {'has_curve', 'cost_of'},
+                {'has_curve', 'curve'},
+                id='the-key-that-arrives-is-a-dimension-with-members',
+            ),
+            pytest.param(
+                'at(has_cost, by=curve[flow, effect])',
+                ['curve'],
+                {'has_cost', 'curve'},
+                {'has_cost', 'flow', 'effect'},
+                id='the-read-names-several-columns',
+            ),
+        ],
+    )
+    def test_a_read_names_several_columns_as_an_expression_does(self, where, dims, reads, shown):
+        """A where string reads several columns of one dimension table, as an expression does (#781)."""
+        spec = to_spec(
+            {
+                'dimensions': {name: {'dtype': 'str'} for name in ('curve', 'effect', 'flow')}
+                | {'cost_of': {'over': ['flow', 'effect'], 'missing': 'refused'}},
+                'mappings': {
+                    'cost_of': {'curve': {'dim': 'curve'}},
+                    'curve': {'flow': {'dim': 'flow'}, 'effect': {'dim': 'effect'}},
+                },
+                'parameters': {
+                    'has_curve': {'dims': ['curve'], 'dtype': 'bool'},
+                    'has_cost': {'dims': ['flow', 'effect'], 'dtype': 'bool'},
+                },
+                'variables': {'x': {'dims': dims}},
+                'constraints': {'k': {'dims': dims, 'where': where, 'expression': 'x >= 0'}},
+                'objective': {'sense': 'minimize', 'expression': 'sum(x)'},
+            }
+        )
+        mask = spec.program.constraints['k'].where
+        assert mask is not None
+        assert sorted(mask.dims) == dims, 'the read lands on the columns the other end names'
+        assert mask.names_read == reads, 'a tool attaches the dimension table as well as the operand'
+        assert to_spec(spec.to_yaml()).program == spec.program, 'the where string reads back to the same mask'
+        for fmt in ('markdown', 'latex', 'typst'):
+            printed = typeset_line(spec, 'k', fmt).replace('\\_', '_')
+            assert all(name in printed for name in shown), (
+                f'{fmt} prints the operand and the mapping it is read through'
+            )
+
+
 class TestRefusals:
     def test_cases_that_both_admit_a_lookup_in_the_flat_view_are_refused(self):
         with pytest.raises(
@@ -170,12 +243,6 @@ class TestEdgeCases:
         assert dims_with('sum(p, over=snapshot, by=snapshot[alt])', **wider) == before, (
             'the new column is grouped by where it is named'
         )
-
-    def test_a_lookup_carries_the_whole_key_and_what_the_operand_brings_beside_it(self):
-        assert dims_of('at(zone_load, by=generator[zone])') == {'generator', 'snapshot'}
-
-    def test_a_sum_joins_on_a_key_column_and_a_value_column_together(self):
-        assert dims_of('sum(p * load, over=[generator, bus], by=generator[zone])') == {'snapshot', 'zone'}
 
     def test_a_member_column_is_compared_with_a_column_of_a_mapping_keyed_alike(self):
         """Rule 2 of #1011: the implied dimension table is a mapping in a comparison of two columns, as on main."""
@@ -347,55 +414,6 @@ class TestEdgeCases:
         assert to_spec(parse_yaml(spec.to_yaml())) == spec
         assert ('one_of' in spec.to_yaml()) == ('one_of' in entry), 'one_of is written only where the file lists one'
 
-    @pytest.mark.parametrize(
-        ('where', 'dims', 'reads', 'shown'),
-        [
-            pytest.param(
-                'at(has_curve, by=cost_of[curve])',
-                ['cost_of'],
-                {'has_curve', 'cost_of'},
-                {'has_curve', 'curve'},
-                id='the-key-that-arrives-is-a-dimension-with-members',
-            ),
-            pytest.param(
-                'at(has_cost, by=curve[flow, effect])',
-                ['curve'],
-                {'has_cost', 'curve'},
-                {'has_cost', 'flow', 'effect'},
-                id='the-read-names-several-columns',
-            ),
-        ],
-    )
-    def test_a_read_names_several_columns_as_an_expression_does(self, where, dims, reads, shown):
-        """A where string reads several columns of one dimension table, as an expression does (#781)."""
-        spec = to_spec(
-            {
-                'dimensions': {name: {'dtype': 'str'} for name in ('curve', 'effect', 'flow')}
-                | {'cost_of': {'over': ['flow', 'effect'], 'missing': 'refused'}},
-                'mappings': {
-                    'cost_of': {'curve': {'dim': 'curve'}},
-                    'curve': {'flow': {'dim': 'flow'}, 'effect': {'dim': 'effect'}},
-                },
-                'parameters': {
-                    'has_curve': {'dims': ['curve'], 'dtype': 'bool'},
-                    'has_cost': {'dims': ['flow', 'effect'], 'dtype': 'bool'},
-                },
-                'variables': {'x': {'dims': dims}},
-                'constraints': {'k': {'dims': dims, 'where': where, 'expression': 'x >= 0'}},
-                'objective': {'sense': 'minimize', 'expression': 'sum(x)'},
-            }
-        )
-        mask = spec.program.constraints['k'].where
-        assert mask is not None
-        assert sorted(mask.dims) == dims, 'the read lands on the columns the other end names'
-        assert mask.names_read == reads, 'a tool attaches the dimension table as well as the operand'
-        assert to_spec(spec.to_yaml()).program == spec.program, 'the where string reads back to the same mask'
-        for fmt in ('markdown', 'latex', 'typst'):
-            printed = typeset_line(spec, 'k', fmt).replace('\\_', '_')
-            assert all(name in printed for name in shown), (
-                f'{fmt} prints the operand and the mapping it is read through'
-            )
-
     def test_a_number_as_an_expression_reads_back_as_the_string_it_is_written_as(self):
         """`expression: 0` is a constant, and YAML reads it as an int rather than a string."""
         model = small_spec(**{'expressions.always': {'expression': 1.5}})
@@ -472,22 +490,6 @@ class TestEdgeCases:
             ('resolve_expression', "piecewise 'curve' link 'op_cost'"),
             ('resolve_expression', "piecewise 'curve' link 'p'"),
         ], 'every expression and condition position once, under the context validation reads it in, and nothing after'
-
-    @pytest.mark.parametrize(
-        ('declared', 'read'),
-        [
-            pytest.param({'dim': 'h'}, 'refused', id='left-out-is-refused'),
-            pytest.param({'dim': 'h', 'missing': 'refused'}, 'refused', id='refused'),
-            pytest.param({'dim': 'h', 'missing': 'absent'}, 'absent', id='absent'),
-        ],
-    )
-    def test_a_mapping_says_whether_every_label_of_its_subject_needs_a_label(self, declared, read):
-        table = to_spec(varied(SMALL_MODEL, **{'mappings.g.second': declared})).program.dimension_tables['g']
-        assert table.missing_at(['second']) == read
-        assert table.missing_at(['h']) == 'refused', 'the reading of one mapping leaves the other as declared'
-        assert table.partial == (('second',) if read == 'absent' else ()), (
-            'the dimension table lists the mappings that may give none'
-        )
 
     @pytest.mark.parametrize(
         ('expression', 'fill'),

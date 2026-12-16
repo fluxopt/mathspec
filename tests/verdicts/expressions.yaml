@@ -39,6 +39,22 @@ contract:
   a-count-against-a-fraction: { where: "count(flag, over=g) >= 2.5", says: a count is compared against a value that is not a literal whole number }
   a-count-against-a-parameter: { where: "count(flag, over=g) >= k", says: a count is compared against a value that is not a literal whole number }
   where-a-bare-dimension: { patch: { variables.p.where: g }, says: a bare dimension name is true at every coordinate }
+  a-datetime-compared-with-a-number-is-refused:
+    why: polars reads snapshot > 0 on a datetime as after the epoch and silently drops every earlier coordinate (#460).
+    patch: { dimensions.g: { dtype: datetime }, variables.p.where: g > 0 }
+    says: compares against 1970-01-01
+  a-string-label-compared-with-a-number-is-refused:
+    why: polars reads snapshot > 0 on a datetime as after the epoch and silently drops every earlier coordinate (#460).
+    patch: { dimensions.g: { dtype: str }, variables.p.where: g == 3 }
+    says: matches no label
+  an-integer-compared-with-a-string-is-refused:
+    why: polars reads snapshot > 0 on a datetime as after the epoch and silently drops every earlier coordinate (#460).
+    patch: { dimensions.g: { dtype: int }, variables.p.where: g > 'x' }
+    says: matches nothing
+  a-datetime-compared-with-a-string-that-is-no-date-is-refused:
+    why: polars reads snapshot > 0 on a datetime as after the epoch and silently drops every earlier coordinate (#460).
+    patch: { dimensions.g: { dtype: datetime }, variables.p.where: g > 'not-a-date' }
+    says: is not an ISO date
 refusals:
   a-number-as-a-dimension: { patch: { objective: { expression: "sum(p, over=1)" } }, says: "sum(over=...) is not a name. Write a declared dimension, or a list of them" }
   a-dimension-named-twice: { patch: { objective: { expression: "sum(p, over=[generator, snapshot, generator])" } }, says: "sum(over=[generator, snapshot, generator]) names 'generator' twice" }
@@ -101,6 +117,21 @@ refusals:
   a-mask-reading-a-bare-int-parameter-under-refused:
     patch: { parameters.n: { dims: [g], dtype: int }, conditions: { held: NOT n } }
     says: "'n' is declared dtype: int, and missing: refuses every missing row"
+  a-translation-of-two-conditions: { where: "shift(flag, flag, along=g, offset=1)", says: "shift() over a condition reads one condition, and this call passes 2" }
+  a-translated-condition-with-an-edge: { where: "shift(flag, along=g, offset=1, edge=0)", says: [does not take 'edge=', It takes only 'along=' and 'offset='] }
+  a-translation-with-a-keyword-given-twice: { where: "shift(flag, along=g, offset=1, offset=2)", says: shift(offset=) is given twice }
+  a-translation-with-no-offset: { where: "shift(flag, along=g)", says: shift(<condition>) needs 'offset=' }
+  a-translation-along-a-dim-the-condition-lacks: { where: "shift(flag, along=h, offset=1)", says: steps along a dimension the condition does not read }
+  a-translation-by-a-fraction: { where: "shift(flag, along=g, offset=0.5)", says: "shift(<condition>, offset=) is not a literal whole number" }
+  a-read-naming-no-columns: { where: "at(r, by=g)", says: at(by=g) names the dimension and none of its columns }
+  a-read-with-a-keyword-it-lacks: { where: "at(r, by=g[h], edge=0)", says: [does not take 'edge=', It takes only 'by='.], unsaid: translation }
+  a-read-through-a-dim-the-condition-lacks: { where: "at(flag, by=g[h])", says: "at(by=g[h]) joins on ['h'], which the condition does not carry" }
+  a-read-of-a-key-column: { where: "at(flag, by=g[g])", says: "at(by=g[g]) names ['g'], a key column of 'g'. A lookup reads the other columns at the key" }
+  a-read-through-no-mapping: { where: "at(r, by=nope[h])", says: "at(by=nope[...]) does not name a dimension" }
+  an-operator-that-reads-arithmetic: { where: "sum_back(flag, along=g, window=2)", says: ["'sum_back()' does not read a condition", "only shift(), at() and count() do"] }
+  a-lookup-of-a-condition:
+    patch: { parameters.d: { dims: [h] }, constraints.cap: { dims: [g], expression: p <= 1, where: "at(r, by=g[h], missing=0)" } }
+    says: at(<condition>) does not take 'missing='. It takes only 'by='.
 edge:
   an-or-every-branch-of-which-tests-its-set-loads:
     spec: TWO_SETS
@@ -149,3 +180,9 @@ edge:
   a-constraint-an-assumption-and-a-curve-of-one-name:
     spec: examples/sos.yaml
     patch: { constraints.cost_curve: { dims: [snapshot], expression: "sum(dispatch, over=generator) >= load" }, assumptions.cost_curve: { holds: load >= 0 } }
+  a-translated-mask: { where: "shift(flag, along=g, offset=1)" }
+  a-translation-forwards: { where: "shift(flag, along=g, offset=-1)" }
+  a-translation-under-a-count: { where: "count(shift(flag, along=g, offset=1), over=g) >= 1" }
+  a-mask-read-through-a-mapping: { where: "at(r, by=g[h])" }
+  a-read-under-connectives: { where: "flag AND NOT at(h == 'north', by=g[h])" }
+  a-read-under-a-count: { where: "count(at(r, by=g[h]), over=g) >= 1" }

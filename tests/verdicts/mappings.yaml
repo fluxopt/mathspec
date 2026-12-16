@@ -25,6 +25,7 @@ contract:
     says: ["hold the whole key ['generator', 'period']", "at(sold, by=placement[generator, period, zone])"]
     unsaid: "..."
     rewrite: { expressions.e: "at(sold, by=placement[generator, period, zone])" }
+  a-number-as-a-value: { patch: { mappings.g.second: { dim: h, missing: 0 } }, says: "missing: 0 on a mapping, which takes refused or absent" }
 refusals:
   a-mapping-under-an-alias:
     patch: { dimensions.from_g: { alias: g }, mappings.from_g.h: { dim: h } }
@@ -93,19 +94,7 @@ refusals:
     says: ["the constraint joins conditions with AND, OR or NOT", Write each comparison as a constraint of its own]
   two-columns-compared: { where: "g[g, h] == 'x'", says: ["'g[g, h]' names 2 columns", "Compare each column on its own: g[g] == … AND g[h] == …."] }
   a-column-of-a-parameter: { where: "tag == c[x]", says: "'c[x]' reads a column of 'c', which is a parameter" }
-  a-translation-of-two-conditions: { where: "shift(flag, flag, along=g, offset=1)", says: "shift() over a condition reads one condition, and this call passes 2" }
   a-column-of-an-undeclared-mapping-is-no-label: { where: "tag == nope[x]", says: "'nope' not found" }
-  a-translated-condition-with-an-edge: { where: "shift(flag, along=g, offset=1, edge=0)", says: [does not take 'edge=', It takes only 'along=' and 'offset='] }
-  a-translation-with-a-keyword-given-twice: { where: "shift(flag, along=g, offset=1, offset=2)", says: shift(offset=) is given twice }
-  a-translation-with-no-offset: { where: "shift(flag, along=g)", says: shift(<condition>) needs 'offset=' }
-  a-translation-along-a-dim-the-condition-lacks: { where: "shift(flag, along=h, offset=1)", says: steps along a dimension the condition does not read }
-  a-translation-by-a-fraction: { where: "shift(flag, along=g, offset=0.5)", says: "shift(<condition>, offset=) is not a literal whole number" }
-  a-read-naming-no-columns: { where: "at(r, by=g)", says: at(by=g) names the dimension and none of its columns }
-  a-read-with-a-keyword-it-lacks: { where: "at(r, by=g[h], edge=0)", says: [does not take 'edge=', It takes only 'by='.], unsaid: translation }
-  a-read-through-a-dim-the-condition-lacks: { where: "at(flag, by=g[h])", says: "at(by=g[h]) joins on ['h'], which the condition does not carry" }
-  a-read-of-a-key-column: { where: "at(flag, by=g[g])", says: "at(by=g[g]) names ['g'], a key column of 'g'. A lookup reads the other columns at the key" }
-  a-read-through-no-mapping: { where: "at(r, by=nope[h])", says: "at(by=nope[...]) does not name a dimension" }
-  an-operator-that-reads-arithmetic: { where: "sum_back(flag, along=g, window=2)", says: ["'sum_back()' does not read a condition", "only shift(), at() and count() do"] }
   a-read-beside-a-free-parameter-is-refused-with-a-witness:
     patch:
       {
@@ -204,88 +193,7 @@ refusals:
       }
     says: "dimensions.pair.over: takes a list of dimensions, not a mapping. List the dimensions: over: [unit, port]."
   a-formal-and-a-mapping-are-names-too-a-mapping: { patch: { mappings.g.true: { dim: h } }, says: ["Mapping 'g[true]': 'true' is not a name.", Start it with a letter or an underscore] }
-  a-parameter-missing-that-reads-nothing-is-refused-a-word:
-    patch: { parameters.c.dtype: float, parameters.c.missing: zero }
-    says: missing is the string 'zero'. It takes refused, absent, or a value
-  a-parameter-missing-that-reads-nothing-is-refused-a-quoted-number: { patch: { parameters.c.dtype: float, parameters.c.missing: "1" }, says: missing is the string '1' }
-  a-parameter-missing-that-reads-nothing-is-refused-nan: { patch: { parameters.c.dtype: float, parameters.c.missing: .nan }, says: missing is nan }
-  a-mask-that-reads-a-variable:
-    patch: { parameters.c.where: p }
-    says: "Parameter 'c': its `where:` contains variable 'p', and a tool evaluates the `where:` of a parameter from the data alone"
-  a-mask-that-reads-its-own-parameter: { patch: { parameters.c.where: c > 0 }, says: "Parameter 'c': its `where:` contains 'c' itself" }
-  a-mask-that-reads-a-masked-parameter:
-    patch: { parameters.c.where: flag, parameters.flag.where: "g[h] == 'x'" }
-    says: "Parameter 'c': its `where:` contains 'flag', which has a `where:` of its own. Test the condition in the `where:` of 'flag', or a mapping."
-  an-unknown-column:
-    patch: { dimensions.h.one_of: [north, south], parameters.c.missing: { by: "g[hh]", fill: { north: 0, south: -1 }, otherwise: 1 } }
-    says: "Parameter 'c': missing: by: g[hh] names 'hh', which is no column of 'g'. Did you mean 'h'?"
-  a-missing-by-that-gives-no-reading-is-refused-a-key-column:
-    patch: { dimensions.h.one_of: [north, south], parameters.c.missing: { by: "g[g]", fill: { north: 0, south: -1 }, otherwise: 1 } }
-    says: "Parameter 'c': missing: by: g[g] names 'g', a key column of 'g': it holds the coordinate, not a label of it. Write by: g[<column>], with a column of 'g': ['h']."
-  a-missing-by-that-gives-no-reading-is-refused-several-columns:
-    patch: { dimensions.h.one_of: [north, south], parameters.c.missing: { by: "g[g, h]", fill: { north: 0, south: -1 }, otherwise: 1 } }
-    says: "Parameter 'c': missing: by: g[g, h] names 2 columns, and a missing row reads one label. Write by: g[<column>], with a column of 'g': ['h']."
-  a-missing-by-that-gives-no-reading-is-refused-not-a-column:
-    patch: { dimensions.h.one_of: [north, south], parameters.c.missing: { by: "g[h](h)", fill: { north: 0, south: -1 }, otherwise: 1 } }
-    says: "Parameter 'c': missing: by: 'g[h](h)' is not a dimension with its column in brackets. Write by: <dimension>[<column>]."
-  a-missing-by-that-gives-no-reading-is-refused-no-dimension:
-    patch: { dimensions.h.one_of: [north, south], parameters.c.missing: { by: "kl[h]", fill: { north: 0, south: -1 }, otherwise: 1 } }
-    says: "names 'kl', which is no dimension with a column to read. Dimensions with members or mappings: g."
-  a-missing-by-that-gives-no-reading-is-refused-empty-fill:
-    patch: { dimensions.h.one_of: [north, south], parameters.c.missing: { by: "g[h]", fill: {}, otherwise: 1 } }
-    says: "fill: lists no label"
-  a-missing-by-that-gives-no-reading-is-refused-null-at-a-label:
-    patch: { dimensions.h.one_of: [north, south], parameters.c.missing: { by: "g[h]", fill: { north: null, south: -1 }, otherwise: 1 } }
-    says: "parameters.c.missing.fill.north: fill: null at a label says nothing. Write absent for a row that is not there, refused for a row the data must have, or delete the label to take the reading of otherwise:."
-  a-divisor-that-a-fill-reads-as-zero-is-refused-a-label:
-    patch: { dimensions.h.one_of: [north, south], parameters.c.missing: { by: "g[h]", fill: { north: 0, south: -1 }, otherwise: 1 }, constraints.cap: { dims: [g], expression: p / c <= 1 } }
-    says: 'Constraint ''cap'': the divisor contains ''c'', whose missing: reads 0 under fill: north, so a missing row of ''c'' there makes the divisor 0. Change the reading to refused, absent, or a value other than 0, or guard the quotient with a where such as "c > 0".'
-  a-divisor-that-a-fill-reads-as-zero-is-refused-two-labels:
-    patch: { dimensions.h.one_of: [north, south], parameters.c.missing: { by: "g[h]", fill: { north: 0, south: 0 }, otherwise: 1 }, constraints.cap: { dims: [g], expression: p / c <= 1 } }
-    says: 'Constraint ''cap'': the divisor contains ''c'', whose missing: reads 0 under fill: north and fill: south, so a missing row of ''c'' there makes the divisor 0. Change each reading to refused, absent, or a value other than 0, or guard the quotient with a where such as "c > 0".'
-  a-parent-and-its-parent:
-    spec: UP
-    patch:
-      {
-        parameters.cap: { dims: [tech], missing: { by: "tech[kind]", fill: { x: 0 }, otherwise: 1 } },
-        expressions.e:
-          {
-            dims: [tech],
-            cases: { a: { when: "at(not cap and cap == 0, by=tech[parent])", expression: 1 }, b: { when: "at(at(not cap and cap == 1, by=tech[parent]), by=tech[parent])", expression: 2 } },
-            otherwise: 0,
-          },
-      }
-    says: cases 'a' and 'b' both claim the value where cap through tech[parent] has no row and reads 0.0, cap through tech[parent] through tech[parent] has no row and reads 1.0.
-  a-reading-on-a-literal-and-a-reading-past-it-are-told-apart:
-    spec: UP
-    patch:
-      {
-        parameters.cap: { dims: [tech], missing: { by: "tech[kind]", fill: { x: 0 }, otherwise: 0.5 } },
-        expressions.e: { dims: [tech], cases: { a: { when: not cap and cap > 0, expression: 1 }, b: { when: not cap and cap < 1, expression: 2 } }, otherwise: 0 },
-      }
-    says: cases 'a' and 'b' both claim the value where cap has no row and reads 0.5.
   a-mapping-missing-that-reads-nothing-is-refused-null: { patch: { mappings.g.second: { dim: h, missing: null } }, says: "missing: null on a mapping says nothing" }
-  a-variable-missing-that-reads-data-is-refused-refused:
-    patch: { variables.p.where: c, variables.p.missing: refused }
-    says: "missing: refused on a variable, which takes absent or a finite number"
-  a-variable-missing-that-reads-data-is-refused-a-flag: { patch: { variables.p.where: c, variables.p.missing: false }, says: "missing: false on a variable, which takes absent or a finite number" }
-  a-variable-missing-that-reads-data-is-refused-an-infinity: { patch: { variables.p.where: c, variables.p.missing: .inf }, says: "missing: inf on a variable, which takes absent or a finite number" }
-  a-variable-missing-that-reads-data-is-refused-null: { patch: { variables.p.where: c, variables.p.missing: null }, says: "missing: null on a variable says nothing" }
-  a-divisor-that-reads-a-missing-row-as-zero-is-refused-a-constraint:
-    patch: { parameters.c.missing: 0, constraints.cap: { dims: [g], expression: p / c <= 1 } }
-    says: ["contains 'c', which is declared missing: 0, so a missing row of 'c' makes the divisor 0", "Declare missing: refused, absent, or a value other than 0"]
-  a-lookup-that-states-what-stands-there-wrongly-is-refused-a-bare-absent:
-    patch: { parameters.d: { dims: [h] }, constraints.cap: { dims: [g], expression: "p <= at(d, by=g[h], missing=absent)" } }
-    says: at(missing=absent) has no quotes. Write missing='absent'.
-  a-lookup-that-states-what-stands-there-wrongly-is-refused-a-parameter:
-    patch: { parameters.d: { dims: [h] }, constraints.cap: { dims: [g], expression: "p <= at(d, by=g[h], missing=k)" } }
-    says: at(missing=) takes a number or the keyword 'absent'. Write a number, such as missing=0.
-  a-lookup-of-a-condition:
-    patch: { parameters.d: { dims: [h] }, constraints.cap: { dims: [g], expression: p <= 1, where: "at(r, by=g[h], missing=0)" } }
-    says: at(<condition>) does not take 'missing='. It takes only 'by='.
-  a-lookup-compared-in-a-constraint-where:
-    patch: { parameters.d: { dims: [h] }, constraints.cap: { dims: [g], expression: p <= 1, where: "at(d, by=g[h], missing=5) > 0" } }
-    says: at(missing=5) is in a condition, and a lookup in a condition does not take 'missing='. The comparison is false where the lookup reads nothing. Leave missing= out.
   a-misspelled-dim-of-a-mapping-is-an-undeclared-dimension-and-nothing-else:
     patch: { mappings.g.h.dim: hh }
     message: Mapping 'g[h]' references undeclared dimension 'hh'. Did you mean 'h'? Declare it under 'dimensions:'.
@@ -302,7 +210,6 @@ refusals:
     spec: KWARG
     patch: { constraints.c.expression: "sum(p, over=generator, by=generatr[bus]) == load" }
     says: ["does not name a dimension", "Did you mean 'generator'?"]
-  a-number-as-a-value: { patch: { mappings.g.second: { dim: h, missing: 0 } }, says: "missing: 0 on a mapping, which takes refused or absent" }
 edge:
   a-mapping-of-a-dimension-with-members-sums-away-the-key-it-names-and-keeps-the-other: { spec: BASE, expression: "sum(p, over=generator, by=gen_zone[zone])", dims: [snapshot, zone] }
   its-lookup-keeps-the-joined-key-too: { spec: BASE, expression: "at(zone_load, by=gen_zone[zone])", dims: [generator, snapshot] }
@@ -318,25 +225,3 @@ edge:
   an-over-list-joins-on-two-key-columns-at-once: { spec: BASE, expression: "sum(p, over=[generator, snapshot], by=gen_zone[zone])", dims: [zone] }
   and-so-does-its-lookup: { spec: BASE, expression: "at(p, by=snapshot[rep])", dims: [generator, snapshot] }
   a-partition-into-its-own-dimension: { spec: BASE, expression: "shift(p, along=snapshot, offset=1, edge='wrap', within=snapshot[rep])", dims: [generator, snapshot] }
-  a-translated-mask: { where: "shift(flag, along=g, offset=1)" }
-  a-translation-forwards: { where: "shift(flag, along=g, offset=-1)" }
-  a-translation-under-a-count: { where: "count(shift(flag, along=g, offset=1), over=g) >= 1" }
-  a-mask-read-through-a-mapping: { where: "at(r, by=g[h])" }
-  a-read-under-connectives: { where: "flag AND NOT at(h == 'north', by=g[h])" }
-  a-read-under-a-count: { where: "count(at(r, by=g[h]), over=g) >= 1" }
-  a-datetime-compared-with-a-number-is-refused:
-    why: polars reads snapshot > 0 on a datetime as after the epoch and silently drops every earlier coordinate (#460).
-    patch: { dimensions.g: { dtype: datetime }, variables.p.where: g > 0 }
-    says: compares against 1970-01-01
-  a-string-label-compared-with-a-number-is-refused:
-    why: polars reads snapshot > 0 on a datetime as after the epoch and silently drops every earlier coordinate (#460).
-    patch: { dimensions.g: { dtype: str }, variables.p.where: g == 3 }
-    says: matches no label
-  an-integer-compared-with-a-string-is-refused:
-    why: polars reads snapshot > 0 on a datetime as after the epoch and silently drops every earlier coordinate (#460).
-    patch: { dimensions.g: { dtype: int }, variables.p.where: g > 'x' }
-    says: matches nothing
-  a-datetime-compared-with-a-string-that-is-no-date-is-refused:
-    why: polars reads snapshot > 0 on a datetime as after the epoch and silently drops every earlier coordinate (#460).
-    patch: { dimensions.g: { dtype: datetime }, variables.p.where: g > 'not-a-date' }
-    says: is not an ISO date

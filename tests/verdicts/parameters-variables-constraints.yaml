@@ -80,6 +80,70 @@ refusals:
   a-given-name-is-held-to-the-name-rule: { spec: SUPPLY, patch: { given.variables.no-flow: { dims: [snapshot, port] } }, says: "given: variables: 'no-flow' is not a name" }
   a-given-expression-is-no-where: { spec: BALANCE, patch: { constraints.balance.where: injection > 0 }, says: before variables exist }
   a-dual-of-no-constraint-says-where-to-declare-it: { spec: LAYER, patch: { expressions.price.expression: dual(balnce) }, says: ["'constraints:'", "'given: constraints:'"] }
+  a-mask-that-reads-a-variable:
+    patch: { parameters.c.where: p }
+    says: "Parameter 'c': its `where:` contains variable 'p', and a tool evaluates the `where:` of a parameter from the data alone"
+  a-mask-that-reads-its-own-parameter: { patch: { parameters.c.where: c > 0 }, says: "Parameter 'c': its `where:` contains 'c' itself" }
+  a-mask-that-reads-a-masked-parameter:
+    patch: { parameters.c.where: flag, parameters.flag.where: "g[h] == 'x'" }
+    says: "Parameter 'c': its `where:` contains 'flag', which has a `where:` of its own. Test the condition in the `where:` of 'flag', or a mapping."
+  an-unknown-column:
+    patch: { dimensions.h.one_of: [north, south], parameters.c.missing: { by: "g[hh]", fill: { north: 0, south: -1 }, otherwise: 1 } }
+    says: "Parameter 'c': missing: by: g[hh] names 'hh', which is no column of 'g'. Did you mean 'h'?"
+  a-missing-by-that-gives-no-reading-is-refused-a-key-column:
+    patch: { dimensions.h.one_of: [north, south], parameters.c.missing: { by: "g[g]", fill: { north: 0, south: -1 }, otherwise: 1 } }
+    says: "Parameter 'c': missing: by: g[g] names 'g', a key column of 'g': it holds the coordinate, not a label of it. Write by: g[<column>], with a column of 'g': ['h']."
+  a-missing-by-that-gives-no-reading-is-refused-several-columns:
+    patch: { dimensions.h.one_of: [north, south], parameters.c.missing: { by: "g[g, h]", fill: { north: 0, south: -1 }, otherwise: 1 } }
+    says: "Parameter 'c': missing: by: g[g, h] names 2 columns, and a missing row reads one label. Write by: g[<column>], with a column of 'g': ['h']."
+  a-missing-by-that-gives-no-reading-is-refused-not-a-column:
+    patch: { dimensions.h.one_of: [north, south], parameters.c.missing: { by: "g[h](h)", fill: { north: 0, south: -1 }, otherwise: 1 } }
+    says: "Parameter 'c': missing: by: 'g[h](h)' is not a dimension with its column in brackets. Write by: <dimension>[<column>]."
+  a-missing-by-that-gives-no-reading-is-refused-no-dimension:
+    patch: { dimensions.h.one_of: [north, south], parameters.c.missing: { by: "kl[h]", fill: { north: 0, south: -1 }, otherwise: 1 } }
+    says: "names 'kl', which is no dimension with a column to read. Dimensions with members or mappings: g."
+  a-missing-by-that-gives-no-reading-is-refused-empty-fill:
+    patch: { dimensions.h.one_of: [north, south], parameters.c.missing: { by: "g[h]", fill: {}, otherwise: 1 } }
+    says: "fill: lists no label"
+  a-missing-by-that-gives-no-reading-is-refused-null-at-a-label:
+    patch: { dimensions.h.one_of: [north, south], parameters.c.missing: { by: "g[h]", fill: { north: null, south: -1 }, otherwise: 1 } }
+    says: "parameters.c.missing.fill.north: fill: null at a label says nothing. Write absent for a row that is not there, refused for a row the data must have, or delete the label to take the reading of otherwise:."
+  a-parent-and-its-parent:
+    spec: UP
+    patch:
+      {
+        parameters.cap: { dims: [tech], missing: { by: "tech[kind]", fill: { x: 0 }, otherwise: 1 } },
+        expressions.e:
+          {
+            dims: [tech],
+            cases: { a: { when: "at(not cap and cap == 0, by=tech[parent])", expression: 1 }, b: { when: "at(at(not cap and cap == 1, by=tech[parent]), by=tech[parent])", expression: 2 } },
+            otherwise: 0,
+          },
+      }
+    says: cases 'a' and 'b' both claim the value where cap through tech[parent] has no row and reads 0.0, cap through tech[parent] through tech[parent] has no row and reads 1.0.
+  a-reading-on-a-literal-and-a-reading-past-it-are-told-apart:
+    spec: UP
+    patch:
+      {
+        parameters.cap: { dims: [tech], missing: { by: "tech[kind]", fill: { x: 0 }, otherwise: 0.5 } },
+        expressions.e: { dims: [tech], cases: { a: { when: not cap and cap > 0, expression: 1 }, b: { when: not cap and cap < 1, expression: 2 } }, otherwise: 0 },
+      }
+    says: cases 'a' and 'b' both claim the value where cap has no row and reads 0.5.
+  a-mask-that-reads-a-variable-through-a-named-condition: { patch: { parameters.c.where: "on", conditions: { "on": p } }, says: "Parameter 'c': its `where:` contains variable 'p'" }
+  a-mask-that-reads-its-own-parameter-through-a-named-condition: { patch: { parameters.c.where: big, conditions: { big: c > 0 } }, says: "Parameter 'c': its `where:` contains 'c' itself" }
+  two-masks-that-read-each-other: { patch: { parameters.c.where: flag, parameters.flag.where: c > 0 }, says: "Parameter 'c': its `where:` contains 'flag', which has a `where:` of its own" }
+  a-missing-by-that-gives-no-reading-is-refused-a-word:
+    patch: { dimensions.h.one_of: [north, south], parameters.c.missing: { by: "g[h]", fill: { north: 0, south: -1 }, otherwise: zero } }
+    says: missing is the string 'zero'
+  a-bare-parameter-refused-at-every-label-is-refused-int:
+    patch: { dimensions.h.one_of: [north, south], parameters.n: { dims: [g], dtype: int, missing: { by: "g[h]", fill: { north: refused } } }, variables.p.where: n }
+    says: "'n' is declared dtype: int, and missing: refuses every missing row"
+  a-bare-parameter-refused-at-every-label-is-refused-str:
+    patch: { dimensions.h.one_of: [north, south], parameters.n: { dims: [g], dtype: str, missing: { by: "g[h]", fill: { north: refused } } }, variables.p.where: n }
+    says: "'n' is declared dtype: str, and missing: refuses every missing row"
+  a-value-at-a-label-on-a-label:
+    patch: { dimensions.h.one_of: [north, south], parameters.c.missing: { by: "g[h]", fill: { north: 0, south: -1 }, otherwise: 1 }, parameters.c.dtype: str }
+    says: "parameters.c: missing: 0 under fill: north on a str parameter, which takes refused or absent. A label has no value to fill."
 edge:
   inside-arithmetic:
     why: The refusal called a given expression a variable (#803).

@@ -75,6 +75,15 @@ contract:
     says: "contains 'c', which is declared missing: 0, so a missing row of 'c' makes the divisor 0"
   a-divisor-under-a-masked-numerator-loads: { patch: { parameters.c.missing: 0, variables.y: { dims: [g], where: c > 0 }, constraints.cap: { dims: [], expression: "sum(y / c, over=g) <= 1" } } }
   a-divisor-beside-a-masked-factor-loads: { patch: { parameters.c.missing: 0, variables.y: { dims: [g], where: c > 0 }, constraints.cap: { dims: [], expression: "sum(k / c * y, over=g) <= 1" } } }
+  a-divisor-that-reads-a-missing-row-as-zero-is-refused-a-constraint:
+    patch: { parameters.c.missing: 0, constraints.cap: { dims: [g], expression: p / c <= 1 } }
+    says: ["contains 'c', which is declared missing: 0, so a missing row of 'c' makes the divisor 0", "Declare missing: refused, absent, or a value other than 0"]
+  a-variable-missing-that-reads-data-is-refused-refused:
+    patch: { variables.p.where: c, variables.p.missing: refused }
+    says: "missing: refused on a variable, which takes absent or a finite number"
+  a-variable-missing-that-reads-data-is-refused-a-flag: { patch: { variables.p.where: c, variables.p.missing: false }, says: "missing: false on a variable, which takes absent or a finite number" }
+  a-variable-missing-that-reads-data-is-refused-an-infinity: { patch: { variables.p.where: c, variables.p.missing: .inf }, says: "missing: inf on a variable, which takes absent or a finite number" }
+  a-variable-missing-that-reads-data-is-refused-null: { patch: { variables.p.where: c, variables.p.missing: null }, says: "missing: null on a variable says nothing" }
 refusals:
   a-malformed-where-string: { patch: { constraints.cap: { dims: [g], where: c >, expression: p <= c } }, says: Cannot parse 'c >' }
   an-unknown-name-in-a-where-used-to-evaluate-to-false: { patch: { constraints.cap: { dims: [g], where: not_a_param > 0, expression: p <= c } }, says: "'not_a_param' not found" }
@@ -174,16 +183,18 @@ refusals:
     says: ["the divisor is 0 where shift(along=h, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
   a-parameter-missing-that-reads-nothing-is-refused-null: { patch: { parameters.c.dtype: float, parameters.c.missing: null }, says: "missing: null on a parameter says nothing" }
   an-infinity-on-an-int: { patch: { parameters.c.dtype: int, parameters.c.missing: .inf }, says: "missing is inf, and a parameter has no infinite value" }
-  a-bare-parameter-refused-at-every-label-is-refused-int:
-    patch: { dimensions.h.one_of: [north, south], parameters.n: { dims: [g], dtype: int, missing: { by: "g[h]", fill: { north: refused } } }, variables.p.where: n }
-    says: "'n' is declared dtype: int, and missing: refuses every missing row"
-  a-mask-that-reads-a-variable-through-a-named-condition: { patch: { parameters.c.where: "on", conditions: { "on": p } }, says: "Parameter 'c': its `where:` contains variable 'p'" }
-  a-mask-that-reads-its-own-parameter-through-a-named-condition: { patch: { parameters.c.where: big, conditions: { big: c > 0 } }, says: "Parameter 'c': its `where:` contains 'c' itself" }
-  two-masks-that-read-each-other: { patch: { parameters.c.where: flag, parameters.flag.where: c > 0 }, says: "Parameter 'c': its `where:` contains 'flag', which has a `where:` of its own" }
-  a-missing-by-that-gives-no-reading-is-refused-a-word:
-    patch: { dimensions.h.one_of: [north, south], parameters.c.missing: { by: "g[h]", fill: { north: 0, south: -1 }, otherwise: zero } }
-    says: missing is the string 'zero'
   a-variable-missing-is-not-blamed-for-a-where-that-failed-to-load: { patch: { variables.p.where: 3, variables.p.missing: 0 }, unsaid: "needs a `where:`" }
+  a-divisor-that-a-fill-reads-as-zero-is-refused-a-label:
+    patch: { dimensions.h.one_of: [north, south], parameters.c.missing: { by: "g[h]", fill: { north: 0, south: -1 }, otherwise: 1 }, constraints.cap: { dims: [g], expression: p / c <= 1 } }
+    says: 'Constraint ''cap'': the divisor contains ''c'', whose missing: reads 0 under fill: north, so a missing row of ''c'' there makes the divisor 0. Change the reading to refused, absent, or a value other than 0, or guard the quotient with a where such as "c > 0".'
+  a-divisor-that-a-fill-reads-as-zero-is-refused-two-labels:
+    patch: { dimensions.h.one_of: [north, south], parameters.c.missing: { by: "g[h]", fill: { north: 0, south: 0 }, otherwise: 1 }, constraints.cap: { dims: [g], expression: p / c <= 1 } }
+    says: 'Constraint ''cap'': the divisor contains ''c'', whose missing: reads 0 under fill: north and fill: south, so a missing row of ''c'' there makes the divisor 0. Change each reading to refused, absent, or a value other than 0, or guard the quotient with a where such as "c > 0".'
+  a-parameter-missing-that-reads-nothing-is-refused-a-word:
+    patch: { parameters.c.dtype: float, parameters.c.missing: zero }
+    says: missing is the string 'zero'. It takes refused, absent, or a value
+  a-parameter-missing-that-reads-nothing-is-refused-a-quoted-number: { patch: { parameters.c.dtype: float, parameters.c.missing: "1" }, says: missing is the string '1' }
+  a-parameter-missing-that-reads-nothing-is-refused-nan: { patch: { parameters.c.dtype: float, parameters.c.missing: .nan }, says: missing is nan }
 edge:
   a-given-expression-in-a-where-is-named-as-one-on-the-left:
     why: The refusal called a given expression a variable (#803).
