@@ -10,7 +10,7 @@ import copy
 import json
 import re
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, get_args
+from typing import Any, get_args
 
 import pytest
 
@@ -20,7 +20,7 @@ from mathspec._degree import check_binary, check_expression
 from mathspec._operators import BUILTIN_NAMES
 from mathspec._resolution import Namespace
 from mathspec._spelling import spelled
-from mathspec._typesetting import FORMATS, to_markdown, typeset, typeset_line
+from mathspec._typesetting import to_markdown, typeset_line
 from mathspec._yaml import parse_yaml
 from mathspec.errors import DimensionError, LanguageError, SchemaError
 from mathspec.program import AdviceKind, Cases, Join, Reach, walk
@@ -41,9 +41,6 @@ from tests.fixtures import (
     varied,
     where_of,
 )
-
-if TYPE_CHECKING:
-    from mathspec._typesetting import FormatName
 
 
 @pytest.mark.parametrize(
@@ -373,14 +370,6 @@ def test_a_masked_parameter_is_not_read_as_its_fill_outside_the_mask():
     )
     masked = {**patch, **MASKED_PAIR, 'parameters.cost': {**patch['parameters.cost'], 'where': 'pair[g, h]'}}
     assert "cases 'high' and 'low' both claim the value where cost has no row" in refusal_of(**masked)
-
-
-@pytest.mark.parametrize('fmt', FORMATS)
-def test_the_legend_says_where_a_parameter_has_coordinates(fmt: FormatName):
-    spec = small_spec(**MASKED_PAIR, **{'variables.q.bounds': {'upper': 'w'}})
-    row = next(line for line in typeset(spec, fmt).splitlines() if 'only where' in line)
-    assert 'cal(A)' in row or 'mathcal{A}' in row, 'the legend row names the set of pairs the mask reads'
-    assert row.index('only where') < row.index('where the data has no row'), 'the mask comes before the fill'
 
 
 def test_a_budget_message_names_a_parameter_read_at_two_coordinates_once():
