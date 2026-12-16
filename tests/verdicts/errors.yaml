@@ -1,0 +1,7 @@
+# SPDX-FileCopyrightText: mathspec Contributors
+#
+# SPDX-License-Identifier: MIT
+refusals:
+  multiple-errors-collected:
+    patch: { constraints: { a: { dims: [g], expression: nope <= 1 }, b: { dims: [g], expression: p + 1 } } }
+    says: ["'nope' not found", the constraint has no comparison operator]
