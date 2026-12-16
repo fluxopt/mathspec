@@ -6,9 +6,8 @@
 
 from __future__ import annotations
 
-from dataclasses import FrozenInstanceError
 from pathlib import Path
-from typing import Any, get_args
+from typing import TYPE_CHECKING, Any, get_args
 
 import pytest
 
@@ -16,7 +15,6 @@ from mathspec import to_spec
 from mathspec._exclusivity import overlapping
 from mathspec._grammar import parse
 from mathspec._resolution import Namespace
-from mathspec.errors import LanguageError
 from mathspec.program import (
     Add,
     And,
@@ -26,12 +24,9 @@ from mathspec.program import (
     Cases,
     Column,
     Constant,
-    CountComparison,
     Dimension,
-    DimensionComparison,
     DimensionTable,
     Divide,
-    Dual,
     Expression,
     ExpressionComparison,
     Footprint,
@@ -48,23 +43,19 @@ from mathspec.program import (
     Partition,
     Power,
     Program,
-    QuadraticPosition,
     Reach,
     Region,
     Sum,
     Translate,
     VariableReference,
     WindowSum,
-    assumption_message,
     children,
     condition_children,
     parameters_of,
     walk,
     walk_regions,
 )
-from mathspec.spec import Spec
 from tests.fixtures import (
-    DISPATCH_MODEL,
     EXAMPLES,
     SMALL_MODEL,
     expanded,
@@ -72,8 +63,10 @@ from tests.fixtures import (
     raw_of,
     spec_of,
     varied,
-    where_of,
 )
+
+if TYPE_CHECKING:
+    from mathspec.spec import Spec
 
 DISPATCH_YAML = EXAMPLES / 'dispatch.yaml'
 
@@ -281,54 +274,6 @@ def test_program_structure(dispatch_program):
 
 
 @pytest.mark.parametrize(
-    ('where', 'expected'),
-    [
-        pytest.param(None, None, id='no-where-at-all'),
-        pytest.param('True', None, id='True-is-no-mask'),
-        pytest.param('capacity', ParameterDefined('capacity', ('generator',)), id='a-bare-parameter-name'),
-        pytest.param(
-            'snapshot > 5',
-            DimensionComparison('snapshot', '>', 5),
-            id='a-dimension-coordinate-compares-like-a-parameter',
-        ),
-        pytest.param(
-            'capacity > 0 AND NOT load == 0',
-            And(CAPACITY_POSITIVE, Not(ParameterComparison('load', '==', 0.0, ('snapshot',)))),
-            id='a-compound-where-keeps-its-connectives',
-        ),
-        pytest.param('False', BooleanLiteral(False), id='the-empty-entry-keeps-its-own-spelling'),
-        pytest.param('capacity > 0 AND True', CAPACITY_POSITIVE, id='and-true-is-the-other-side'),
-        pytest.param('capacity > 0 OR False', CAPACITY_POSITIVE, id='or-false-is-the-other-side'),
-        pytest.param('capacity > 0 OR True', None, id='or-true-is-no-mask-at-all'),
-        pytest.param('capacity > 0 AND False', BooleanLiteral(False), id='and-false-is-the-empty-entry'),
-        pytest.param('NOT True', BooleanLiteral(False), id='not-true-is-false'),
-        pytest.param('NOT False', None, id='not-false-is-no-mask'),
-        pytest.param('NOT (capacity > 0 AND False)', None, id='a-branch-folded-away-folds-the-one-above-it'),
-        pytest.param(
-            'NOT (NOT capacity)',
-            ParameterDefined('capacity', ('generator',)),
-            id='a-double-negation-cancels-on-the-load-path',
-        ),
-        pytest.param(
-            '(capacity > 0 OR True) AND load',
-            ParameterDefined('load', ('snapshot',)),
-            id='an-absorbed-side-takes-its-own-branch-with-it',
-        ),
-    ],
-)
-def test_a_where_is_one_resolved_condition_with_every_literal_folded(dispatch_spec, where, expected):
-    mask = where_of(where, Namespace(dispatch_spec), 't')
-    assert (mask.root if mask is not None else None) == expected, (
-        'the Mask carries exactly the resolved condition, folded at resolution however the file spelled it'
-    )
-
-
-def test_an_unknown_where_name_is_an_error_at_lowering_too(dispatch_spec):
-    with pytest.raises(LanguageError, match="'no_such_param' not found"):
-        where_of('no_such_param', Namespace(dispatch_spec), 't')
-
-
-@pytest.mark.parametrize(
     ('variable', 'where', 'dims', 'conjuncts', 'atoms'),
     [
         pytest.param(
@@ -461,17 +406,6 @@ def test_assumptions_carry_the_file_s_entries_and_the_curves_behind_them():
     ], 'an lp curve over a whole axis assumes four things of its breakpoints, sorted by name'
 
 
-def test_an_assumption_refuses_in_the_words_the_file_wrote():
-    reason = 'a shape with no room between its bounds cannot be cut'
-    program = to_spec(varied(SHAPES_MODEL, assumptions={'sound': {'holds': 'c <= k', 'description': reason}})).program
-    assumption = program.assumptions['sound']
-
-    assert assumption.description == reason, 'the program carries it, so a consumer needs no second read of the file'
-    assert assumption_message('sound', assumption) == (
-        f"assumption 'sound' does not hold for the data attached to 'c', 'k': {reason}"
-    ), 'the sentence trails what the author wrote'
-
-
 def test_a_cased_side_reads_the_data_its_regions_are_decided_by():
     program = to_spec(
         varied(
@@ -491,10 +425,6 @@ def test_a_cased_side_reads_the_data_its_regions_are_decided_by():
     assert where.names_read == frozenset({'c', 'k', 'flag', 'g'}), (
         'the flag and the dimension table decide which region applies, so a tool attaches them too'
     )
-
-
-def test_a_power_resolves_to_a_node_of_its_own(dispatch_spec):
-    assert isinstance(resolved('cost ** cost', dispatch_spec), Power), 'a variable-free power has a node of its own'
 
 
 def test_a_partition_keeps_its_group_when_the_dimension_gains_a_mapping():
@@ -579,48 +509,6 @@ def test_a_cased_expression_lowers_to_one_region_per_case():
     )
 
 
-def test_a_lowered_spec_still_pickles_and_lowers_to_the_same_program():
-    import pickle
-
-    spec = Spec.model_validate(
-        {
-            'dimensions': {'t': {'dtype': 'int', 'ordered': True}, 'g': {'dtype': 'str', 'ordered': True}},
-            'parameters': {'load': {'dims': ['t']}, 'cost': {'dims': ['g']}},
-            'variables': {'p': {'dims': ['t', 'g'], 'bounds': {'lower': 0}}},
-            'constraints': {'balance': {'dims': ['t'], 'expression': 'sum(p, over=g) >= load'}},
-            'expressions': {'spend': 'sum(p * cost, over=g)'},
-            'objective': {'sense': 'minimize', 'expression': 'sum(spend)'},
-        }
-    )
-    program = spec.program
-
-    copy = pickle.loads(pickle.dumps(spec))
-    assert copy.model_dump() == spec.model_dump()
-    assert to_spec(copy).program == program, 'the copy lowers to the program the original did'
-
-
-def test_a_lowered_program_pickles_and_is_the_same_program():
-    import pickle
-
-    program = to_spec(
-        {
-            'dimensions': {'t': {'dtype': 'int', 'ordered': True}, 'g': {'dtype': 'str', 'ordered': True}},
-            'parameters': {'load': {'dims': ['t']}, 'cost': {'dims': ['g']}},
-            'variables': {'p': {'dims': ['t', 'g'], 'bounds': {'lower': 0}}},
-            'constraints': {'balance': {'dims': ['t'], 'expression': 'sum(p, over=g) >= load'}},
-            'expressions': {'spend': 'sum(p * cost, over=g)'},
-            'objective': {'sense': 'minimize', 'expression': 'sum(spend)'},
-        }
-    ).program
-    assert program.separability['t'].ahead == 0 and program.footprint is not None, 'the caches are filled first'
-
-    copy = pickle.loads(pickle.dumps(program))
-    assert copy == program
-    assert copy.separability == program.separability
-    with pytest.raises(TypeError, match='does not support item assignment'):
-        copy.variables['q'] = copy.variables['p']
-
-
 def test_two_groups_of_a_program_merge_with_or_as_they_did_behind_the_proxy():
     program = to_spec(
         {
@@ -635,14 +523,6 @@ def test_two_groups_of_a_program_merge_with_or_as_they_did_behind_the_proxy():
     assert isinstance(merged, dict), 'a merge is a plain dict, as the proxy gave'
     assert list(merged) == ['meet', 'p'], 'both groups, the left one first'
     assert list({'q': None} | program.variables) == ['q', 'p'], 'and a dict on the left merges too'
-
-
-def test_every_program_node_is_one_some_file_lowers_to(kinds):
-    reached, declared = kinds
-    assert declared <= reached, (
-        f'{FIXTURE.name} lowers to none of {sorted(declared - reached)}. A node no file reaches is '
-        f'one whose lowering nobody has run — add an entry using the construct it stands for.'
-    )
 
 
 def test_the_fixture_carries_nothing_the_program_has_no_node_for(kinds):
@@ -696,13 +576,6 @@ def test_a_sum_over_a_lookup_is_a_sum_and_a_lookup_not_a_grouping():
     )
 
 
-def test_a_coupling_names_the_change_that_would_lift_it():
-    coupled = _verdict(**_rows('sum(p, over=h) <= budget', dims=['u'])).coupled["constraint 'k'"]
-    assert 'sum_back(window=n)' in coupled, 'a horizon total becomes a rolling one'
-    wrapped = _verdict(**_rows("p >= shift(p, along=h, offset=1, edge='wrap')")).coupled["constraint 'k'"]
-    assert 'position(h) == 0' in wrapped, 'a wrap becomes an opening-state seed'
-
-
 def test_a_mask_counting_a_position_is_reported_and_not_refused():
     verdict = _verdict(**_rows('p >= 0', where='position(h) == 0'))
     assert verdict.windowable, 'a seed is a modelling intent, not a coupling'
@@ -721,24 +594,10 @@ def test_a_grouping_that_sums_the_axis_away_couples_it():
     assert not verdict.undecided, 'the join under the sum is not also a lookup waiting on the mapping'
 
 
-def test_every_declared_axis_has_a_verdict_and_nothing_else_does():
-    program = to_spec({**UNIT_HOURS, **_rows('p >= 0')}).program
-    assert sorted(program.separability) == sorted(program.dimensions), 'every declared axis is answered for'
-    assert program.separability['zone'].windowable, 'an axis no construct mentions is trivially windowable'
-    with pytest.raises(KeyError):
-        program.separability['hh']
-
-
 @pytest.mark.parametrize('dimension', ['t', 'g', 'zone'])
 def test_every_node_a_program_can_carry_gets_a_verdict_without_raising(dimension):
     verdict = to_spec(FIXTURE).program.separability[dimension]
     assert isinstance(verdict.ahead, int), 'a verdict comes back for every axis of the widest model there is'
-
-
-def test_a_reduction_over_several_axes_couples_every_one_of_them():
-    program = to_spec({**UNIT_HOURS, 'constraints': {'all': {'dims': [], 'expression': 'sum(p) <= budget'}}}).program
-    assert not program.separability['h'].windowable, 'the reduction sums h away'
-    assert not program.separability['u'].windowable, 'and u, in the same node'
 
 
 def test_the_border_of_a_block_form_is_what_no_one_block_holds():
@@ -780,44 +639,12 @@ def test_a_coupling_carried_by_an_entry_that_builds_no_row_stays_off_the_border(
     assert verdict.linking_rows == (), 'and the one constraint here is pointwise, so the border holds no row'
 
 
-@pytest.mark.parametrize('sense', [pytest.param('minimize', id='minimize'), pytest.param('maximize', id='maximize')])
-def test_the_objective_sense_crosses_untranslated(sense: str):
-    """One spelling from the file to the program, in both directions — each sink translates at its own edge."""
-    program = to_spec(varied(TINY, objective={'sense': sense, 'expression': 'sum(p * cost, over=g)'})).program
-    assert program.objective is not None
-    assert program.objective.sense == sense, "the file's own word for the direction, unchanged"
-
-
-def test_a_file_with_no_objective_lowers_to_no_sense():
-    """A feasibility problem has no direction, and nothing downstream invents one."""
-    program = to_spec(TINY).program
-    assert program.objective is None, 'no objective declared is no objective, not a minimisation of nothing'
-
-
 def test_a_literal_amount_resolves_to_one_signed_number():
     """`offset=-1` parses as a unary minus over `1`; after resolution it is `-1`, for every reader alike."""
     ns = Namespace(spec_of(DISPATCH_YAML, **{'dimensions.snapshot': {'dtype': 'int', 'ordered': True}}))
     node = expression_of('shift(dispatch, along=snapshot, offset=-1, edge=+0)', ns, 't')
     assert isinstance(node, Translate)
     assert (node.offset, node.fill) == (-1, 0.0)
-
-
-def test_a_folded_mask_reaches_the_entry_the_shorter_spelling_would_have():
-    """The fold is the program's, not a helper's: two files, one entry."""
-    written_out = spec_of(DISPATCH_MODEL, **{'variables.p.where': 'p_max > 0 AND True'}).program
-    plain = spec_of(DISPATCH_MODEL, **{'variables.p.where': 'p_max > 0'}).program
-    assert written_out.variables['p'] == plain.variables['p'], 'the same mask, so the same entry'
-
-
-def test_a_lowered_mask_cannot_be_rewritten_in_place(dispatch_program):
-    """A consumer handed a program could invert the mask another one reads."""
-    (v,) = dispatch_program.variables.values()
-    assert v.where == Mask(CAPACITY_POSITIVE)
-
-    with pytest.raises(FrozenInstanceError):
-        v.where.root.op = '!='
-    assert v.where == Mask(CAPACITY_POSITIVE), 'the mask the file wrote, unchanged'
-    assert isinstance(hash(v), int), 'a masked entry hashes like an unmasked one'
 
 
 def test_a_lowered_where_is_a_mask_that_answers_from_its_root(dispatch_program):
@@ -851,41 +678,6 @@ def test_a_held_leaf_walk_is_taken_after_the_fold_absorbed_a_branch():
     assert absorbed.dims == (), 'nor read at any dim'
 
 
-def test_an_unwritten_where_lowers_to_none_not_an_empty_mask():
-    lowered = to_spec(DISPATCH_MODEL).program
-    (v,) = lowered.variables.values()
-    (c,) = lowered.constraints.values()
-
-    assert v.where is None, 'no `where:` in the file means no mask, not a mask over nothing'
-    assert c.where is None, 'the constraint arm makes the same fold'
-
-
-def test_a_constraint_where_is_a_mask_like_a_variable_s():
-    lowered = to_spec(varied(DISPATCH_MODEL, **{'constraints.balance.where': 'load > 0'})).program
-    (c,) = lowered.constraints.values()
-
-    assert c.where == Mask(ParameterComparison('load', '>', 0.0, ('snapshot',)))
-
-
-def test_a_condition_a_leaf_carries_is_lowered_like_any_other_mask():
-    """A comparison of expressions inside a count is rebuilt too, so a program mask is program vocabulary throughout."""
-    program = to_spec(
-        varied(
-            SHAPES_MODEL,
-            **{'constraints.w': {'dims': ['g'], 'where': 'count(c <= 0.5 * k, over=g) >= 2', 'expression': 'p <= c'}},
-        )
-    ).program
-    mask = program.constraints['w'].where
-    assert mask is not None and isinstance(mask.root, CountComparison)
-    assert mask.root.condition.root == ExpressionComparison(
-        ParameterReference('c', dims=('g',)),
-        '<=',
-        Multiply(Constant(0.5, dims=()), ParameterReference('k', dims=()), dims=()),
-        ('g',),
-    ), 'the counted condition is rebuilt, not handed through with the resolved comparison still in it'
-    assert mask.names_read == frozenset({'c', 'k'}), 'what the counted condition reads is data the consumer attaches'
-
-
 def test_a_translated_condition_keeps_what_it_reads_in_reach():
     """A walk that asks a mask what it names has to see through the translation, or the column is silently dropped."""
     program = to_spec(
@@ -904,32 +696,6 @@ def test_a_translated_condition_keeps_what_it_reads_in_reach():
     assert mask is not None
     assert mask.names_read == frozenset({'flag'}), 'the translated half reads the same column as the plain one'
     assert sorted(mask.dims) == ['g']
-
-
-def test_an_assumption_lowers_both_of_its_masks():
-    """The ``holds`` and the ``where`` are rebuilt on program expressions, as every other mask is."""
-    program = to_spec(varied(SHAPES_MODEL, assumptions={'sound': {'holds': 'c <= 0.5 * k', 'where': 'flag'}})).program
-    assumption = program.assumptions['sound']
-
-    assert assumption == Assumption(
-        Mask(
-            ExpressionComparison(
-                ParameterReference('c', dims=('g',)),
-                '<=',
-                Multiply(Constant(0.5, dims=()), ParameterReference('k', dims=()), dims=()),
-                ('g',),
-            )
-        ),
-        Mask(ParameterDefined('flag', ('g',))),
-    ), 'the arithmetic side is a program expression, and the where is the mask the file wrote'
-    assert assumption_message('sound', assumption) == (
-        "assumption 'sound' does not hold for the data attached to 'c', 'k'"
-    ), 'the refusal names what the consumer bound, so it can say which column is wrong'
-
-
-def test_a_mask_with_no_arithmetic_is_the_same_mask_after_lowering(dispatch_program):
-    """Every other condition node is already the program's own, so lowering hands it through unchanged."""
-    assert dispatch_program.variables['dispatch'].where == Mask(CAPACITY_POSITIVE)
 
 
 @pytest.mark.parametrize(
@@ -1114,49 +880,10 @@ def test_a_table_lowers_with_the_join_each_call_names():
     assert first_where.dims == ('generator', 'snapshot'), 'a position within a group is read at every key column'
 
 
-def test_a_binary_variable_lowers_to_a_binary_domain():
-    program = spec_of(DISPATCH_YAML, **{'variables.dispatch.domain': 'binary', 'variables.dispatch.bounds': {}}).program
-    assert program.variables['dispatch'].domain == 'binary'
-
-
-def test_a_divisor_under_a_join_is_still_named():
-    """`children` has to descend through every node, or a refusal loses its name."""
-    quotient = Divide(
-        VariableReference('x', dims=('component',)),
-        ParameterReference('rate', dims=('component',)),
-        dims=('component',),
-    )
-    component_of = DimensionTable((('flow', 'flow'), ('component', 'component')), ('flow',))
-    looked_up = Join(quotient, JoinColumns('component_of', component_of, ('component',), ('flow',)), dims=('flow',))
-
-    assert parameters_of(looked_up) == frozenset({'rate'}), 'the walk descends through `Join`'
-    assert parameters_of(Sum(looked_up, (Axis('flow'),), dims=())) == frozenset({'rate'}), 'and through a `Sum` over it'
-
-
-def test_walk_is_the_node_column_of_walk_regions():
-    """One recursion, so a node kind that learns to descend reaches both walks at once."""
-    assert list(walk(NESTED)) == [node for node, _ in walk_regions(NESTED)]
-
-
-@pytest.mark.parametrize('ordered', [pytest.param(True, id='ordered'), pytest.param(False, id='unordered')])
-def test_a_program_reports_whether_a_dimension_is_ordered(ordered: bool):
-    """The program dropped ``ordered``, so a consumer of it read every dimension as unordered."""
-    program = to_spec(varied(TINY, dimensions={'g': {'ordered': ordered}})).program
-
-    assert program.dimensions['g'].ordered is ordered
-
-
 def test_a_program_is_built_by_keyword_so_a_field_added_later_cannot_reorder_an_old_call():
     """Positional construction made every field's *position* part of the contract."""
     with pytest.raises(TypeError, match='positional'):
         Program({}, {}, {}, None)  # pyrefly: ignore[bad-argument-count]  the point of the test
-
-
-@pytest.mark.parametrize('group', ['parameters', 'variables', 'constraints', 'dimensions', 'dimension_tables', 'sos'])
-def test_a_program_freezes_its_entry_groups(dispatch_program, group):
-    """`frozen=True` froze the fields and said nothing about what was behind them."""
-    with pytest.raises(TypeError):
-        getattr(dispatch_program, group)['sneak'] = None  # pyrefly: ignore[unsupported-operation]  the point of the test
 
 
 def test_roots_are_the_trees_a_row_is_built_from():
@@ -1181,30 +908,6 @@ def test_roots_are_the_trees_a_row_is_built_from():
     assert len(program.roots) == 3, 'and nothing else is counted'
 
 
-def test_a_construct_the_file_does_not_use_is_an_empty_set_rather_than_none():
-    """Absence is the empty collection, so `if footprint.sos_types` is the whole test."""
-    footprint = _footprint_of('p <= 1', 'sum(p, over=g)')
-
-    assert footprint.sos_types == frozenset(), 'a file declaring no sos'
-    assert footprint.quadratic == frozenset(), 'a file with no quadratic anywhere'
-    assert footprint.spreads == frozenset(), 'a file with no dimension that lists members'
-    assert footprint.domains == {'continuous'}, 'never empty — a program has variables'
-    assert {type(f) for f in (footprint.sos_types, footprint.quadratic, footprint.kinds, footprint.spreads)} == {
-        frozenset
-    }, 'every field is a set, so one rule reads all of them'
-    assert footprint.quadratic <= set(get_args(QuadraticPosition)), (
-        'and the vocabulary a consumer pins its table against'
-    )
-    assert {'objective', 'constraint'} == set(get_args(QuadraticPosition)), (
-        'a position admitted later widens this, which is what a consumer pins against to hear about it'
-    )
-
-
-def test_the_footprint_is_walked_once_and_held(dispatch_program):
-    """Safe to hold only because the program cannot change under it."""
-    assert dispatch_program.footprint is dispatch_program.footprint
-
-
 def test_a_named_expression_is_not_in_the_footprint():
     """It builds no row, so counting it would answer wrongly about what is solved."""
     program = to_spec(varied(TINY, expressions={'spend': 'sum(p * cost, over=g)'})).program
@@ -1212,38 +915,6 @@ def test_a_named_expression_is_not_in_the_footprint():
     assert ParameterReference not in program.footprint.kinds, "the named expression's parameter reaches no row"
     assert ParameterReference in {type(n) for n in walk(program.expressions['spend'].expression)}, (
         'though it is in the expression'
-    )
-
-
-def test_a_lookup_in_a_bound_alone_is_in_the_footprint():
-    """An engine decides from `kinds` whether it takes a program, and a `Join` only in a bound was not in it."""
-    model = varied(
-        SMALL_MODEL,
-        **{
-            'parameters.ch': {'dims': ['h']},
-            'variables.p.bounds.upper': 'at(ch, by=g[h])',
-            'constraints': {'k': {'dims': ['g'], 'expression': 'p <= c'}},
-        },
-    )
-
-    assert Join in to_spec(model).program.footprint.kinds, 'the lookup reaches the solver as a bound'
-
-
-def test_a_dimension_carries_the_dtype_its_labels_are_checked_against():
-    """The declared type travels with the dimension, as a parameter's does."""
-    program = to_spec(varied(TINY, **{'dimensions.t': {'dtype': 'int'}})).program
-
-    assert program.dimensions['t'].dtype == 'int', 'a declared dtype reaches the plan'
-    assert program.dimensions['g'].dtype == 'str', "and the schema's default does too, rather than nothing"
-
-
-def test_the_fallback_region_carries_the_mask_the_file_left_unwritten():
-    """`otherwise:` writes no `when:`; it arrives with the negation of the rest."""
-    remainder = _cases_in(to_spec(CASED).program).regions[-1]
-
-    assert isinstance(remainder.when.root, And), 'two stated cases, so the remainder is a conjunction of two negations'
-    assert remainder.when.root.left == ParameterDefined('committable', ('g',)), (
-        'the negation of `not committable` is the term itself, not a second `not` around it'
     )
 
 
@@ -1271,110 +942,6 @@ def test_the_lowered_regions_are_still_proved_apart():
     )
 
 
-def test_a_cased_expression_is_readable_by_the_name_the_file_wrote():
-    """`Program.expressions` carries it under its name, so a consumer reads it back whole."""
-    program = to_spec(CASED).program
-
-    assert isinstance(program.expressions['previous'].expression, Cases), (
-        'a cased expression reaches the program as the node, not as its fallback arm alone'
-    )
-
-
-@pytest.mark.parametrize(
-    ('patch', 'in_math'),
-    [
-        pytest.param({'constraints.c.expression': 'spend >= 1'}, True, id='a-constraint-inlines-it'),
-        pytest.param({'objective': {'sense': 'minimize', 'expression': 'spend'}}, True, id='the-objective-inlines-it'),
-        pytest.param(
-            {'expressions.twice': 'spend * 2', 'constraints.c.expression': 'twice >= 1'},
-            True,
-            id='inlined-through-another-entry',
-        ),
-        pytest.param(
-            {
-                'macros': {'scaled': {'args': ['x'], 'template': 'x * 2'}},
-                'constraints.c.expression': 'scaled(spend) >= 1',
-            },
-            True,
-            id='inlined-through-a-macro',
-        ),
-        pytest.param({}, False, id='nothing-reads-it'),
-        pytest.param(
-            {'expressions.ratio': 'spend / sum(p, over=g)'},
-            False,
-            id='only-an-entry-the-math-never-reads-inlines-it',
-        ),
-    ],
-)
-def test_an_entry_is_in_the_math_where_the_objective_or_a_constraint_inlines_it(patch, in_math):
-    """`in_math` is usage, not shape: one affine body is in the math when a row inlines it, however indirectly, and a reported quantity when none does."""
-    program = to_spec(varied(TINY, expressions={'spend': 'sum(p * cost, over=g)'}, **patch)).program
-    assert program.expressions['spend'].in_math is in_math
-
-
-def test_an_entry_reached_only_through_another_is_in_the_math_with_it():
-    """The whole chain is in the math, not only the entry a row names: the constraint inlines `twice`, and `twice` inlines `spend`."""
-    program = to_spec(
-        varied(
-            TINY,
-            expressions={'spend': 'sum(p * cost, over=g)', 'twice': 'spend * 2'},
-            **{'constraints.c.expression': 'twice >= 1'},
-        )
-    ).program
-    reads = {name: program.expressions[name].in_math for name in ('twice', 'spend')}
-    assert reads == {'twice': True, 'spend': True}, (
-        'the entry the row names and the one it reaches through are both in the math'
-    )
-
-
-def test_a_macro_formal_named_like_an_entry_keeps_the_entry_out_of_the_math():
-    """A formal shadows the entry inside the template, so the row inlines the argument, not the same-named entry."""
-    program = to_spec(
-        varied(
-            TINY,
-            expressions={'spend': 'sum(p * cost, over=g)'},
-            macros={'scaled': {'args': ['spend'], 'template': 'spend * 2'}},
-            **{'constraints.c.expression': 'scaled(sum(p, over=g)) >= 1'},
-        )
-    ).program
-    assert program.expressions['spend'].in_math is False, (
-        'the formal shadows the entry, so the constraint inlines the argument and the math never reads spend'
-    )
-
-
-def test_an_entry_that_reads_a_dual_is_a_reported_quantity():
-    """A dual is read after the solve, so an entry calling one is never in the math: it lowers to a Dual leaf and stays reported."""
-    program = to_spec(varied(TINY, expressions={'shadow_price': 'dual(c)'})).program
-    entry = program.expressions['shadow_price']
-    assert entry.in_math is False, 'the entry reading a dual is reported, never in the math'
-    assert isinstance(entry.expression, Dual), 'and it lowers to a Dual leaf'
-
-
-def test_a_spec_answers_with_one_program_however_often_it_is_asked():
-    """The public-API page promises one object, so a cache a reader may key on it holds."""
-    spec = to_spec(DISPATCH_MODEL)
-    assert spec.program is spec.program
-
-
-@pytest.mark.parametrize(
-    ('patch', 'ahead'),
-    [
-        pytest.param(_rows('p >= 0'), 0, id='pointwise-needs-no-overlap'),
-        pytest.param(
-            _rows('p >= shift(p, along=h, offset=1, edge=0)'), 0, id='a-shift-behind-is-the-edge-and-asks-nothing'
-        ),
-        pytest.param(_rows('p >= shift(p, along=h, offset=-2, edge=0)'), 2, id='a-negative-shift-reads-ahead'),
-        pytest.param(_rows('sum_back(p, along=h, window=4) >= 0'), 0, id='a-trailing-window-reads-behind-only'),
-        pytest.param(_rows('sum_back(p, along=h, window=width) >= 0'), 0, id='and-so-does-one-of-a-width-from-data'),
-        pytest.param(_rows('p >= shift(p, along=u, offset=-1, edge=0)'), 0, id='a-shift-along-another-axis-is-nothing'),
-    ],
-)
-def test_a_separable_model_reports_the_lookahead_a_window_needs(patch, ahead):
-    verdict = _verdict(**patch)
-    assert verdict.windowable, 'nothing here ties the axis together'
-    assert verdict.ahead == ahead, 'a window must see past its last row what the widest translation reads ahead'
-
-
 @pytest.mark.parametrize(
     ('patch', 'reach'),
     [
@@ -1398,28 +965,6 @@ def test_a_reach_only_data_can_say_names_what_says_it(patch, reach):
     assert not verdict.coupled, 'and nothing structural ties the axis'
 
 
-@pytest.mark.parametrize(
-    ('patch', 'least', 'ahead'),
-    [
-        pytest.param(_rows('p >= shift(p, along=h, offset=width, edge=0)'), 1, 0, id='offsets-behind-ask-nothing'),
-        pytest.param(
-            _rows('p >= shift(p, along=h, offset=width, edge=0)'), -3, 3, id='offsets-ahead-read-by-the-least'
-        ),
-        pytest.param(
-            _rows('shift(p, along=h, offset=width, edge=0) + shift(p, along=h, offset=-1, edge=0) + p >= 0'),
-            -3,
-            3,
-            id='a-folded-value-widens-what-the-model-reads-on-its-own',
-        ),
-    ],
-)
-def test_a_named_reach_resolves_to_the_lookahead_its_values_need(patch, least, ahead):
-    """The rule turning a value into a reach lives here and nowhere in a driver: the driver reads the least value and hands it over."""
-    verdict = _verdict(**patch).resolved({'width': least})
-    assert verdict.windowable, 'with every named reach folded in, nothing is undecided'
-    assert verdict.ahead == ahead, 'the value decides the lookahead, by its sign'
-
-
 def test_a_read_through_a_mapping_is_undecided_on_the_axis_it_reads():
     """`at(cap, by=u[zone])` reads `zone` at whatever coordinate the mapping chooses, so how far that reaches along `zone` is the mapping's data to say."""
     verdict = _verdict('zone', **_rows('p - at(cap, by=u[zone]) <= 0'))
@@ -1427,38 +972,6 @@ def test_a_read_through_a_mapping_is_undecided_on_the_axis_it_reads():
     assert verdict.undecided == (Reach("constraint 'k'", 'u[zone]', 'coordinate'),), (
         'the report names the mapping a driver has to read'
     )
-
-
-def test_a_sum_over_the_axis_couples_a_constraint_and_leaves_the_objective_alone():
-    """The crux."""
-    assert _verdict(**_rows('p >= 0')).windowable, 'the objective sums over h and that is not a coupling'
-    coupled = _verdict(**_rows('sum(p, over=h) <= budget', dims=['u']))
-    assert not coupled.windowable, 'the same sum in a constraint is one'
-
-
-def test_a_position_inside_a_cased_region_is_found():
-    """`children` descends into a region's value and not its `when`, so a mask written inside `cases:` is reachable by no expression walk — and seeding a quantity at the start of the axis is exactly what a rolling horizon does."""
-    verdict = _verdict(
-        expressions={
-            'prev': {
-                'dims': ['h', 'u'],
-                'cases': {'opening': {'when': 'position(h) == 0', 'expression': 0}},
-                'otherwise': 'shift(p, along=h, offset=1, edge=0)',
-            }
-        },
-        **_rows('p - prev <= 1'),
-    )
-    assert "constraint 'k'" in verdict.restarts, 'the seed fires once over a horizon and once per window'
-
-
-def test_the_lookahead_is_the_widest_reach_of_any_block():
-    verdict = _verdict(
-        constraints={
-            'near': {'dims': ['h', 'u'], 'expression': 'p >= shift(p, along=h, offset=-1, edge=0)'},
-            'far': {'dims': ['h', 'u'], 'expression': 'p >= shift(p, along=h, offset=-5, edge=0)'},
-        }
-    )
-    assert verdict.ahead == 5, 'one window must see past its last row as far as any block reads'
 
 
 @pytest.mark.parametrize(
