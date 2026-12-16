@@ -226,6 +226,7 @@ class TestEdgeCases:
 
     @pytest.mark.parametrize('top', [pytest.param({}, id='absent'), pytest.param({'version': 0}, id='zero')])
     def test_absent_and_zero_are_the_unstable_surface(self, top):
+        """`version:` is refused when unknown, and does nothing else (#67)."""
         assert small_spec(**top).version == 0
 
     def test_the_version_gates_no_behaviour(self):
