@@ -17,7 +17,6 @@ import pytest
 from mathspec import advice, to_spec
 from mathspec._boundedness import unbounded_notes
 from mathspec._degree import check_binary, check_expression
-from mathspec._exclusivity import CELL_BUDGET
 from mathspec._operators import BUILTIN_NAMES
 from mathspec._resolution import Namespace
 from mathspec._spelling import spelled
@@ -32,7 +31,6 @@ from tests.fixtures import (
     SMALL_MODEL,
     SPECS,
     TWO_SETS,
-    UP,
     cased,
     raw_of,
     refusal_of,
@@ -121,38 +119,6 @@ def test_a_where_comparing_expressions_loads(patch, where):
     assert spec.variables['p'].where == where
 
 
-@pytest.mark.parametrize('fmt', sorted(FORMATS))
-def test_a_lone_case_comparing_expressions_loads(fmt: FormatName):
-    """A `cases:` with one case that compared expressions was refused as if it could overlap its `otherwise` (#794)."""
-    spec = to_spec(
-        varied(
-            SMALL_MODEL,
-            expressions={
-                'e': {'dims': ['g'], 'cases': {'wide': {'when': 'c > 2 * k', 'expression': 'c'}}, 'otherwise': 0}
-            },
-        )
-    )
-    assert to_spec(spec.to_yaml()).program == spec.program, 'the when string reads back to the same mask'
-    printed = typeset_line(spec, 'e', fmt).replace('\\_', '_')
-    assert '> 2' in printed and 'otherwise' in printed, f'{fmt} prints the comparison and its otherwise'
-
-
-@pytest.mark.parametrize(
-    ('where', 'plain'),
-    [
-        pytest.param("tag == ('north')", "tag == 'north'", id='parentheses-around-a-label'),
-        pytest.param("(g[h]) == 'north'", "g[h] == 'north'", id='parentheses-around-a-column'),
-        pytest.param(
-            'shift(along=g, offset=1, flag)', 'shift(flag, along=g, offset=1)', id='a-keyword-before-the-condition'
-        ),
-    ],
-)
-def test_a_spelling_the_grammar_reads_is_the_condition_it_spells(where, plain):
-    """The grammar reads a term wherever a term may stand, and what a place does not take is refused here."""
-    ns = Namespace(small_spec())
-    assert where_of(where, ns, 'probe') == where_of(plain, ns, 'probe'), 'the same mask as the plain spelling'
-
-
 @pytest.mark.parametrize(
     ('where', 'dims', 'reads', 'shown'),
     [
@@ -201,27 +167,6 @@ def test_a_read_names_several_columns_as_an_expression_does(where, dims, reads, 
         assert all(name in printed for name in shown), f'{fmt} prints the operand and the mapping it is read through'
 
 
-def _read_beside(other: str) -> dict[str, Any]:
-    """A case on `at(r, by=g[h])` beside a case on *other*, over `g`."""
-    return {
-        'expressions': {
-            'pick': {
-                'dims': ['g'],
-                'cases': {
-                    'mapped': {'when': 'at(r, by=g[h])', 'expression': '1'},
-                    'other': {'when': other, 'expression': '2'},
-                },
-                'otherwise': '0',
-            }
-        },
-        'constraints': {'cap': {'dims': ['g'], 'expression': 'p <= pick'}},
-    }
-
-
-def test_a_read_through_a_mapping_and_its_negation_load_in_a_case_when():
-    assert small_spec(**_read_beside('not at(r, by=g[h])')).expressions['pick'].cases, 'the two cases load'
-
-
 def test_a_count_over_a_list_reduces_every_dim_in_it_away():
     mask = where_of('count(q, over=[h, g]) >= 1', Namespace(small_spec()), 'probe')
     assert mask is not None
@@ -263,30 +208,6 @@ def test_a_text_whose_last_line_ends_like_a_file_name_is_still_text():
 def test_a_text_that_is_not_a_model_says_how_a_string_was_read():
     with pytest.raises(SchemaError, match=r'YAML text: the file holds a .*, not a mapping of sections'):
         to_spec('- dimensions\n- variables\n')
-
-
-def test_a_cased_expression_round_trips():
-    spec = to_spec(cased(description='what is spare'))
-    assert to_spec(spec.to_dict()).to_yaml() == spec.to_yaml()
-
-
-def test_two_cases_may_not_claim_one_coordinate():
-    cases = {
-        'gas': {'when': "generator == 'gas'", 'expression': 'p_max'},
-        'opening': {'when': 'position(snapshot) == 0', 'expression': 'p_max * 2'},
-    }
-    with pytest.raises(SchemaError, match="cases 'gas' and 'opening' both claim the value where"):
-        to_spec(cased(cases))
-
-
-def test_cases_spelled_apart_load():
-    cases = {
-        'gas': {'when': "generator == 'gas'", 'expression': 'p_max'},
-        'opening': {'when': "generator != 'gas' and position(snapshot) == 0", 'expression': 'p_max * 2'},
-    }
-    assert list(to_spec(cased(cases)).expressions['headroom'].cases) == ['gas', 'opening'], (
-        'both cases load, in the order the file wrote them'
-    )
 
 
 def test_the_frame_must_name_declared_dimensions():
@@ -355,28 +276,6 @@ def test_a_word_of_the_language_is_no_name(section: str, name: str):
 def test_an_expression_too_deep_to_walk_fails_as_a_language_error(patch):
     with pytest.raises(LanguageError, match='past the 100 levels'):
         to_spec(varied(DISPATCH_MODEL, **patch))
-
-
-def _chain(n: int, *, deepest_first: bool) -> dict[str, str]:
-    """*n* named expressions, each reading the one before; the body of `e{n-1}` resolves `2n - 1` deep with every entry written in."""
-    entries = {'e0': 'load'} | {f'e{i}': f'e{i - 1} + 1' for i in range(1, n)}
-    return dict(reversed(list(entries.items()))) if deepest_first else entries
-
-
-@pytest.mark.parametrize('deepest_first', [True, False], ids=['declared-deepest-first', 'declared-deepest-last'])
-def test_a_chain_of_named_expressions_is_held_to_the_resolved_depth_and_costs_no_stack(deepest_first):
-    chain = _chain(150, deepest_first=deepest_first)
-    constraint = {'dims': ['snapshot'], 'expression': 'sum(p, over=generator) <= e149'}
-    spec = to_spec(varied(DISPATCH_MODEL, expressions=chain, **{'constraints.c': constraint}))
-    to_markdown(spec.program and spec)
-
-    with pytest.raises(LanguageError, match='nests 301 levels deep, with its named expressions written in') as caught:
-        to_spec(varied(DISPATCH_MODEL, expressions=_chain(151, deepest_first=deepest_first)))
-    assert 'the limit is 300' in str(caught.value)
-    assert "Named expression 'e150'" in str(caught.value), 'refused at the first entry past the depth, by name'
-
-    with pytest.raises(LanguageError, match='the limit is 300'):
-        to_spec(varied(DISPATCH_MODEL, expressions=_chain(400, deepest_first=deepest_first)))
 
 
 def test_each_entry_is_resolved_once_however_many_readers(monkeypatch):
@@ -484,92 +383,6 @@ def test_the_legend_says_where_a_parameter_has_coordinates(fmt: FormatName):
     assert row.index('only where') < row.index('where the data has no row'), 'the mask comes before the fill'
 
 
-#: `c` reads a missing row by the label the mapping `h` gives its `g`.
-_BY = {'by': 'g[h]', 'fill': {'north': 0, 'south': -1}, 'otherwise': 1}
-
-#: The labels of `h`, which a `fill:` is checked against.
-_LABELS = {'dimensions.h.one_of': ['north', 'south']}
-
-
-_NOT_ABOVE_NOR_BELOW = raw_of("""
-expressions.level:
-  dims: [g]
-  cases: { low: { when: NOT c > -1, expression: 1 }, high: { when: NOT c < 1, expression: 2 } }
-  otherwise: 0
-""")
-
-
-@pytest.mark.parametrize(
-    'missing',
-    [
-        pytest.param(_BY, id='a-value-per-label'),
-        pytest.param({'by': 'g[h]', 'fill': {'north': 2}, 'otherwise': 1}, id='a-value-at-a-label-and-otherwise'),
-        pytest.param({'by': 'g[h]', 'fill': {'north': 2}}, id='refused-otherwise'),
-    ],
-)
-def test_cases_apart_under_every_reading_of_a_missing_row_load(missing):
-    small_spec(**_LABELS, **_NOT_ABOVE_NOR_BELOW, **{'parameters.c.missing': missing})
-
-
-@pytest.mark.parametrize(
-    ('a', 'b'),
-    [
-        pytest.param(
-            'at(not cap and cap == 0, by=tech[parent])', 'at(not cap and cap == 1, by=tech[parent])', id='one-parent'
-        ),
-        pytest.param(
-            'at(not cap, by=tech[parent]) and at(cap == 0, by=tech[parent])',
-            'at(not cap, by=tech[parent]) and at(cap == 1, by=tech[parent])',
-            id='one-parent-read-twice',
-        ),
-    ],
-)
-def test_cases_apart_at_one_other_coordinate_load(a, b):
-    to_spec(up_model({'x': 0}, 1, a, b))
-
-
-def test_cases_apart_under_readings_of_several_parameters_load():
-    by = 'gen[carrier]'
-    parameters = {
-        'p_nom_max': {'by': by, 'fill': {'solar': 100, 'wind': 200, 'gas': 'absent'}, 'otherwise': 0},
-        'p_nom_min': {'by': by, 'fill': {'solar': 0, 'wind': 0}, 'otherwise': 'absent'},
-        'cost': {'by': by, 'fill': {'solar': 0, 'wind': 0, 'gas': 50}},
-    }
-    cases = {
-        'a': {'when': 'p_nom_max > 0 and p_nom_max < 1000 and p_nom_min > 0 and cost < 10', 'expression': 1},
-        'b': {'when': 'p_nom_max > 0 and p_nom_min > 0 and p_nom_min < 5 and cost >= 10', 'expression': 2},
-    }
-    to_spec(
-        {
-            'dimensions': {'carrier': {'one_of': ['solar', 'wind', 'gas', 'hydro']}, 'gen': {}},
-            'mappings': {'gen': {'carrier': {'dim': 'carrier'}}},
-            'parameters': {name: {'dims': ['gen'], 'missing': missing} for name, missing in parameters.items()},
-            'expressions': {'e': {'dims': ['gen'], 'cases': cases, 'otherwise': 0}},
-        }
-    )
-
-
-@pytest.mark.parametrize(
-    ('fill', 'otherwise'), [pytest.param({'x': 0}, 1, id='per-label'), pytest.param(None, 0, id='plain')]
-)
-def test_cases_over_the_budget_without_the_readings_get_the_plain_message(fill, otherwise):
-    names = ['q0', 'q1', 'q2', 'q3']
-    when = ' and '.join(f'{n} != {v}' for n in names for v in range(5))
-    cases = {
-        'a': {'when': f'{when} and cap > 0.5', 'expression': 1},
-        'b': {'when': f'{when} and cap < 0.5', 'expression': 2},
-    }
-    missing = otherwise if fill is None else {'by': 'tech[kind]', 'fill': fill, 'otherwise': otherwise}
-    message = refusal_of(
-        UP,
-        **{
-            'parameters': {**{n: {'dims': ['tech']} for n in names}, 'cap': {'dims': ['tech'], 'missing': missing}},
-            'expressions.e': {'dims': ['tech'], 'cases': cases, 'otherwise': 0},
-        },
-    )
-    assert f'exceeds the budget of {CELL_BUDGET}. Split this into fewer, wider cases' in message, 'the plain message'
-
-
 def test_a_budget_message_names_a_parameter_read_at_two_coordinates_once():
     labels = [f'l{i}' for i in range(8)]
     unequal = ' and '.join(f'cap != {i}.5' for i in range(12))
@@ -581,12 +394,6 @@ def test_a_budget_message_names_a_parameter_read_at_two_coordinates_once():
     )
     message = refusal_of(spec)
     assert "because a missing row of 'cap' reads as one of several values" in message
-
-
-def test_cases_that_an_absent_reading_lets_both_claim_are_refused():
-    missing = {'by': 'g[h]', 'fill': {'north': 0, 'south': 'absent'}, 'otherwise': 1}
-    message = refusal_of(**_LABELS, **_NOT_ABOVE_NOR_BELOW, **{'parameters.c.missing': missing})
-    assert "cases 'high' and 'low' both claim the value where c has no row" in message
 
 
 @pytest.mark.parametrize(

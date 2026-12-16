@@ -1,0 +1,349 @@
+# SPDX-FileCopyrightText: mathspec Contributors
+#
+# SPDX-License-Identifier: MIT
+
+models:
+  cased-base: &cased-base
+    dimensions:
+      snapshot: { dtype: int, ordered: true }
+      generator: {}
+    parameters:
+      p_max: { dims: [generator] }
+      load: { dims: [snapshot] }
+    variables:
+      p: { dims: [snapshot, generator] }
+  kwarg: &kwarg
+    dimensions:
+      snapshot: { dtype: int, ordered: true }
+      bus: { dtype: str }
+      generator: { dtype: str }
+    mappings:
+      generator:
+        bus: { dim: bus }
+    parameters:
+      load: { dims: [snapshot] }
+    variables:
+      p: { dims: [snapshot, generator] }
+    constraints:
+      c: { dims: [snapshot], expression: p <= 1 }
+  up: &up
+    dimensions:
+      kind: { one_of: [x, y] }
+      tech: {}
+    mappings:
+      tech:
+        kind: { dim: kind }
+        parent: { dim: tech }
+    variables:
+      p: { dims: [tech] }
+    constraints:
+      c:
+        dims: [tech]
+        expression: p >= e
+contract:
+  a-condition-that-folds-to-true: { patch: { conditions: { a: "True" } }, says: "folds to true, so it admits every row" }
+  a-variable-that-asks-through-a-named-condition-whether-it-exists-is-refused:
+    spec: CORE
+    patch: { conditions.live: p, variables.p.where: live }
+    says: variable 'p' asks whether it exists in its own `where:`, through a named condition
+  a-body-outside-its-declared-frame-is-refused:
+    spec: DISPATCH_MODEL
+    patch: { expressions.limit: { dims: [generator], expression: p * p_max } }
+    says: "the body carries dims ['snapshot'] outside the dims: ['generator']"
+    raises: DimensionError
+  an-expression-named-like-a-parameter: { spec: DISPATCH_MODEL, patch: { expressions: { load: p * cost } }, says: collides with the parameter of the same name }
+  a-macro-named-like-a-parameter: { spec: DISPATCH_MODEL, patch: { macros.load: { args: [a], template: a } }, says: collides with the parameter of the same name }
+  a-macro-named-like-an-operator: { spec: DISPATCH_MODEL, patch: { macros.sum: { args: [a], template: a } }, says: collides with the built-in operator 'sum' }
+  a-dimension-named-like-an-operator: { spec: DISPATCH_MODEL, patch: { dimensions.sum: { dtype: int } }, says: collides with the built-in operator 'sum' }
+  a-macro-formal-named-like-a-dimension:
+    { spec: DISPATCH_MODEL, patch: { macros.m: { args: [generator], template: p * generator } }, says: formal 'generator' collides with declared dimension 'generator' }
+  a-dual-written-inside-a-constraint: { patch: { constraints.lim: { dims: [g], expression: dual(lim) <= c } }, says: [a dual exists only after a solve, so it cannot stand here] }
+  a-dual-smuggled-through-an-entry-into-a-constraint:
+    patch: { constraints.lim: { dims: [g], expression: price <= c }, expressions: { price: dual(lim) } }
+    says: [a dual exists only after a solve, Keep the entry that reads it out of constraints]
+  a-case-comparing-expressions-is-refused-as-undecidable:
+    patch: { expressions.e: { dims: [g], cases: { wide: { when: c > 2 * k, expression: c }, narrow: { when: c <= 2 * k, expression: k } }, otherwise: 0 } }
+    says: ["cannot be told apart before the data arrives: it compares expressions", precompute the test as a boolean parameter]
+  folds-to-every-row:
+    spec: *cased-base
+    patch: { expressions.headroom: { dims: [snapshot, generator], cases: { opening: { when: position(snapshot) == 0 OR True, expression: p_max } }, otherwise: 0 } }
+    says: no other arm can hold anywhere
+    raises: SchemaError
+  a-shift-along-a-misspelled-dimension-is-refused:
+    why: "A dim kwarg that names nothing was a silent no-op: sum(p, over=snapshto) used to load."
+    spec: *kwarg
+    patch: { constraints.c.expression: "shift(p, along=snapshto, offset=1) == load" }
+    says: ["does not name a declared dimension"]
+refusals:
+  a-condition-cycle-is-circular: { patch: { conditions: { a: b, b: a } }, says: "circular condition reference: a -> b -> a" }
+  a-condition-that-reads-itself-is-circular: { patch: { conditions: { a: a } }, says: "circular condition reference: a -> a" }
+  a-condition-that-folds-to-false: { patch: { conditions: { a: NOT True } }, says: "folds to false, so it admits no row" }
+  a-condition-in-arithmetic: { patch: { conditions: { a: c > 0 }, expressions: { e: c * a } }, says: "'a' is a named condition, which is true or false where it is read, and not a number" }
+  a-condition-compared:
+    patch: { variables.p.where: a == 1, conditions: { a: c > 0 } }
+    says: "'a' is a named condition, which is true or false where it is read, and not a number"
+  a-given-condition-in-arithmetic:
+    { patch: { given.conditions.m: { dims: [g] }, expressions: { e: c * m } }, says: "'m' is a named condition, which is true or false where it is read, and not a number" }
+  a-condition-reading-a-given-expression: { patch: { given.expressions.ge: { dims: [g] }, conditions: { a: ge > 0 } }, says: where references the given expression 'ge' }
+  a-condition-named-like-a-parameter: { patch: { conditions: { c: flag } }, says: Condition 'c' collides with the parameter }
+  a-condition-reading-an-unknown-name: { patch: { conditions: { a: nope } }, says: "Condition 'a': 'nope' not found" }
+  a-condition-read-outside-its-dims: { patch: { variables.r.where: a, conditions: { a: c > 0 } }, says: "outside the declared dims ['h']" }
+  a-named-condition-declares-no-frame:
+    spec: CORE
+    patch: { conditions.young: { dims: [period, generator], condition: lifetime > 10 }, constraints.total: { dims: [generator], where: young, expression: "sum(p, over=period) <= p_nom" } }
+    says: "conditions.young: unknown key 'dims' in a condition entry"
+  an-expression-cycle-is-circular: { spec: DISPATCH_MODEL, patch: { expressions: { a: b + 1, b: a + 1 } }, says: "circular expression reference: a -> b -> a" }
+  an-expression-holding-a-comparison: { spec: DISPATCH_MODEL, patch: { expressions: { bad: p == load } }, says: holds a comparison }
+  an-expression-reading-an-unknown-name: { spec: DISPATCH_MODEL, patch: { expressions: { broken: "sum(nope, over=generator)" } }, says: Named expression 'broken' }
+  a-bad-macro-call-is-listed-beside-other-faults:
+    patch: { variables.p.where: "dbl(c, k) > 1 AND nope > 0", macros.dbl: { args: [x], template: x * 2 } }
+    says: ["Variable 'p': macro 'dbl' expects 1 positional argument(s)", "'nope' not found"]
+  a-macro-named-like-an-expression: { spec: DISPATCH_MODEL, patch: { expressions: { thing: p * cost }, macros.thing: { args: [a], template: a } }, says: collides with the named expression }
+  a-dimension-named-like-a-where-operator:
+    spec: DISPATCH_MODEL
+    patch: { dimensions.position: { dtype: int } }
+    says: Dimension 'position' collides with the built-in operator 'position'
+  an-expression-nothing-reads-is-still-checked: { patch: { expressions: { e1: sum(k) } }, says: "Named expression 'e1': sum() has no over= or by=, and its operand has no dimensions" }
+  a-macro-reading-a-label-as-a-value: { patch: { macros.m: { args: [x], template: x * tag } }, says: "Macro 'm': 'tag' is declared dtype: str" }
+  a-macro-reading-an-unknown-column: { patch: { macros.m: { args: [x], template: "sum(x, over=g, by=g[nope])" } }, says: "names ['nope'], which is no column of 'g'" }
+  an-unknown-operator-names-the-rewrite:
+    { spec: DISPATCH_MODEL, patch: { constraints.c: { dims: [snapshot], expression: my_python_helper(p) <= load } }, says: [my_python_helper, "macros:", docs/about/limits.md] }
+  a-selection-bound-into-arithmetic-is-refused:
+    spec: GROUPED_MODEL
+    patch: { macros.plus: { args: [x], kwargs: [cols], template: x + cols }, constraints.k: { dims: [generator], expression: "plus(p, cols=generator[bus]) <= 1" } }
+    says: generator[bus] names columns of a dimension, which is allowed only as an operator
+  a-formal-inside-a-selection-takes-a-name-and-nothing-else:
+    spec: GROUPED_MODEL
+    patch: { macros.grouped: { args: [x], kwargs: [col], template: "sum(x, over=generator, by=generator[col])" }, constraints.k: { dims: [bus], expression: "grouped(p, col=2) <= cap" } }
+    says: the formal 'col' is inside generator[col], where only a name is allowed
+  a-cycle: { spec: DISPATCH_MODEL, patch: { macros: { loop_a: { template: loop_b() + 1 }, loop_b: { template: loop_a() + 1 } } }, says: calls itself through }
+  a-formal-both-positional-and-keyword: { spec: DISPATCH_MODEL, patch: { macros: { m: { args: [a], kwargs: [a], template: a } } }, says: formal 'a' is named twice }
+  a-keyword-named-twice: { spec: DISPATCH_MODEL, patch: { macros: { m: { args: [x], kwargs: [z, a, z], template: x } } }, says: formal 'z' is named twice }
+  a-comparison-in-a-template: { spec: DISPATCH_MODEL, patch: { macros: { bad: { args: [a, b], template: a == b } } }, says: holds a comparison }
+  a-typo-in-a-template-nothing-calls: { spec: DISPATCH_MODEL, patch: { macros: { unused: { args: [x], template: x * cots } } }, says: [Macro 'unused', "'cots' not found"] }
+  a-typo-in-an-amount: { spec: DISPATCH_MODEL, patch: { macros: { lag: { args: [x], template: "shift(x, along=snapshot, offset=nope)" } } }, says: [Macro 'lag', "'nope' not found"] }
+  a-typo-in-a-mapping-kwarg:
+    spec: DISPATCH_MODEL
+    patch: { macros: { grouped: { args: [x], template: "sum(x, over=g, by=nope[h])" } } }
+    says: [Macro 'grouped', "sum(by=nope[...]) does not name a dimension"]
+  a-typo-in-a-mapping-beside-formal-columns:
+    spec: DISPATCH_MODEL
+    patch: { macros: { grouped: { args: [x, a, b], template: "sum(x, over=a, by=nope[b])" } } }
+    says: [Macro 'grouped', "sum(by=nope[...]) does not name a dimension or a formal argument of this macro"]
+  a-typo-in-a-dimension:
+    spec: DISPATCH_MODEL
+    patch: { macros: { reduced: { args: [x], template: "sum(x, over=nope)" } } }
+    says: [Macro 'reduced', sum(over=nope) does not name a declared dimension or a formal argument of this macro]
+  a-list-of-names-for-columns:
+    spec: DISPATCH_MODEL
+    patch: { macros: { grouped: { args: [x], template: "sum(x, over=g, by=[nope, also])" } } }
+    says: [Macro 'grouped', "sum(by=...) takes columns of one dimension. Write dimension[column]"]
+  a-fractional-offset:
+    spec: DISPATCH_MODEL
+    patch: { macros: { lag: { args: [x], template: "shift(x, along=snapshot, offset=0.5)" } } }
+    says: [Macro 'lag', shift(offset=...) must be a whole number]
+  a-frame-with-no-body-names-where-a-sum-is-read:
+    spec: BALANCE
+    patch: { given: {}, expressions: { injection: { dims: [snapshot, bus] } } }
+    says: ["has neither `expression:` nor `cases:`", "'given: expressions:'", "`adds_to:`"]
+  a-fault-in-a-macro-or-an-entry-hides-no-other-fault-a-macro:
+    patch: { macros.m: { args: [x], template: x + nope }, constraints.c: { dims: [g], expression: p <= also_nope } }
+    says: ["'nope' not found", "Constraint 'c': 'also_nope' not found"]
+  a-named-expression: { patch: { expressions: { e: nope }, constraints.c: { dims: [g], expression: p <= also_nope } }, says: ["'nope' not found", "Constraint 'c': 'also_nope' not found"] }
+  an-inequality-on-a-str-or-a-bool-is-refused-named-condition:
+    patch: { variables.p.where: late, conditions: { late: g <= 'b' } }
+    says: ["'g' has dtype 'str', on which <= is not defined", position(g) <= n]
+  a-constraint-refuses-a-term-that-is-no-number-greater: { patch: { constraints.cap: { dims: [g], expression: p > 0 } }, says: "'>' is not a constraint sense. Write '>=' instead." }
+  a-constraint-refuses-a-term-that-is-no-number-not-equal: { patch: { constraints.cap: { dims: [g], expression: p != 0 } }, says: ["'!=' is not a constraint sense", "move the != test to where:"] }
+  a-constraint-refuses-a-term-that-is-no-number-a-list: { patch: { constraints.cap: { dims: [g], expression: "p + [g] <= c" } }, says: ["[g] is a list of names", only as an operator argument] }
+  a-constraint-refuses-a-term-that-is-no-number-a-label: { patch: { constraints.cap: { dims: [g], expression: p + 'x' <= c } }, says: "'x' is a quoted keyword" }
+  a-constraint-refuses-a-term-that-is-no-number-a-column:
+    patch: { constraints.cap: { dims: [g], expression: "p + g[h] <= c" } }
+    says: ["g[h] names columns of a dimension", A column is not a value]
+  a-constraint-refuses-a-term-that-is-no-number-a-literal:
+    patch: { constraints.cap: { dims: [g], expression: p <= true } }
+    says: ["'True' is one of AND, OR, NOT, True and False", and not a number]
+  a-where-refuses-a-term-that-is-no-condition-arithmetic: { where: c + 1, says: ["'c + 1' is a number, and a condition is true or false", '"c + 1 > 0"'] }
+  a-where-refuses-a-term-that-is-no-condition-a-label: { where: "'north'", says: ["'north' is a quoted label", as in tech == 'north'] }
+  a-where-refuses-a-term-that-is-no-condition-a-list: { where: "[g, h]", says: "[g, h] is a list of names" }
+  a-count-is-undecidable-in-a-case-when:
+    patch:
+      {
+        expressions.pick: { dims: [g], cases: { many: { when: "count(flag, over=g) >= 2", expression: "1" }, some: { when: c > 0, expression: "2" } }, otherwise: "0" },
+        constraints.cap: { dims: [g], expression: p <= pick },
+      }
+    says: it counts the coordinates a condition admits, which only the data decides
+  an-inequality-between-two-columns-is-undecidable-in-a-case-when:
+    patch:
+      {
+        dimensions.h: { dtype: int },
+        mappings.g.lk2: { dim: h },
+        expressions.pick: { dims: [g], cases: { below: { when: "g[h] < g[lk2]", expression: "1" }, some: { when: c > 0, expression: "2" } }, otherwise: "0" },
+        constraints.cap: { dims: [g], expression: p <= pick },
+      }
+    says: this analysis does not decide an inequality between two columns
+    unsaid: no order
+  two-columns-of-one-mapping-are-not-proved-apart-in-a-case-when-inequalities:
+    patch:
+      {
+        dimensions.n: { dtype: int },
+        mappings.g.a: { dim: n },
+        mappings.g.b: { dim: n },
+        expressions.pick: { dims: [g], cases: { one: { when: "g[a] > 3", expression: "1" }, other: { when: "g[b] <= 3", expression: "2" } }, otherwise: "0" },
+        constraints.cap: { dims: [g], expression: p <= pick },
+      }
+    says: both claim the value where g[a] is 4.0, g[b] is 2.0
+  two-columns-of-one-mapping-are-not-proved-apart-in-a-case-when-equalities:
+    patch:
+      {
+        dimensions.n: { dtype: int },
+        mappings.g.a: { dim: n },
+        mappings.g.b: { dim: n },
+        expressions.pick: { dims: [g], cases: { one: { when: "g[a] == 3", expression: "1" }, other: { when: "g[b] == 4", expression: "2" } }, otherwise: "0" },
+        constraints.cap: { dims: [g], expression: p <= pick },
+      }
+    says: both claim the value where g[a] is 3.0, g[b] is 4.0
+  a-quoted-keyword-as-an-operand:
+    patch: { macros.scaled: { args: [x], kwargs: [n], template: x * n }, constraints.cap: { dims: [g], expression: "scaled(p, n='wrap') <= c" } }
+    says: ["'wrap' is a quoted keyword", Write names and numbers without quotes]
+  a-name-list-as-an-operand:
+    patch: { macros.scaled: { args: [x], kwargs: [n], template: x * n }, constraints.cap: { dims: [g], expression: "scaled(p, n=[c, k]) <= c" } }
+    says: ["[c, k] is a list of names", Write the terms out and add them]
+  where-a-side-whose-macro-call-does-not-expand:
+    patch: { variables.p.where: "c > half(k, k)", macros.half: { args: [x], template: x / 2 } }
+    says: "Variable 'p': macro 'half' expects 1 positional argument(s), and the call passes 2"
+  the-two-forms-do-not-mix-both:
+    spec: *cased-base
+    patch: { expressions.headroom: { expression: load, dims: [snapshot], cases: { opening: { when: position(snapshot) == 0, expression: p_max } }, otherwise: 0 } }
+    says: has both `expression:` and `cases:`
+    raises: SchemaError
+  the-two-forms-do-not-mix-no-dims:
+    spec: *cased-base
+    patch: { expressions.headroom: { cases: { opening: { when: position(snapshot) == 0, expression: p_max } }, otherwise: 0 } }
+    says: "`cases:` needs a `dims:`"
+    raises: SchemaError
+  the-two-forms-do-not-mix-no-otherwise:
+    spec: *cased-base
+    patch: { expressions.headroom: { dims: [snapshot, generator], cases: { opening: { when: position(snapshot) == 0, expression: p_max } } } }
+    says: "`cases:` needs an `otherwise:`"
+    raises: SchemaError
+  the-two-forms-do-not-mix-otherwise-alone: { spec: *cased-base, patch: { expressions.headroom: { expression: load, otherwise: 0 } }, says: "`otherwise:` needs `cases:`", raises: SchemaError }
+  case-without-when:
+    spec: *cased-base
+    patch: { expressions.headroom: { dims: [snapshot, generator], cases: { opening: { expression: p_max } }, otherwise: 0 } }
+    says: "expressions.headroom.cases.opening.when: Field required"
+    raises: SchemaError
+  the-schema-itself-states-the-shape-of-a-case-no-cases:
+    spec: *cased-base
+    patch: { expressions.headroom: { dims: [snapshot, generator], cases: {}, otherwise: 0 } }
+    says: "expressions.headroom.cases: Dictionary should have at least 1 item after validation, not 0"
+    raises: SchemaError
+  a-case-may-not-widen-the-frame:
+    spec: *cased-base
+    patch: { expressions.headroom: { dims: [generator], cases: { gas: { when: generator == 'gas', expression: p_max } }, otherwise: load } }
+    says: "otherwise: the value carries dims ['snapshot']"
+    raises: DimensionError
+  the-fallback-is-not-named-as-a-case:
+    spec: *cased-base
+    patch:
+      {
+        expressions.headroom: { dims: [snapshot, generator], cases: { opening: { when: position(snapshot) == 0, expression: p_max } }, otherwise: nope },
+        constraints.cap: { dims: [snapshot, generator], expression: p <= headroom },
+      }
+    says: "Named expression 'headroom', otherwise: 'nope' not found"
+    unsaid: case 'otherwise'
+  a-formal-and-a-mapping-are-names-too-a-formal: { patch: { macros.m: { args: [not], template: not * 2 } }, says: [formal 'not' is not a name., Start it with a letter or an underscore] }
+  a-keyword-formal: { patch: { macros.m: { args: [x], kwargs: ["true"], template: x * true } }, says: [formal 'true' is not a name., Start it with a letter or an underscore] }
+  a-formal-of-two-names: { patch: { macros.m: { args: [x-y], template: x-y } }, says: [formal 'x-y' is not a name., Start it with a letter or an underscore] }
+  cases-is-not-fill: { patch: { dimensions.h.one_of: [north, south], parameters.c.missing: { by: "g[h]", fill: { north: 0, south: -1 }, otherwise: 1, cases: {} } }, says: unknown key 'cases' }
+  a-fraction-otherwise-on-an-integer:
+    patch: { dimensions.h.one_of: [north, south], parameters.c.missing: { by: "g[h]", fill: { north: 0, south: -1 }, otherwise: 1.5 }, parameters.c.dtype: int }
+    says: "parameters.c: missing: 1.5 under otherwise: on an int parameter, which takes an integer. Write one, or declare dtype: float."
+  a-missing-by-that-gives-no-reading-is-refused-null-otherwise:
+    patch: { dimensions.h.one_of: [north, south], parameters.c.missing: { by: "g[h]", fill: { north: 0, south: -1 }, otherwise: null } }
+    says: "parameters.c.missing.otherwise: missing: null on a parameter says nothing. Write absent for a row that is not there, or leave the key out for refused."
+  a-divisor-that-a-fill-reads-as-zero-is-refused-otherwise:
+    patch: { dimensions.h.one_of: [north, south], parameters.c.missing: { by: "g[h]", fill: { north: 1 }, otherwise: 0 }, constraints.cap: { dims: [g], expression: p / c <= 1 } }
+    says: 'Constraint ''cap'': the divisor contains ''c'', whose missing: reads 0 under otherwise:, so a missing row of ''c'' there makes the divisor 0. Change the reading to refused, absent, or a value other than 0, or guard the quotient with a where such as "c > 0".'
+  a-label-and-otherwise:
+    patch: { dimensions.h.one_of: [north, south], parameters.c.missing: { by: "g[h]", fill: { north: 0 }, otherwise: 0 }, constraints.cap: { dims: [g], expression: p / c <= 1 } }
+    says: 'Constraint ''cap'': the divisor contains ''c'', whose missing: reads 0 under fill: north and otherwise:, so a missing row of ''c'' there makes the divisor 0. Change each reading to refused, absent, or a value other than 0, or guard the quotient with a where such as "c > 0".'
+  otherwise-left-out:
+    spec: tests/expand/curve-lp-points/before.yaml
+    patch: { dimensions.kind: { one_of: [end] }, parameters.x_bp.missing: { by: "bp[kind]", fill: { end: 0 } }, mappings.bp.kind: { dim: kind } }
+    says: "parameter 'x_bp' reads a missing row as refused under otherwise:, and it is a values parameter of piecewise 'curve' under where: 'x_bp', which sets where each curve ends. Write absent, or a value of its dtype, under that key."
+  a-label-and-otherwise-2:
+    spec: tests/expand/curve-lp-points/before.yaml
+    patch: { dimensions.kind: { one_of: [end] }, parameters.x_bp.missing: { by: "bp[kind]", fill: { end: refused }, otherwise: refused }, mappings.bp.kind: { dim: kind } }
+    says: "parameter 'x_bp' reads a missing row as refused under fill: end and otherwise:, and it is a values parameter of piecewise 'curve' under where: 'x_bp', which sets where each curve ends. Write absent, or a value of its dtype, under each of them."
+  cases-that-a-reading-at-another-coordinate-lets-both-claim-are-refused-two-values:
+    spec: *up
+    patch:
+      {
+        parameters.cap: { dims: [tech], missing: { by: "tech[kind]", fill: { x: 0 }, otherwise: 1 } },
+        expressions.e: { dims: [tech], cases: { a: { when: not cap and cap == 0, expression: 1 }, b: { when: "at(not cap and cap == 1, by=tech[parent])", expression: 2 } }, otherwise: 0 },
+      }
+    says: cases 'a' and 'b' both claim the value where cap has no row and reads 0.0, cap through tech[parent] has no row and reads 1.0.
+  cases-with-more-regions-than-the-budget-under-the-readings-are-refused:
+    spec: *up
+    patch:
+      {
+        dimensions.kind.one_of: [l0, l1, l2, l3, l4, l5, l6],
+        parameters:
+          {
+            p1: { dims: [tech], missing: { by: "tech[kind]", fill: { l0: 0, l1: 1, l2: 2, l3: 3, l4: 4, l5: 5 }, otherwise: 6 } },
+            p2: { dims: [tech], missing: { by: "tech[kind]", fill: { l0: 0, l1: 1, l2: 2, l3: 3, l4: 4, l5: 5 }, otherwise: 6 } },
+            p3: { dims: [tech], missing: { by: "tech[kind]", fill: { l0: 0, l1: 1, l2: 2, l3: 3, l4: 4, l5: 5 }, otherwise: 6 } },
+          },
+        expressions.e:
+          {
+            dims: [tech],
+            cases:
+              {
+                a: { when: p1 > 0.5 and p1 < 1.5 and p1 != 4.5 and p2 > 0.5 and p2 < 1.5 and p2 != 4.5 and p3 > 0.5 and p3 < 1.5 and p3 != 4.5, expression: 1 },
+                b:
+                  {
+                    when: p1 > 2.5 and p1 < 3.5 and p1 != 5.5 and p1 != 7.5 and p2 > 2.5 and p2 < 3.5 and p2 != 5.5 and p2 != 7.5 and p3 > 2.5 and p3 < 3.5 and p3 != 5.5 and p3 != 7.5,
+                    expression: 2,
+                  },
+              },
+            otherwise: 0,
+          },
+      }
+    says: "10648 regions to check exceeds the budget of 8192, because a missing row of 'p1', 'p2' and 'p3' reads as one of several values. Give fewer distinct values under fill: and otherwise:, or split the cases by the label that sets the value."
+  a-zero-filled-shift-through-a-named-expression-in-a-divisor-is-refused:
+    patch: { expressions.e: "shift(c, along=g, offset=1, edge=0)", constraints.cap: { dims: [g], expression: p / (e) <= 1 } }
+    says: ["the divisor is 0 where shift(along=g, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
+  a-zero-filled-shift-in-a-case-in-a-divisor-is-refused:
+    patch:
+      { expressions.e: { dims: [g], cases: { "on": { when: flag, expression: "shift(c, along=g, offset=1, edge=0)" } }, otherwise: "1" }, constraints.cap: { dims: [g], expression: p / (e) <= 1 } }
+    says: ["the divisor is 0 where shift(along=g, edge=0) vacates", "Write edge='wrap', or an edge= value other than 0"]
+edge:
+  a-dimension-name-2:
+    why: "A macro nothing calls is checked too: #441's refusal reaches the template, by the same signature."
+    patch: { macros.m: { args: [x], template: "shift(x, along=g, offset=1, foo=g)" } }
+    message: "Macro 'm': shift() expects shift(<expr>, along=<dim>, offset=<n>[, edge='wrap'|<number>][, within=<dimension>[<column>]])"
+  an-uncalled-macro-template-is-refused-by-the-signature-whatever-the-value-a-list:
+    why: "A macro nothing calls is checked too: #441's refusal reaches the template, by the same signature."
+    patch: { macros.m: { args: [x], template: "shift(x, along=g, offset=1, foo=[g, h])" } }
+    message: "Macro 'm': shift() expects shift(<expr>, along=<dim>, offset=<n>[, edge='wrap'|<number>][, within=<dimension>[<column>]])"
+  an-uncalled-macro-template-is-refused-by-the-signature-whatever-the-value-an-expression:
+    why: "A macro nothing calls is checked too: #441's refusal reaches the template, by the same signature."
+    patch: { macros.m: { args: [x], template: "shift(x, along=g, offset=1, foo=2 * c)" } }
+    message: "Macro 'm': shift() expects shift(<expr>, along=<dim>, offset=<n>[, edge='wrap'|<number>][, within=<dimension>[<column>]])"
+  an-uncalled-macro-template-is-refused-by-the-signature-whatever-the-value-a-number:
+    why: "A macro nothing calls is checked too: #441's refusal reaches the template, by the same signature."
+    patch: { macros.m: { args: [x], template: "shift(x, along=g, offset=1, foo=3)" } }
+    message: "Macro 'm': shift() expects shift(<expr>, along=<dim>, offset=<n>[, edge='wrap'|<number>][, within=<dimension>[<column>]])"
+  a-parameter-name-2:
+    why: "A macro nothing calls is checked too: #441's refusal reaches the template, by the same signature."
+    patch: { macros.m: { args: [x], template: "shift(x, along=g, offset=1, foo=k)" } }
+    message: "Macro 'm': shift() expects shift(<expr>, along=<dim>, offset=<n>[, edge='wrap'|<number>][, within=<dimension>[<column>]])"
+  a-divisor-tested-by-a-named-condition-loads: { patch: { parameters.c.missing: 0, conditions.priced: c > 0, constraints.cap: { dims: [g], where: priced, expression: p / c <= 1 } } }
+  a-divisor-in-a-case-that-tests-it-loads: { patch: { parameters.c.missing: 0, expressions.e: { dims: [g], cases: { "on": { when: c > 0, expression: 1 / c } }, otherwise: "0" } } }
+  a-divisor-that-is-a-case-testing-it-loads:
+    patch: { parameters.c.missing: 0, expressions.e: { dims: [g], cases: { "on": { when: c > 0, expression: c } }, otherwise: "1" }, constraints.cap: { dims: [g], expression: p / e <= 1 } }
+  a-named-condition-naming-a-label-not-in-one-of-is-refused:
+    why: A dimension that lists its labels under one_of refuses a condition naming another (#519).
+    patch: { dimensions.h: { one_of: [north, south] }, conditions.west: h == 'west' }
+    says: ["'west' is not a label of 'h', which allows only ['north', 'south']", add 'west' to the one_of of 'h']
